@@ -116,7 +116,7 @@ const beds = (s: string) => {
 }
 const COUNT: Record<string, string> = { one: '1', two: '2', three: '3', four: '4', five: '5', satu: '1', dua: '2', tiga: '3', 一: '1', 二: '2', 两: '2', 兩: '2', 三: '3', 四: '4', 五: '5', 单: '1', 單: '1', 双: '2', 雙: '2' }
 /** What a text says of a sofa: for how many, which shape, whether it moves. And of its covering. “A TV corner” is no corner sofa. */
-const seats = (s: string) => [...s.matchAll(/(\d|\b(?:one|two|three|four|five|satu|dua|tiga)\b|[一二两兩三四五]|[单單双雙](?=人[座位沙]))\s*-?\s*(?:seater|seats\b|people\b|pax\b|人座|人位|人坐|人沙[发發]|(?:个|個)人|座位(?!\s*(?:尺|size))|座(?![位椅垫墊深高宽寬])|tempat duduk|orang\b)|\b(?:seats|for)\s+(\d)\b(?!\s*(?:x|%|inch|in\b|cm|″|"|year|month|week|day|night|unit))/gi)].map(m => m[1] ?? m[2]).map(x => COUNT[x.toLowerCase()] ?? x)
+const seats = (s: string) => [...s.matchAll(/((?<!\d)\d(?!\d)|\b(?:one|two|three|four|five|satu|dua|tiga)\b|[一二两兩三四五]|[单單双雙](?=人[座位沙]))\s*-?\s*(?:seater|seats\b|people\b|pax\b|人座|人位|人坐|人(?=的?(?:沙[发發]|[转轉]角|L|[贵貴]妃))|(?:个|個)人|座位(?!\s*(?:尺|size))|座(?![位椅垫墊深高宽寬])|tempat duduk|orang\b)|\b(?:seats|for)\s+(\d)\b(?!\s*(?:x|%|inch|in\b|cm|″|"|year|month|week|day|night|unit))/gi)].map(m => m[1] ?? m[2]).map(x => COUNT[x.toLowerCase()] ?? x)
 /** Said by its pieces: “2A + L”. */
 const PIECES = /\b\d\s?(?:NA|A|B|S)(?:\(P\))?\s*\+|\+\s*(?:\d|L\b|CNR)/
 const shapes = (s: string) => [...(/\bL[\s-]?shaped?\b|L\s?型|L\s?形|贵妃|貴妃|\bchaise\b|bentuk\s+L/i.test(s) ? ['L'] : []), ...(/\bcorner[\s-]+(?:sofa|one|unit|set|piece|layout|type|design|model|version|shape)s?\b|\b(?:sofa|l[\s-]?shaped?)\s+corner\b|转角|轉角|\bsofa\s+sudut\b/i.test(s) ? ['corner'] : [])]
@@ -204,7 +204,10 @@ function pricesOf(reply: string, text: string, a: Against): { faults: Fault[]; t
     // Whose it is said to be: the product named last before it in its sentence, else the next after it there, else the last one named at all.
     const earlier = named.filter(n => n.end <= f.at)
     const before = earlier.filter(n => n.at >= start).at(-1), after = named.find(n => n.at >= f.end && n.at < f.end + rest.length), whose = (before ?? after ?? earlier.at(-1))?.products ?? (named.length ? undefined : asks)
-    const its = whose ? same.filter(p => !p.products.length || p.products.some(x => whose.includes(x))) : same
+    // “…, mattresses from RM2,890 (Anggn, firm or soft)”: a name in brackets right after it is as good.
+    const held = /^\s*[（(][^)）]*[)）]/.exec(rest)?.[0].length ?? 0, beside = named.filter(n => n.at >= f.end && n.end <= f.end + held).flatMap(n => n.products)
+    const of = (who: readonly Product[] | undefined) => (who ? same.filter(p => !p.products.length || p.products.some(x => who.includes(x))) : same)
+    const its = of(whose).length || !beside.length ? of(whose) : of(beside)
     if (!its.length) { bad(`${f.text} is the price of ${same[0].products[0]?.name ?? 'another product'}, not ${whose![0].name}`); return }
     const why = its.map(p => quarrel(a.cat, p, { near: `${left} ${right}`, wide: `${text.slice(start, f.at)} ${tail} ${GOES_ON.test(next) && !moneyIn(next).length ? next : ''}`, message: reply, before: text.slice(0, f.at), asked: lastWords(a.turns) })), fits = its.find((_, n) => !why[n]), nearest = why.reduce((x, y) => ((y?.far ?? 0) > (x?.far ?? 0) ? y : x), why[0])
     if (!fits) { const own = fixed.find(x => x.rm === f.value); if (own) traced.push({ rm: f.value, from: own.from }); else bad(`${f.text}: ${nearest?.why}`); return }
@@ -220,7 +223,8 @@ const UNITS: ReadonlyArray<[string, RegExp]> = [
   ['year', /^\s*-?\s*(years?|yrs?|年|tahun)/i], ['month', /^\s*-?\s*(months?|mths?|个月|個月|bulan)/i], ['week', /^\s*-?\s*(weeks?|星期|个星期|個星期|周|週|礼拜|禮拜|minggu)/i], ['day', /^\s*-?\s*(days?|天|日内|日內|hari)/i],
   ['night', /^\s*-?\s*(nights?|晚(?!上)|(?<=\d{2,}\s*)malam)/i], ['hour', /^\s*-?\s*(hours?|hrs?|小时|小時|jam\b)/i], ['minute', /^\s*-?\s*(minutes?|mins?|分钟|分鐘|minit)/i], ['percent', /^\s*(%|percent|巴仙|peratus)/i],
 ]
-const spansIn = (s: string) => [...s.matchAll(/\d+(?:\.\d+)?/g)].flatMap(m => { const u = UNITS.find(([, re]) => re.test(s.slice(m.index + m[0].length, m.index + m[0].length + 12))); return u ? [`${Number(m[0])} ${u[0]}`] : [] })
+/** “2027 年 2 月” is a date, no number of years. */
+const spansIn = (s: string) => [...s.matchAll(/\d+(?:\.\d+)?/g)].flatMap(m => { const u = UNITS.find(([, re]) => re.test(s.slice(m.index + m[0].length, m.index + m[0].length + 12))); return u && !(u[0] === 'year' && Number(m[0]) > 1900) ? [`${Number(m[0])} ${u[0]}`] : [] })
 
 const ZH: Record<string, number> = { 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10, 十一: 11, 十二: 12 }
 /** Clock times, in minutes of the day; `half`: morning or evening was not said. `all`: also what may be something else, as a customer's "三点". */
@@ -239,7 +243,7 @@ function timesIn(s: string, all = false): Array<{ min: number; half: boolean; te
   return out
 }
 const sameTime = (a: { min: number; half: boolean }, b: { min: number; half: boolean }) => a.min === b.min || ((a.half || b.half) && a.min % 720 === b.min % 720)
-const STREET = /\b(?:jalan|jln|lorong|lrg|lebuh(?:raya)?|persiaran|taman|lot|unit|no)\b\.?\s*[\w/-]+(?:[ ,]+[\w/-]+){0,3}/gi
+const STREET = /\b(?:jalan|jln|lorong|lrg|lebuh(?:raya)?|persiaran|taman|lot|unit|no(?!\.?\s*\d+(?:\.\d+)?\s*(?:%|percent)))\b\.?\s*[\w/-]+(?:[ ,]+[\w/-]+){0,3}/gi
 const LINK = /\b(?:https?:\/\/|www\.)[^\s)，。]+|\b[a-z0-9-]+\.(?:com|my|app|net|gl|ly)(?:\/[^\s)，。]*)?/gi
 
 /** What makes the number before it a measure. */
@@ -272,9 +276,11 @@ function factsOf(text: string, a: Against): Fault[] {
 // ── What is said in words ────────────────────────────────────────────────────
 
 const sentences = (s: string) => s.split(/(?<=[.!?。！？\n])\s*|(?<=\p{Extended_Pictographic}\uFE0F?)\s+/u).filter(x => x.trim())
+/** Said, and no denial: “don’t worry, delivery is free”, “no problem, 10% off”. */
+const NO_DENIAL = /\b(?:do\s*n['’]?o?t|no\s+need\s+to|not\s+to)\s+(?:worry|hesitate|miss|be\s+shy)\b|\bno\s+(?:worries|problem|prob|issue)\b|\bnot\s+only\b|\bwhy\s+not\b|别担心|別擔心|不用担心|不用擔心|没问题|沒問題|不只|不但|\bjangan\s+risau\b|\btak\s+(?:perlu\s+)?risau\b|\btak\s*(?:pe|apa|ada\s+masalah)\b/gi
 /** The first sentence that says it and does not deny it. */
-const saying = (text: string, re: RegExp, unless?: RegExp) => sentences(text).find(s => re.test(s) && !(unless && unless.test(s)))?.trim() ?? null
-const NOT = /\b(not|no|never|isn'?t|aren'?t|can'?t|cannot|don'?t|unable|without)\b|没有|沒有|不是|不能|无法|無法|没办法|沒辦法|暂时没|\b(bukan|tidak|tak|tiada|belum)\b/i
+const saying = (text: string, re: RegExp, unless?: RegExp) => sentences(text).find(s => re.test(s) && !(unless && unless.test(s.replace(NO_DENIAL, ' '))))?.trim() ?? null
+const NOT = /\b(not|no|never|cannot|unable|without|(?:is|are|ca|do|does|did|was|were|has|have|wo|would|could|should)n['’]?t)\b|没有|沒有|不是|不能|无法|無法|没办法|沒辦法|暂时没|\b(bukan|tidak|tak|tiada|belum)\b/i
 /** That ours and another are one and the same. */
 const SAME = /\b(the\s+)?(very|exact(ly)?\s+)?(the\s+)?same\s+(sofa|one|model|design|style|product|piece|item|mattress|bed|thing|as\s+(yours|the\s+(photo|picture)|in))\b|\bidentical\b|\bexactly\s+(like|as|this|that)\b|一模一样|一模一樣|同(一)?(个|個)?款|一样的(沙发|款|床|设计|型号)|一樣的(沙發|款|床|設計|型號)|(款式|设计|設計|样子|樣子|外形)[^。！？\n]{0,4}一(样|樣)|\b(sama\s+(je|sahaja|macam|dengan|model|design|reka)|sebiji\s+sama|serupa\s+sebiji)\b/i
 const NOT_SAME = /\bnot\b|n'?t\b|\bnever\b|不是|不会|不會|没有|沒有|不完全|不同|不一|未必|\b(bukan|tidak|tak)\b/i

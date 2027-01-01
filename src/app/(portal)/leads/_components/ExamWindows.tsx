@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition, type ReactNode } from 'react'
 import { LeadIcon } from '@/components/layout/lead-icons'
 import { lookOver, markReply, readExamReply, readQuestion, saveQuestion, takeOut } from '@/lib/leads/exam-actions'
-import { BOOKS, LANGS, REDS, TOPICS, faultsOf, handedWords, isRight, questionProblem, redsOf, type Book, type Draft, type ExamLang, type ExamWhole, type PriceAsk, type Question, type Red, type Result, type Want } from '@/lib/leads/exam/exam'
+import { BOOKS, LANGS, REDS, TOPICS, faultsOf, handedWords, isRight, questionProblem, redsOf, type Book, type Draft, type ExamLang, type ExamNow, type ExamWhole, type PriceAsk, type Question, type Red, type Result, type Want } from '@/lib/leads/exam/exam'
 import { AD_KINDS } from '@/lib/leads/ads'
 import { TOOLS } from '@/lib/leads/lookups/list'
 import { shrink } from '@/lib/leads/turn/shrink'
@@ -91,7 +91,7 @@ export function QuestionWindow({ brandId, question: q, today, left, onClose, onE
 // ── One reply of an exam ─────────────────────────────────────────────────────
 
 type Whole = Extract<Awaited<ReturnType<typeof readExamReply>>, { ok: true }>['data']
-export function ReplyWindow({ brandId, exam, question: q, at, result: r, today, onExam, onClose }: { brandId: string; exam: ExamWhole; question: Question; at: string; result: Result; today: string[]; onExam: (e: ExamWhole) => void; onClose: () => void }) {
+export function ReplyWindow({ brandId, exam, question: q, at, result: r, today, onExam, onClose }: { brandId: string; exam: ExamWhole; question: Question; at: string; result: Result; today: string[]; onExam: (e: ExamNow) => void; onClose: () => void }) {
   const photos = usePhotos(brandId, q)
   const [told, setTold] = useState<Whole | null>(null)
   const [mark, setMark] = useState<'' | 'yes' | 'no'>('')

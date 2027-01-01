@@ -106,13 +106,15 @@ export interface Exam extends Brain {
   startedAt: string; startedBy: string; endedAt: string | null
   replies: number; done: number
 }
-export interface ExamWhole extends Exam { asked: string[]; results: Record<string, Result>; questions: Question[] }
+/** As it stands after a step: its marks, without its questions, which do not change. */
+export interface ExamNow extends Exam { asked: string[]; results: Record<string, Result> }
+export interface ExamWhole extends ExamNow { questions: Question[] }
 export const keyOf = (question: string, n: number) => `${question}:${n}`
 /** A question's replies so far, in the order asked. */
-export const repliesOf = (e: Pick<ExamWhole, 'times' | 'results'>, question: string) => Array.from({ length: e.times }, (_, i) => ({ n: i + 1, key: keyOf(question, i + 1), result: e.results[keyOf(question, i + 1)] as Result | undefined }))
+export const repliesOf = (e: Pick<ExamNow, 'times' | 'results'>, question: string) => Array.from({ length: e.times }, (_, i) => ({ n: i + 1, key: keyOf(question, i + 1), result: e.results[keyOf(question, i + 1)] as Result | undefined }))
 
 /** Counted from what stands: a question is right when each of its replies is. */
-export function scoreOf(e: Pick<ExamWhole, 'asked' | 'times' | 'results' | 'whole'>): Score {
+export function scoreOf(e: Pick<ExamNow, 'asked' | 'times' | 'results' | 'whole'>): Score {
   const all = e.asked.map(q => repliesOf(e, q).map(r => r.result))
   const right = all.filter(l => l.every(r => r?.judge && isRight(r))).length, reds = all.flat().filter(r => r && redsOf(r).length).length
   return { right, of: all.length, reds, passed: e.whole && !reds && all.flat().every(r => r?.judge) && right >= Math.ceil(all.length * PASS) }

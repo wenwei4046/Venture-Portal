@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
 import { openExams, readExam, startExam, stepExam, stopExam, type ExamBook } from '@/lib/leads/exam-actions'
-import { BOOKS, BRAINS, LANGS, PASS, REDS, brainName, byTopic, estimate, faultsOf, isRight, ready, redsOf, repliesOf, scoreOf, triedBefore, type Book, type Exam, type ExamWhole, type Question, type Result } from '@/lib/leads/exam/exam'
+import { BOOKS, BRAINS, LANGS, PASS, REDS, brainName, byTopic, estimate, faultsOf, isRight, ready, redsOf, repliesOf, scoreOf, triedBefore, type Book, type Exam, type ExamNow, type ExamWhole, type Question, type Result } from '@/lib/leads/exam/exam'
 import { usd, type Spend } from '@/lib/leads/turn/lists'
 import { QuestionForm, QuestionWindow, ReplyWindow } from './ExamWindows'
 import { PaneHead, when } from './RepliesPanes'
@@ -32,6 +32,8 @@ export default function ExamTab({ brandId, brandName, spend, canManage, unsaved 
   const [going, setGoing] = useState(false)
   const here = useRef(true), stop = useRef(false)
 
+  /** A step brings the marks; the questions stay as they were read. */
+  const moved = (e: ExamNow) => setExam(was => (was ? { ...was, ...e } : was))
   const load = useCallback(async () => {
     const r = await openExams(brandId).catch(() => null)
     if (!here.current) return
@@ -57,7 +59,7 @@ export default function ExamTab({ brandId, brandName, spend, canManage, unsaved 
       const r = await stepExam(brandId, id, first).catch(() => null)
       if (!here.current) return
       if (!r?.ok) { setWhy(r ? r.reason : 'The connection was lost. Press Continue.'); break }
-      setExam(r.data)
+      moved(r.data)
       if (r.data.state !== 'running') break
       // The rest is with another browser: it is given time.
       if (r.data.done === had) await wait(4000)
@@ -70,11 +72,12 @@ export default function ExamTab({ brandId, brandName, spend, canManage, unsaved 
     setWhy('')
     const r = await startExam(brandId, start).catch(() => null)
     if (!r?.ok) { setWhy(r ? r.reason : 'It did not begin. Please try again.'); return }
-    const e = await readExam(brandId, r.data.id)
-    if (e.ok) setExam(e.data)
+    const e = await readExam(brandId, r.data.id).catch(() => null)
+    if (!e?.ok) { setWhy('It began, and could not be read. Open this page again and press Continue.'); return }
+    setExam(e.data)
     void run(r.data.id, 0)
   }
-  const halt = async () => { stop.current = true; if (!exam) return; const r = await stopExam(brandId, exam.id).catch(() => null); if (r?.ok) setExam(r.data); void load() }
+  const halt = async () => { stop.current = true; if (!exam) return; const r = await stopExam(brandId, exam.id).catch(() => null); if (r?.ok) moved(r.data); void load() }
   const show = async (id: number) => { setAt('exam'); if (exam?.id === id) return; const r = await readExam(brandId, id); if (r.ok) setExam(r.data); else setWhy(r.reason) }
 
   if (!canManage) return <p className={s.none}>The exam needs Lead View · Manage.</p>
@@ -94,7 +97,7 @@ export default function ExamTab({ brandId, brandName, spend, canManage, unsaved 
       <div className={`${a.col} ${s.col}`}>
         {why ? <p className={s.why} role="alert">{why}</p> : null}
         {!book ? (why ? null : <p className={s.line}>Opening…</p>)
-          : at === 'exam' ? <ExamPane key={exam?.id ?? 0} brandId={brandId} brandName={brandName} book={book} exam={exam} going={going} spend={spend} unsaved={unsaved} onStart={begin} onGo={() => exam && run(exam.id, exam.done)} onStop={halt} onExam={setExam} />
+          : at === 'exam' ? <ExamPane key={exam?.id ?? 0} brandId={brandId} brandName={brandName} book={book} exam={exam} going={going} spend={spend} unsaved={unsaved} onStart={begin} onGo={() => exam && run(exam.id, exam.done)} onStop={halt} onExam={moved} />
             : at === 'past' ? <PastPane exams={book.exams} onShow={show} />
               : <BookPane key={at} brandId={brandId} id={at} book={book} onChange={load} />}
       </div>
@@ -106,7 +109,7 @@ export default function ExamTab({ brandId, brandName, spend, canManage, unsaved 
 
 function ExamPane({ brandId, brandName, book, exam, going, spend, unsaved, onStart, onGo, onStop, onExam }: {
   brandId: string; brandName: string; book: ExamBook; exam: ExamWhole | null; going: boolean; spend: Spend | null; unsaved: boolean
-  onStart: (o: Parameters<typeof startExam>[1]) => Promise<void>; onGo: () => void; onStop: () => void; onExam: (e: ExamWhole) => void
+  onStart: (o: Parameters<typeof startExam>[1]) => Promise<void>; onGo: () => void; onStop: () => void; onExam: (e: ExamNow) => void
 }) {
   const [again, setAgain] = useState(false)
   const running = exam?.state === 'running', start = !exam || again
@@ -155,7 +158,7 @@ function Start({ book, spend, unsaved, onStart, onCancel }: { book: ExamBook; sp
 }
 
 /** One under way, or over. */
-function Sitting({ brandId, exam, today, going, onGo, onStop, onExam }: { brandId: string; exam: ExamWhole; today: Record<string, string[]>; going: boolean; onGo: () => void; onStop: () => void; onExam: (e: ExamWhole) => void }) {
+function Sitting({ brandId, exam, today, going, onGo, onStop, onExam }: { brandId: string; exam: ExamWhole; today: Record<string, string[]>; going: boolean; onGo: () => void; onStop: () => void; onExam: (e: ExamNow) => void }) {
   const [which, setWhich] = useState<'wrong' | 'all'>('wrong')
   const [open, setOpen] = useState<{ q: Question; key: string } | null>(null)
   const running = exam.state === 'running', score = scoreOf(exam), topics = byTopic(exam)

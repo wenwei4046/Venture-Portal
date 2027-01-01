@@ -98,6 +98,8 @@ function shelves(cat: Catalogue): Answer {
   })
   return answer('found', [{ title: `What ${cat.brand.name} sells`, table: { head: ['Kind', 'How many', ...(pos ? ['From'] : [])], rows } }], ['Ask which kind they are after, then look again with what they need.', ...(pos ? [] : [NO_PRICES])], pos ? [] : [lacks('price', `every product of ${cat.brand.name}`)])
 }
+/** What a fabric can do, not what it is called: “anti scratch”, “pet friendly”, 防水. */
+const CAN_DO = /scratch|proof|resist|repel|stain|spill|\bpets?\b|\bcats?\b|\bdogs?\b|\bkids?\b|child|clean|wash|durab|breath|cooling|fade|\banti|friendly|防|耐|抗|易|[宠寵]物|猫|貓|kalis|tahan|mudah/i
 function search(cat: Catalogue, a: Asked): Answer {
   if (!cat.list) return NO_LIST(cat)
   const words = nameless(a.text('words')) ? '' : a.text('words'), kind = a.one('kind') as keyof typeof KINDS | 'any', seats = a.number('seats'), shape = a.one('shape'), size = SIZE_OF[a.one('size')], cover = a.text('covered'), budget = a.number('budget')
@@ -122,7 +124,12 @@ function search(cat: Catalogue, a: Asked): Answer {
   const fit = priced.filter(x => x.from && (!budget || x.from.rm <= budget)).sort((x, y) => x.from!.rm - y.from!.rm || x.p.name.localeCompare(y.p.name))
   // Over the budget, or named and without a price for it: said, never dropped without a word.
   const over = priced.filter(x => x.from && budget > 0 && x.from.rm > budget).sort((x, y) => x.from!.rm - y.from!.rm)
-  const bare = named ? priced.filter(x => !x.from).map(x => x.p) : []
+  // Of a kind asked by itself, what is sold without a price is said to be.
+  const bare = named || (!fit.length && !over.length && !seats && shape === 'any' && !size && !cover && !budget) ? priced.filter(x => !x.from).map(x => x.p) : []
+  // What a fabric can do is written nowhere: that is no “none”.
+  if (cover && CAN_DO.test(cover) && !fit.length && !over.length) {
+    return answer('unknown', [{ title: `Covered in ${cover}`, lines: ['The system says of no fabric or leather whether it is that.'] }], ['Say a colleague will check. Neither promise it nor deny it of any fabric or leather.'], [lacks('material and comfort', `fabrics: ${cover}`.slice(0, 80))])
+  }
   const row = ({ p, from }: (typeof fit)[number]) => [called(p), kindOf(p), rm(from!.rm), from!.of || '-', sizesWords(p) || '-']
   const shown = fit.length ? fit.slice(0, SHOWN) : over.slice(0, 2)
   return answer(shown.length || bare.length ? 'found' : 'none', [
@@ -213,7 +220,7 @@ function sofaParts(cat: Catalogue, p: Product, a: Asked, missing: Missing[]): { 
   const parts: Part[] = fabricSaid(p, a.text('fabric'), fits), rules: string[] = []
   const asked = a.text('layout'), pieces = /^(single )?pieces?$|^parts?$|^modules?$/i.test(asked)
   const layouts = pieces ? [] : layoutsAsked(cat, p, asked)
-  if (!layouts) parts.push({ title: 'That sofa', lines: [`${p.name} is not sold as ${asked} at a price in the system. These are the sofas it is sold as.`] })
+  const notAs = { title: 'That sofa', lines: [`${p.name} is not sold as ${asked} at a price in the system. These are the sofas it is sold as.`] }, place = parts.length
   const sizeAsked = a.text('size').replace(/["″”“']|\s|inch(es)?|in$/gi, ''), sizes = seatSizes(p)
   const sized = (s: string) => !sizeAsked || s.split('_').some(x => parseFloat(x) === parseFloat(sizeAsked)) || !sizes.some(x => parseFloat(x) === parseFloat(sizeAsked))
   if (sizeAsked && !sizes.some(x => parseFloat(x) === parseFloat(sizeAsked))) parts.push({ title: 'That seat size', lines: [`${p.name} does not come with a ${sizeAsked}″ seat. It comes in ${list(sizes.map(seatWords))}.`] })
@@ -221,6 +228,7 @@ function sofaParts(cat: Catalogue, p: Product, a: Asked, missing: Missing[]): { 
   const shown = (layouts ?? layoutsOf(cat, p)).slice(0, LAYOUTS_SHOWN), left = (layouts ?? layoutsOf(cat, p)).slice(LAYOUTS_SHOWN)
   const rows = shown.flatMap(l => sameRows(sizesOf(p, l).filter(sized).map(s => ({ size: seatWords(s), cells: groups.map(g => cell(sofaQuote(cat, p, l, s, g))) })))
     .filter(r => r.cells.some(c => c !== '-')).map(r => [l.name, piecesSaid(l), r.sizes.join(', '), ...r.cells]))
+  if (!layouts && rows.length) parts.splice(place, 0, notAs)
   const bare = groups.flatMap((g, i) => (empty(rows, i + 3) || !rows.length ? [g] : []))
   parts.push({ title: 'Seat sizes', lines: [list(sizes.map(seatWords))] }, { title: 'Fabrics it comes in', lines: fabricLines(cat, p, groups, !!a.text('fabric') && !no) })
   if (rows.length) parts.push({ title: 'Price of the whole sofa in RM, by fabric; an add-on is in it already', table: { head: ['Sofa', 'Pieces', 'Seat size', ...groups.map((_, i) => LETTERS[i])], rows, rm: 3 } })
@@ -393,13 +401,15 @@ function gets(cat: Catalogue, x: Promotion): string {
   const at = [...by].sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true })).map(([price, of]) => `${withKind(cat, of)} ${price === 'free' ? 'free' : `at ${price}`}`)
   return at.length ? `${x.qty > 1 ? `${x.qty} times: ` : ''}${at.join(', or ')}` : ''
 }
+/** “Any promotion on mattresses?” asks of a kind, not of a product. */
+const KIND_ASKED: ReadonlyArray<[string, RegExp]> = [['SOFA', /^(?:an?\s+|any\s+|the\s+)?sofas?$|^沙[发發]$/i], ['MATTRESS', /^(?:an?\s+|any\s+|the\s+)?mattress(?:es)?$|^tilam$|^床[垫墊]$/i], ['BEDFRAME', /^(?:an?\s+|any\s+|the\s+)?bed(?:\s?frame)?s?$|^katil$|^床架?$/i]]
 function promotions(cat: Catalogue, a: Asked): Answer {
   if (cat.list !== '2990') return answer('unknown', [{ title: 'Promotions', lines: [`No promotion of ${cat.brand.name} is in the system.`] }], ['Say a colleague will tell what is on. Never say a discount.'], [lacks('promotions', cat.brand.name)])
-  const words = a.text('product'), m = words ? meant(cat, words) : null
+  const words = a.text('product'), kind = KIND_ASKED.find(([, re]) => re.test(words))?.[0], m = words && !kind ? meant(cat, words) : null
   // "Arrus" is Firm and Soft: both are asked for, and mostly on the same terms.
-  const all = m && m.by !== 'like' ? m.hits.filter(x => x.on) : []
-  if (words && (!all.length || all.length > 4)) { const why = one(cat, words); if ('is' in why) return why }
-  const p = all.length ? { names: all.map(called).join(', ') } : null
+  const all = kind ? cat.products.filter(x => x.on && x.kind === kind) : m && m.by !== 'like' ? m.hits.filter(x => x.on) : []
+  if (words && !kind && (!all.length || all.length > 4)) { const why = one(cat, words); if ('is' in why) return why }
+  const p = all.length ? { names: kind ? `a ${KIND_NAME[kind]}` : all.map(called).join(', ') } : null
   const isIt = (x: About) => all.some(p => x.id === p.key || p.skus.some(s => s.code === x.code) || (!x.id && !x.code && !x.set && x.kind === p.kind) || (!!x.set && p.sets.some(s => s.id === x.set)))
   // Of one product: what it earns, and what it is got with.
   const on = !p ? cat.promotions : cat.promotions.flatMap(x => { const buy = x.buy.filter(isIt), get = x.get.filter(isIt); return buy.length ? [{ ...x, buy }] : get.length ? [{ ...x, get }] : [] })

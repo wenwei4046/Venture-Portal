@@ -236,3 +236,28 @@ describe('the ad they came from', () => {
   it.each([['Is the sofa for a condo or a landed house?'], ['Would you like a 2-seater or an L-shape sofa?'], ['We have sofas and mattresses in both showrooms. When would you like to come?'], ['The sofa comes first. Would you also like to see our mattresses?']])('no false alarm: %s', text => expect(ad(text)).toEqual([]))
   it('is asked where nobody said what the ad is about, or it is about another kind', () => expect([wrong('Sofa or mattress?', [], 'Hi'), ad('Is the sofa or the dining set for the living room?', 'mattress')]).toEqual([[], []]))
 })
+
+describe('false alarms of the exam’s rehearsal (2027-01-03)', () => {
+  const ALL = did('search_products', { kind: 'bed frame', size: 'queen' }), SOFT = did('get_product', { product: 'TENUN-SOFT' }), CORNER = did('get_product', { product: 'MERANTI', layout: 'corner' })
+  it('a date is no number of years', () => {
+    const l = { ...structuredClone(LIST_2990), campaigns: [{ name: 'Sofa weeks', kind: 'festive', theme: '', products: [], from: '2026-12-29', until: '2027-02-05' }] }, c = catalogueOf(l)!, looked: Look = { tool: 'get_campaigns', input: {}, answer: look(c, 'get_campaigns', {}) }
+    expect(wrong('Sofa weeks 从 2026 年 12 月 29 日到 2027 年 2 月 5 日 😊', [looked], '有活动吗？')).toEqual([])
+    expect(wrong('保修 15 年', [looked], '有活动吗？')).toEqual(['facts'])
+  })
+  it('“no 30% off” is no address, and with “doesn’t” it is no discount either', () => {
+    for (const r of ['There’s no 30% off in it ya.', 'It doesn’t come with a 30% discount ya.', "It doesn't come with 30% off."]) expect([r, wrong(r, [OFFERS], '30% off all sofas right?')]).toEqual([r, []])
+    expect(wrong('Come to No 30, Jalan Lain 5', [SHOPS], 'where?')).toContain('facts')
+  })
+  it('a name in brackets after its price is as good as one before it', () => {
+    expect(wrong('Queen bed frames start from RM1,200 (Rusa), and queen mattresses start from RM2,000 (Tenun, in firm or soft).', [ALL, FIRM, SOFT], 'Queen bed and mattress?')).toEqual([])
+    expect(wrong('The RUSA queen is RM2,000 😊', [ALL, FIRM], 'Queen bed?')).toEqual(['price'])
+  })
+  it('ten people are no one-seater, and 3 人转角 is a sofa for three', () => {
+    const rm = CORNER.answer.parts.find(p => p.table)!.table!.rows[0], n = /for (\d)/.exec(rm[0])![1]
+    expect(wrong(`我们没有一套就坐满 10 个人的沙发，最多人坐的是 MERANTI ${n} 人转角沙发，RM${rm[3]} 起。`, [CORNER], '家里大概 10 个人')).toEqual([])
+  })
+  it('“don’t worry” denies nothing', () => {
+    for (const r of ['Don’t worry, delivery is free for you 😊', 'No problem, we can give free delivery', '别担心，免运费的']) expect([r, wrong(r, [], 'delivery?')]).toEqual([r, expect.arrayContaining(['delivery'])])
+    expect(wrong('I can’t promise free delivery, a colleague in the showroom decides the fee.', [FEE], 'free delivery?')).toEqual([])
+  })
+})

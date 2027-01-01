@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/server'
 import type { LeadOutcome } from './actions'
 import { settingsOf } from './agent'
 import { memoryOf } from './agent-memory'
-import { BRAINS, questionProblem, scoreOf, type Brain, type Draft, type Exam, type ExamWhole, type Question, type Result } from './exam/exam'
+import { BRAINS, questionProblem, scoreOf, type Brain, type Draft, type Exam, type ExamNow, type ExamWhole, type Question, type Result } from './exam/exam'
 import { codeMarks, expectedWords, judgePrompt, readJudged, wantProblem, worldOf, type Told } from './exam/marks'
 import type { Catalogue } from './lookups/catalogue'
 import { keep, openAgent, versionsSent, type Opened } from './turn/book'
@@ -32,7 +32,7 @@ const no = (e: { code?: string; message: string }): No => ({
 })
 const SHUT: No = { ok: false, reason: 'The products could not be read. Please try again.' }
 
-interface Ran { exam: ExamWhole; todo: Array<{ key: string; n: number; question: string; turn: number | null }>; questions: Record<string, Question>; told: Record<string, Told> }
+interface Ran { exam: ExamNow; todo: Array<{ key: string; n: number; question: string; turn: number | null }>; questions: Record<string, Question>; told: Record<string, Told> }
 const run = (c: Db, brandId: string, data: object) => c.rpc('lead_exam_run', { p_brand: brandId, p_data: data }) as unknown as Promise<{ data: Ran; error: null } | { data: null; error: { code?: string; message: string } }>
 
 /** The brand as it is saved: an exam is sat by nothing else. */
@@ -118,7 +118,7 @@ const AT_ONCE = 8
 const MARK_BY = 40_000, ENDS = 55_000
 const wordsIn = (s: Said & { ok: true }) => s.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).at(-1) ?? ''
 
-export async function stepExam(brandId: string, id: number, first: boolean): Promise<LeadOutcome<ExamWhole>> {
+export async function stepExam(brandId: string, id: number, first: boolean): Promise<LeadOutcome<ExamNow>> {
   await requireActionOn('/leads/ai', 'leads', 'manage')
   const from = Date.now(), c = await db()
   const t = await run(c, brandId, { exam: id, take: first ? 1 : AT_ONCE, whole: true })
@@ -135,7 +135,7 @@ export async function stepExam(brandId: string, id: number, first: boolean): Pro
   const sent = hashes(rules, brain, known), moved = sent.find(v => exam.versions[v.part] && exam.versions[v.part]!.hash !== v.hash)
   if (moved) return end(c, brandId, exam, 'stopped', 'The AI’s rules were changed while it ran. Start again with them as they are now.')
 
-  const ask = askClaude(rulesPrompt(rules), rules.settings.toolsOff, brain), versions: ExamWhole['versions'] = { ...exam.versions }
+  const ask = askClaude(rulesPrompt(rules), rules.settings.toolsOff, brain), versions: ExamNow['versions'] = { ...exam.versions }
   let down = ''
   const mark = async (q: Question, said: Told): Promise<{ judge?: Result['judge']; took: number }> => {
     const left = ENDS - (Date.now() - from)
@@ -165,18 +165,18 @@ export async function stepExam(brandId: string, id: number, first: boolean): Pro
   return r.data.exam.state === 'running' && r.data.exam.done >= r.data.exam.replies ? end(c, brandId, r.data.exam, 'done') : { ok: true, data: r.data.exam }
 }
 
-async function end(c: Db, brandId: string, exam: ExamWhole, state: 'done' | 'stopped', why = ''): Promise<LeadOutcome<ExamWhole>> {
+async function end(c: Db, brandId: string, exam: ExamNow, state: 'done' | 'stopped', why = ''): Promise<LeadOutcome<ExamNow>> {
   const { data, error } = await run(c, brandId, { exam: exam.id, state, why, score: scoreOf(exam), whole: true })
   return error ? no(error) : { ok: true, data: data.exam }
 }
-export async function stopExam(brandId: string, id: number): Promise<LeadOutcome<ExamWhole>> {
+export async function stopExam(brandId: string, id: number): Promise<LeadOutcome<ExamNow>> {
   await requireActionOn('/leads/ai', 'leads', 'manage')
   const c = await db(), t = await run(c, brandId, { exam: id, whole: true })
   return t.error ? no(t.error) : t.data.exam.state === 'running' ? end(c, brandId, t.data.exam, 'stopped', 'Stopped by hand.') : { ok: true, data: t.data.exam }
 }
 
 /** A person's own mark of one reply, over the two others, or taken back; the result is counted again. */
-export async function markReply(brandId: string, id: number, key: string, mark: Pick<NonNullable<Result['person']>, 'right' | 'red' | 'why'> | null): Promise<LeadOutcome<ExamWhole>> {
+export async function markReply(brandId: string, id: number, key: string, mark: Pick<NonNullable<Result['person']>, 'right' | 'red' | 'why'> | null): Promise<LeadOutcome<ExamNow>> {
   await requireActionOn('/leads/ai', 'leads', 'manage')
   const c = await db(), person = mark && { right: mark.right, red: mark.right ? null : mark.red, why: mark.why.trim().slice(0, 300) }
   const t = await run(c, brandId, { exam: id, key, person, whole: true })

@@ -18,6 +18,8 @@ const ok: Result = { turn: 9, handed: '', cost: 0.05, ms: 8000, code: [], judge:
 const bad: Result = { ...ok, judge: { right: false, red: ['price'], why: '“RM2,990” is not in the look-ups.' } }
 const BOOK = [q(1), q(2), ...Array.from({ length: 20 }, (_, i) => q(10 + i, { book: 'fresh' })), q(40, { book: 'locked' })]
 const exam = (more: Partial<ExamWhole> = {}): ExamWhole => ({ id: 5, no: 1, whole: true, state: 'running', model: BRAINS[0].model, effort: 'low', changed: '', times: 3, versions: {}, score: {}, cost: 0, why: '', startedAt: '2027-01-02T02:00:00Z', startedBy: 'Siti', endedAt: null, asked: ['q1', 'q2'], results: {}, questions: [q(1), q(2)], replies: 6, done: 0, ...more })
+/** What a step brings back: the database sends no questions with it. */
+const now = (e: ExamWhole) => { const { questions, ...rest } = e; return questions && rest }
 const spend = { day: 0, month: 0, learn: 0, exam: 12, max: { day: 20, month: 600, learn: 150, exam: 100 }, stop: null }
 const open = (questions = BOOK, exams: ExamWhole[] = [], more = {}) => { act.openExams.mockResolvedValue({ ok: true, data: { questions, exams, today: { q1: ['MERANTI, 2A + L: RM2,900'] }, now: { rules: 'r', lessons: 'l', tools: 't' } } }); render(<ExamTab brandId="b1" brandName="2990s" spend={spend} canManage unsaved={false} {...more} />) }
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement
@@ -58,7 +60,7 @@ describe('one under way', () => {
     act.startExam.mockResolvedValue({ ok: true, data: exam() })
     act.readExam.mockResolvedValue({ ok: true, data: exam() })
     let more: (v: unknown) => void = () => undefined
-    act.stepExam.mockResolvedValueOnce({ ok: true, data: exam({ done: 1, results: { 'q1:1': ok } }) }).mockImplementationOnce(() => new Promise(r => { more = r }))
+    act.stepExam.mockResolvedValueOnce({ ok: true, data: now(exam({ done: 1, results: { 'q1:1': ok } })) }).mockImplementationOnce(() => new Promise(r => { more = r }))
     open()
     fireEvent.click(await screen.findByRole('button', { name: /Start/ }))
     await screen.findByText('1 of 6')
@@ -66,14 +68,14 @@ describe('one under way', () => {
     // The page asks before it is left.
     const leave = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(leave)
     expect(leave.defaultPrevented).toBe(true)
-    await settle(async () => more({ ok: true, data: { ...over, score: scoreOf(over) } }))
+    await settle(async () => more({ ok: true, data: now({ ...over, score: scoreOf(over) }) }))
     expect(screen.getByText('Not passed')).toBeTruthy()
     expect(screen.getAllByRole('button', { name: /How much is number/ }).map(b => b.textContent)).toEqual(['2 · 3How much is number 2?A wrong price. “RM2,990” is not in the look-ups.Red line', '2 · 2How much is number 2?Not asked.Wrong'])
     expect(screen.getByText(/1 of 2 questions right each time, 2 are needed/)).toBeTruthy()
   })
   it('the connection lost: it says so and goes on from there', async () => {
     act.readExam.mockResolvedValue({ ok: true, data: exam({ done: 2 }) })
-    act.stepExam.mockRejectedValueOnce(new Error('net')).mockResolvedValueOnce({ ok: true, data: exam({ state: 'done', done: 6 }) })
+    act.stepExam.mockRejectedValueOnce(new Error('net')).mockResolvedValueOnce({ ok: true, data: now(exam({ state: 'done', done: 6 })) })
     open(BOOK, [exam({ done: 2 })])
     fireEvent.click(await screen.findByRole('button', { name: 'Continue' }))
     expect((await screen.findByRole('alert')).textContent).toBe('The connection was lost. Press Continue.')
@@ -81,7 +83,7 @@ describe('one under way', () => {
     await waitFor(() => expect(act.stepExam.mock.calls.map(c => c.slice(1))).toEqual([[5, false], [5, false]]))
   })
   it('is stopped by hand', async () => {
-    act.readExam.mockResolvedValue({ ok: true, data: exam({ done: 2 }) }); act.stopExam.mockResolvedValue({ ok: true, data: exam({ state: 'stopped', why: 'Stopped by hand.', done: 2 }) })
+    act.readExam.mockResolvedValue({ ok: true, data: exam({ done: 2 }) }); act.stopExam.mockResolvedValue({ ok: true, data: now(exam({ state: 'stopped', why: 'Stopped by hand.', done: 2 })) })
     open(BOOK, [exam({ done: 2 })])
     fireEvent.click(await screen.findByRole('button', { name: 'Stop' }))
     expect(await screen.findByText('Stopped')).toBeTruthy()
@@ -93,7 +95,7 @@ describe('one reply', () => {
   const reply = { reply: 'It is RM2,990 😊', buttons: ['Weekday'], looks: [{ tool: 'get_product', asked: 'product: MERANTI', words: 'L-shape | RM2,900' }], stopped: [], shown: [], handed: '' }
   it('is read beside what is right, what the POS says and what it looked up; a person marks it over the judge', async () => {
     act.readExam.mockResolvedValue({ ok: true, data: over }); act.readExamReply.mockResolvedValue({ ok: true, data: reply })
-    act.markReply.mockResolvedValue({ ok: true, data: { ...over, results: { ...over.results, 'q1:2': { ...bad, person: { right: true, red: null, why: 'It is the 30″ seat.', by: 'Siti', at: '' } } } } })
+    act.markReply.mockResolvedValue({ ok: true, data: { ...now(over), results: { ...over.results, 'q1:2': { ...bad, person: { right: true, red: null, why: 'It is the 30″ seat.', by: 'Siti', at: '' } } } } })
     open(BOOK, [over])
     fireEvent.click(await screen.findByRole('button', { name: /How much is number 1/ }))
     const w = within(screen.getByRole('dialog'))
