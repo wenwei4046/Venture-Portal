@@ -4,7 +4,7 @@ import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNo
 import { phoneText } from '@/lib/leads/visits'
 import { Icon, type IconName } from '@/components/mkt/frame/icons'
 import { officeToday } from '@/lib/office-time'
-import { logAds, logSave, logSignIn, logTeam } from '@/lib/showroom-log/actions'
+import { logSave, logSignIn, logTeam } from '@/lib/showroom-log/actions'
 import { SOLD, asked, blankForm, brandLines, formOf, formProblem, isMasked, isOther, longDay, phoneFound, optionsOf, rates, withVisit, wordOf, type LogAd, type LogFieldDef, type LogForm, type LogOption, type LogProduct, type LogHome, type LogPage, type LogSales, type LogShop, type LogTeam, type LogVisit, salesIn, teamIn, type Span } from '@/lib/showroom-log/model'
 import { listed, nameIn, namesIn, shownProduct, typedName } from '@/lib/showroom-log/products'
 import Days, { dayWord, MONTH, plus, spanWord } from './Days'
@@ -268,12 +268,13 @@ function Figures({ home, span }: { home: LogHome; /** The days picked; null: tod
   return <>{card(home.me, 'mine', home.sales.today)}{card('Whole showroom', 'shop')}</>
 }
 
-/** What runs for their showroom, and how many asked by it this month. Read behind the page: Meta may take its time. */
+/** What runs for their showroom, and how many asked by it this month. Read behind the page, by a GET: Meta may take its time, and an action would keep a save waiting. */
 function Ads({ code }: { code: string }) {
   const [ads, setAds] = useState<LogAd[] | null | undefined>(undefined)
   useEffect(() => {
     let here = true
-    logAds(code).then(a => { if (here) setAds(a) }, () => { if (here) setAds(null) })
+    fetch(`/v/${encodeURIComponent(code)}/ads`).then(async r => (r.ok ? ((await r.json()) as { ads: LogAd[] | null }).ads : null))
+      .then(a => { if (here) setAds(a) }, () => { if (here) setAds(null) })
     return () => { here = false }
   }, [code])
   if (ads === null) return <p className={s.adsNone}>Ads could not be read just now</p>

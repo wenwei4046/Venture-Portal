@@ -2,8 +2,7 @@
 
 import { cookies } from 'next/headers'
 import { guestClient } from '@/lib/guest/client'
-import { readShopAds } from '@/lib/marketing/ads-server'
-import { homeFromRow, isLogCode, LOG_ID, visitFromRow, type LogAd, type LogFieldDef, type LogForm, type LogHome, type LogSales, type LogTeam, type LogVisit, formPayload, teamFromRow } from './model'
+import { homeFromRow, isLogCode, LOG_ID, visitFromRow, type LogFieldDef, type LogForm, type LogHome, type LogSales, type LogTeam, type LogVisit, formPayload, teamFromRow } from './model'
 import { LOG_COOKIE, LOG_COOKIE_OPTIONS, logToken } from './session'
 
 /**
@@ -46,13 +45,4 @@ export async function logTeam(code: string): Promise<LogDone<{ team: LogTeam }>>
   if (!isLogCode(code)) return CLOSED
   const { data, error } = await guestClient().rpc('showroom_log_team', { p_code: code })
   return error ? refused(error, 'It could not be read. Please try again.') : { ok: true, team: teamFromRow(data) }
-}
-
-/** What runs for their showroom just now, the most asked by first; null: Meta or the database did not say. */
-export async function logAds(code: string): Promise<LogAd[] | null> {
-  if (!isLogCode(code)) return null
-  const { data, error } = await guestClient().rpc('showroom_log_ads', { p_code: code, p_token: await logToken() })
-  if (error) return null
-  const { today, shop, accounts } = data as { today: string; shop: string; accounts: string[] }
-  return readShopAds(shop, accounts, today)
 }
