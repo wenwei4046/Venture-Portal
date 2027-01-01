@@ -10,6 +10,7 @@ import {
 } from '@/lib/leads/agent'
 import { FAQ_CATS, PLAY_CATS, faqCat, pbCat } from '@/lib/leads/agent-page'
 import { DEFAULT_LEARN, memoryMeta, moveSource, rateOf, readEntries, type LearnSettings, type MemoryLine, type MemorySuggestion } from '@/lib/leads/agent-memory'
+import type { Ad } from '@/lib/leads/lookups/catalogue'
 import { TOOLS, type Source, type ToolId } from '@/lib/leads/lookups/list'
 import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
 import { broughtBack } from '@/lib/leads/turn/versions'
@@ -48,11 +49,13 @@ const draftOf = (m: AgentMore | undefined, p: Persona | undefined): Draft => ({
 let seq = 0
 const newId = () => `new-${Date.now().toString(36)}${(seq++).toString(36)}`
 
-export default function AgentView({ personas, more, connected, ready, canManage, initialBrand, initialTab, toolReads = {}, books = {} }: {
+export default function AgentView({ personas, more, connected, ready, canManage, initialBrand, initialTab, toolReads = {}, books = {}, ads = {} }: {
   /** Tools: where each look-up reads, by brand; null where it could not be read. */
   toolReads?: Record<string, Record<ToolId, Source[]> | null>
   /** Tools › Replies: what the AI's replies left behind, by brand (mig 20270102150000); null where it could not be read. */
   books?: Record<string, Book | null>
+  /** The ads that say what they are about, by brand: the Test chat's customer may come from one. */
+  ads?: Record<string, Ad[]>
   personas: Persona[]
   more: Record<string, AgentMore>
   connected: boolean
@@ -204,7 +207,7 @@ export default function AgentView({ personas, more, connected, ready, canManage,
         </div>
       </section>
       {testOpen ? (
-        <TestChat key={brandId} brandId={brandId} brandName={persona?.brandName ?? ''} persona={persona} draft={d} spend={book?.spend ?? null} connected={connected} canManage={canManage}
+        <TestChat key={brandId} brandId={brandId} brandName={persona?.brandName ?? ''} persona={persona} draft={d} spend={book?.spend ?? null} ads={ads[brandId]} connected={connected} canManage={canManage}
           onTurn={s => { added.current = true; setSpent(x => ({ ...x, [brandId]: s })) }} onClose={() => setTestOpen(false)} />
       ) : (
         <div className={a.rail}><button type="button" className={a.railBtn} title="Test" aria-label="Test" onClick={() => setTestOpen(true)}><LeadIcon name="message-circle" size={16} /></button></div>

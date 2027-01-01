@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LIST_2990, LIST_CARRES } from '@/test/lead-catalogue'
 import { catalogueOf } from './catalogue'
 import { TOOLS, schemaOf, type Answer, type ToolId } from './list'
-import { look, readsOf, wordsOf, written } from './tools'
+import { adWords, look, readsOf, wordsOf, written } from './tools'
 
 const cat = catalogueOf(LIST_2990)!, carres = catalogueOf(LIST_CARRES)!, none = catalogueOf({ v: 'n', brand: { id: 'b3', name: 'New brand' }, list: null, today: '2027-01-02' })!
 const ask = (id: ToolId, input: unknown = {}, c = cat) => look(c, id, input)
@@ -219,7 +219,35 @@ describe('4 · promotions', () => {
   })
 })
 
-describe('5 · campaigns', () => it('none until Marketing opens one to customers', () => expect([ask('get_campaigns').is, ask('get_campaigns').rules]).toEqual(['none', ['Do not name a campaign or an event. For what is on, use get_promotions.']])))
+describe('5 · campaigns', () => {
+  const camp = (more = {}) => ({ name: 'Sofa week', kind: 'festive', theme: 'A new sofa for the new year', products: [{ id: 'model:m-meranti', name: 'MERANTI (7101)' }], from: '2026-12-29', until: '2027-02-05', ...more })
+  const on = (...campaigns: object[]) => look(catalogueOf({ ...structuredClone(LIST_2990), campaigns })!, 'get_campaigns', {})
+  it('none until Marketing opens one to customers', () => expect([ask('get_campaigns').is, ask('get_campaigns').rules]).toEqual(['none', ['Do not name a campaign or an event. For what is on, use get_promotions.']]))
+  it('what it is about, on what, from when until when; what it gives is asked of the promotions', () => {
+    const a = on(camp())
+    expect([a.is, a.parts, a.rules[0]]).toEqual(['found', [{ title: 'Sofa week', lines: ['What it is about: A new sofa for the new year', 'On: MERANTI (7101)', 'From 29 Dec 2026 to 5 Feb 2027'] }], expect.stringMatching(/get_promotions and nowhere else/)])
+  })
+  it.each([['20% off all sofas'], ['RM500 off'], ['Buy 1 free 1'], ['买床垫送枕头'], ['全场 8 折'], ['Free delivery week'], ['Percuma bantal'], ['Voucher week'], ['Save 1500'], ['Diskaun akhir tahun'], ['免运费'], ['全马包运']])('no amount and nothing given is said of it: “%s”', words => {
+    const a = on(camp({ name: words, theme: words, products: [{ id: '', name: words }] }))
+    expect(a.parts).toEqual([{ title: 'A festive campaign', lines: ['From 29 Dec 2026 to 5 Feb 2027'] }])
+  })
+  it('a year and the brand’s own name are no amount', () => expect(on(camp({ name: 'CNY 2027 at 2990s', theme: '' })).parts[0].title).toBe('CNY 2027 at 2990s'))
+  it('a whole kind, everything, a name typed; one no longer sold is left out', () => {
+    expect(on(camp({ products: [{ id: 'all:SOFA', name: 'All sofas' }, { id: '', name: 'Corner shelf' }, { id: 'model:m-kapur', name: 'Kapur' }] })).parts[0].lines?.[1]).toBe('On: every sofa, Corner shelf')
+    expect(on(camp({ products: [{ id: 'all', name: 'All' }] })).parts[0].lines?.[1]).toBe('On: everything in the showroom')
+    expect(on(camp({ products: [{ id: 'model:m-kapur', name: 'Kapur' }] })).parts[0].lines).toHaveLength(2)
+  })
+  it('the page says how many are open today', () => expect([readsOf(cat, 'get_campaigns')[0].has, readsOf(catalogueOf({ ...structuredClone(LIST_2990), campaigns: [camp()] })!, 'get_campaigns')[0].has]).toEqual(['None open to customers', '1 campaign open to customers today']))
+})
+
+describe('the ad a customer came from', () => {
+  const c = catalogueOf({ ...structuredClone(LIST_2990), ads: [
+    { id: '1', name: 'Mattress reel', kind: 'mattress', products: [] }, { id: '2', name: '', kind: 'sofa', products: [{ key: 'm-meranti', name: 'MERANTI' }, { key: 'm-kapur', name: 'Kapur' }] }, { id: '3', name: '', kind: 'sofa', products: [{ key: 'gone', name: 'Old one' }] },
+  ] })!
+  it('is what somebody confirmed it sells, and nothing of one nobody did', () => {
+    expect(['1', '2', '3', '4', '', null, undefined].map(id => adWords(c, id))).toEqual(['mattress, no one product', 'sofa: MERANTI (7101), Kapur (7055) (no longer sold)', 'sofa: Old one', '', '', '', ''])
+  })
+})
 
 describe('6 · showrooms, instalments, delivery', () => {
   const store = (about: string) => ask('get_store_info', { about })

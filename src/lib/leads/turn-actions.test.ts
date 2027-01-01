@@ -60,6 +60,11 @@ describe('the Test chat’s message', () => {
     expect(await a.tryTurn('b1', said('how wide is the Meranti?'), page)).toMatchObject({ ok: true, data: { kept: false, versions: {} } })
     expect(sent().p_data.gaps).toEqual([{ what: 'width and length', about: 'MERANTI' }])
   })
+  it('may come from an ad: Claude is told what it sells', async () => {
+    db({ data: opened({ catalogue: { ...structuredClone(LIST_2990), v: 'v9', ads: [{ id: '77', name: 'Reel', kind: 'sofa', products: [] }] } }), error: null })
+    await a.tryTurn('b1', said('price?'), page, null, '77')
+    expect(JSON.stringify(h.ask.mock.calls[0][0])).toContain('<ad>sofa, no one product</ad>')
+  })
   it('says why when it cannot begin', async () => {
     for (const [code, why] of [['42501', /permission/], ['PGRST202', /not set up/], ['P0002', /gone/], ['', /try again/]] as const) { db({ data: null, error: { code } }); expect(await a.tryTurn('b1', said('hi'), page)).toMatchObject({ ok: false, reason: expect.stringMatching(why) }) }
     db({ data: opened({ catalogue: null }), error: null })

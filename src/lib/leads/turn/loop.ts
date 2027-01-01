@@ -6,7 +6,7 @@ import type Anthropic from '@anthropic-ai/sdk'
 import type { CustomerFacts } from '../ai'
 import type { Catalogue } from '../lookups/catalogue'
 import { TOOLS, toolOf, type Media } from '../lookups/list'
-import { look, wordsOf } from '../lookups/tools'
+import { adWords, look, wordsOf } from '../lookups/tools'
 import { checkReply, filesOf, namedIn, type Fault, type Gap, type Look, type Reply, type Traced } from './check'
 import { LOOKS_MAX, readReply, turnPrompt, type Rules } from './rules'
 import { readSeen, type Seen, type SeenTurn } from './see'
@@ -25,6 +25,8 @@ export interface TurnIn {
   cat: Catalogue
   rules: Rules
   customer: CustomerFacts | null
+  /** The ad they came from, by Meta's number. One nobody said what it is about is not spoken of. */
+  ad?: string | null
   turns: SeenTurn[]
   /** The photos of the customer's last message, not looked at yet: how many, and the call that looks at them. */
   photos?: { count: number; see: (left: number) => Promise<Said> } | null
@@ -107,7 +109,7 @@ export async function answerTurn(t: TurnIn): Promise<Answered> {
     turns = t.turns.map((x, i) => (i === t.turns.length - 1 ? { ...x, photos: out.photos } : x))
   }
 
-  const messages: Message[] = [{ role: 'user', content: turnPrompt(t.customer, turns, new Date(from)) }]
+  const messages: Message[] = [{ role: 'user', content: turnPrompt(t.customer, turns, new Date(from), adWords(cat, t.ad)) }]
   let kept: Reply | null = null
   for (let n = 0; n < ASKS_MAX; n++) {
     const left = until - now()
@@ -136,7 +138,7 @@ export async function answerTurn(t: TurnIn): Promise<Answered> {
 
     const text = wordsIn(said.content)
     const draft = said.stop === 'end_turn' ? readReply(text) : null
-    const { faults, traced } = draft ? checkReply(draft, { cat, looks: out.looks, answers: t.rules.answers, turns, internalName: s.internalName }) : { faults: [{ check: 'shape' as const, why: 'the answer was not in the fixed shape' }], traced: [] }
+    const { faults, traced } = draft ? checkReply(draft, { cat, looks: out.looks, answers: t.rules.answers, turns, internalName: s.internalName, adKind: cat.ads.find(a => a.id === t.ad)?.kind }) : { faults: [{ check: 'shape' as const, why: 'the answer was not in the fixed shape' }], traced: [] }
     if (draft && !faults.length) {
       const rest = { note: draft.note, used: draft.used, missing: draft.missing }
       // Asked whether it is an AI, the words are code's: nothing the AI writes here is as safe.

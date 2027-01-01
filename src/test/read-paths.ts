@@ -439,8 +439,10 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'member_waiting_queue',
   // The Principal's own Revenue app, viewing nobody (mig 20261026014700): the whole sub-department's boards, booths,
   // Insight and bills — each asks member_principal_department (an active Principal account) first.
-  'member_principal_department_arena', 'member_principal_department_booth_history', 'member_principal_department_insight',
-  'member_principal_department_order_book',
+  'member_principal_department_arena', 'member_principal_department_insight', 'member_principal_department_order_book',
+  // The Arena's booths (mig 20270103040000): one's own asks member_arena_scheme and member_staff_id; a person's or the whole
+  // sub-department's, member_principal_context and member_principal_department_scheme — before the kept copy is looked at.
+  'member_arena_booths',
   // Insight › My team › a person (mig 20261103231500): somebody the member's My team lists — each asks
   // member_insight_scheme (member_insight, a seat or a directorship there) and then member_team_has.
   'member_team_order_book', 'member_team_kpi_summary',
@@ -484,7 +486,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'att_file', 'att_remind',
   // Lead View (mig 20261016300200): each asks has_any_action(leads.*).
   'lead_config', 'lead_inbox', 'lead_inbox_ads', 'lead_inbox_more', 'lead_inbox_totals', 'lead_sync_unread', 'lead_sync_check', 'lead_sync_chat', 'lead_thread', 'lead_list', 'lead_reply', 'lead_simulate', 'lead_save_card',
-  'lead_handoff', 'lead_set_outcome', 'lead_leads', 'lead_set_stage', 'lead_info', 'lead_save_info', 'lead_business_hours', 'lead_save_hours', 'lead_save_template', 'lead_reply_rules', 'lead_save_reply_rules', 'lead_follow_up_settings', 'lead_save_follow_up', 'lead_follow_up_due', 'lead_follow_up_start', 'lead_follow_up_done', 'lead_library', 'lead_save_library_item', 'lead_remove_library_item', 'lead_ai_more', 'lead_ai_catalogue', 'lead_ai_open', 'lead_ai_keep', 'lead_photos', 'lead_photos_seen', 'lead_ai_earlier', 'lead_ai_memory_used', 'lead_ai_corrections', 'lead_save_ai', 'lead_ai_draft_kept', 'lead_pages', 'lead_connect_page', 'lead_set_page', 'lead_disconnect_page', 'lead_leave', 'lead_save_leave', 'lead_ai_dismissed', 'lead_ai_dismiss', 'lead_mark_lost', 'lead_reopen', 'lead_save_brand', 'lead_save_sales', 'lead_remove_sales',
+  'lead_handoff', 'lead_set_outcome', 'lead_leads', 'lead_set_stage', 'lead_info', 'lead_save_info', 'lead_business_hours', 'lead_save_hours', 'lead_save_template', 'lead_reply_rules', 'lead_save_reply_rules', 'lead_follow_up_settings', 'lead_save_follow_up', 'lead_follow_up_due', 'lead_follow_up_start', 'lead_follow_up_done', 'lead_library', 'lead_save_library_item', 'lead_remove_library_item', 'lead_ai_more', 'lead_ai_catalogue', 'lead_ai_open', 'lead_ai_keep', 'lead_photos', 'lead_photos_seen', 'lead_ad_products', 'lead_set_ad_products', 'lead_ai_earlier', 'lead_ai_memory_used', 'lead_ai_corrections', 'lead_save_ai', 'lead_ai_draft_kept', 'lead_pages', 'lead_connect_page', 'lead_set_page', 'lead_disconnect_page', 'lead_leave', 'lead_save_leave', 'lead_ai_dismissed', 'lead_ai_dismiss', 'lead_mark_lost', 'lead_reopen', 'lead_save_brand', 'lead_save_sales', 'lead_remove_sales',
   // …its Calendar (mig 20270106100000): the readers ask View, the three of a booking Edit, a showroom's hours Manage.
   'lead_booking_places', 'lead_calendar', 'lead_book', 'lead_booking_change', 'lead_booking_say', 'lead_save_calendar',
   'lead_flows', 'lead_save_flow', 'lead_remove_flow', 'lead_auto_categories', 'lead_save_auto_category', 'lead_remove_auto_category',

@@ -103,6 +103,25 @@
   background: transparent; font-family: inherit; font-size: 12px; line-height: normal; color: rgb(var(--lv-accent)); text-decoration: none;
 }
 .link:hover { background: rgb(var(--lv-accent-tint)); }
+/* An ad's product (2027-01-02) */
+.adPic { align-self: flex-start; max-width: 120px; max-height: 120px; border-radius: 10px; border: 1px solid rgb(var(--lv-line)); }
+.adPick { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; padding: 5px 8px; border: 1px solid rgb(var(--lv-line-3)); border-radius: 10px; }
+.adPick:focus-within { border-color: rgb(var(--lv-focus-line)); }
+.adPick input { flex: 1; min-width: 150px; height: 28px; border: none; outline: none; background: transparent; padding: 0 4px; font-family: inherit; font-size: 13px; color: rgb(var(--lv-fg)); }
+.adPick input::placeholder { color: rgb(var(--lv-fg-4)); opacity: 1; }
+.adAll { padding: 0 4px; font-size: 13px; color: rgb(var(--lv-fg-3)); }
+.adTag { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 6px 0 10px; border-radius: 999px; background: rgb(var(--lv-sel)); font-size: 13px; color: rgb(var(--lv-fg)); }
+.adTag button { cursor: pointer; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: none; border-radius: 50%; background: transparent; color: rgb(var(--lv-fg-3)); }
+.adTag button:hover { background: rgb(var(--lv-surface)); color: rgb(var(--lv-accent)); }
+.adFound { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; right: 0; display: flex; flex-direction: column; padding: 6px; border: 1px solid rgb(var(--lv-line)); border-radius: 12px; background: rgb(var(--lv-surface)); box-shadow: 0 12px 32px rgb(var(--lv-fg) / 0.14); }
+.adFound button { cursor: pointer; display: flex; align-items: baseline; gap: 8px; padding: 8px 10px; border: none; border-radius: 8px; background: transparent; text-align: left; font-family: inherit; font-size: 13px; color: rgb(var(--lv-fg)); }
+.adFound button:hover { background: rgb(var(--lv-surface-hover)); }
+.adFound button span, .adFound > span { font-size: 12px; color: rgb(var(--lv-fg-4)); }
+.adFound > span { padding: 8px 10px; }
+.adOk { align-self: flex-start; cursor: pointer; display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: none; border-radius: 9px; background: rgb(var(--lv-fg)); font-family: inherit; font-size: 13px; color: rgb(var(--lv-surface)); }
+.adOk:disabled { cursor: default; background: rgb(var(--lv-disabled)); }
+.adBy { font-size: 12px; color: rgb(var(--lv-fg-4)); }
+.adBy button { cursor: pointer; margin-left: 8px; padding: 0; border: none; background: transparent; font: inherit; color: rgb(var(--lv-accent)); text-decoration: underline; text-underline-offset: 2px; }
 .kv { display: flex; flex-direction: column; gap: 6px; }
 .kvRow { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
 .kvRow > span:first-child { color: rgb(var(--lv-fg-3)); }

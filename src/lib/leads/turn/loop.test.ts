@@ -73,6 +73,19 @@ describe('a reply the check stops', () => {
   })
 })
 
+describe('somebody who came from an ad', () => {
+  const sold = catalogueOf({ ...structuredClone(LIST_2990), ads: [{ id: '77', name: 'Reel', kind: 'sofa', products: [{ key: 'm-meranti', name: 'MERANTI' }] }] })!
+  it('is answered about what it sells; asked “sofa or mattress?”, the reply is written again', async () => {
+    const c = claude([{ reply: 'Hi! Are you looking for a sofa or a mattress?' }, { reply: 'Hi! Is the MERANTI for your living room? 😊' }])
+    const r = await run(c, said('price?'), { cat: sold, ad: '77' })
+    expect([r.reply, r.stopped.map(x => x.faults.map(f => f.check)), JSON.stringify(c.seen[0]).includes('<ad>sofa: MERANTI (7101)</ad>')]).toEqual(['Hi! Is the MERANTI for your living room? 😊', [['ad']], true])
+  })
+  it('from one nobody said anything of, nothing is told and nothing is stopped', async () => {
+    const c = claude([{ reply: 'Hi! Sofa or mattress today?' }])
+    expect([(await run(c, said('price?'), { cat: sold, ad: '78' })).stopped, JSON.stringify(c.seen[0]).includes('<ad>')]).toEqual([[], false])
+  })
+})
+
 describe('the limits', () => {
   const one: Step = { look: [['get_product', L]] }
   it('are five look-ups: the sixth is refused, and it answers with what it has', async () => {

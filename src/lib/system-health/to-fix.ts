@@ -1,5 +1,5 @@
-import type { Problem, Reading, Step } from './reading'
-import { affects, downNow, evidence, names, span, stamp, type Line } from './words'
+import type { Problem, Reading, Said, Step } from './reading'
+import { affects, downNow, evidence, knownTo, names, span, stamp, type Line } from './words'
 
 /** One thing to put right, as the Problems tab draws it. */
 export interface Fix {
@@ -24,28 +24,31 @@ const PAGE_ONLY = 'This page alone. The watch checks Venture and rings all the s
 
 const own = (key: string, title: string, chip: string, more: Pick<Fix, 'why' | 'affects' | 'press'> & { since?: number | null }): Fix => ({ since: null, ...more, key, title, chip, tone: 'alert', evidence: [], prompt: null })
 
-function outage(p: Problem, now: number): Fix[] {
+/** `today`: what its times are told by. Once the watch has stopped looking, it was down when last seen, and no longer is known to be. */
+function outage(p: Problem, { watch: { quiet } }: Said, to: number, today: number): Fix[] {
   const down = downNow(p)
   if (!down) return []
+  const many = down.places.length > 1
   return [{
     key: `problem-${p.id}`,
-    title: `${names(down.places)} ${down.places.length > 1 ? 'are' : 'is'} down`,
-    chip: `Down ${span(now - down.since).toLowerCase()}`,
+    title: `${names(down.places)} ${quiet ? `${many ? 'were' : 'was'} down at the last check` : `${many ? 'are' : 'is'} down`}`,
+    chip: quiet ? `Last check ${stamp(to, today)}` : `Down ${span(to - down.since).toLowerCase()}`,
     tone: 'danger',
     since: down.since,
     why: p.causes.map(c => c.words),
-    affects: affects(down.places),
+    affects: affects(p, down.places, quiet),
     press: p.causes.flatMap(c => c.press),
-    evidence: evidence(p, now),
+    evidence: evidence(p, today),
     prompt: p.prompt,
   }]
 }
 
 /**
  * What is to be put right, the most urgent first: what is down of Venture, what is everybody's before the sign-in and the longest
- * before the latest, then the watch itself. `answered`: when the watch last answered this browser, `page` its own page.
+ * before the latest, then the watch itself. `answered`: when the watch last answered this browser, `page` its own page, `today` what
+ * its times are told by (words.ts › stamp).
  */
-export function toFix(reading: Reading, answered: number | null, page: string): Fix[] {
+export function toFix(reading: Reading, answered: number | null, page: string, today = reading.at): Fix[] {
   const { at } = reading
   if (reading.state === 'unset') {
     return [own('unset', 'Not connected to the watch yet', 'No key yet', { why: ['This page has no key to read the watch with.'], affects: PAGE_ONLY, press: [README] })]
@@ -58,7 +61,7 @@ export function toFix(reading: Reading, answered: number | null, page: string): 
     })]
   }
   if (reading.state === 'silent') {
-    return [own('silent', 'No answer from the watch', answered === null ? 'No answer yet' : `Last answer ${stamp(answered, at)}`, {
+    return [own('silent', 'No answer from the watch', answered === null ? 'No answer yet' : `Last answer ${stamp(answered, today)}`, {
       why: ['Possibly the watch itself is down, or the way to it.'],
       affects: 'If Venture stops now, perhaps no phone rings.',
       press: [...(page ? [{ words: 'See whether the watch’s own page opens', href: page }] : []), WORKER],
@@ -67,7 +70,7 @@ export function toFix(reading: Reading, answered: number | null, page: string): 
   const { problems, watch } = reading.said
   const everybodys = (p: Problem) => (p.parts.some(x => x.to === null && x.place !== 'auth') ? 0 : 1)
   return [
-    ...problems.filter(p => !p.over).sort((a, b) => everybodys(a) - everybodys(b) || a.from - b.from).flatMap(p => outage(p, at)),
+    ...problems.filter(p => !p.over).sort((a, b) => everybodys(a) - everybodys(b) || a.from - b.from).flatMap(p => outage(p, reading.said, knownTo(reading.said, at), today)),
     ...(watch.quiet
       ? [own('quiet', watch.looked === null ? 'The watch has not begun checking' : 'The watch has stopped checking', watch.looked === null ? 'Not begun' : `Stopped ${span(at - watch.looked).toLowerCase()}`, {
           since: watch.looked,

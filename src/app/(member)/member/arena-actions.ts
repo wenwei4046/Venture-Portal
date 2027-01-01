@@ -43,8 +43,10 @@ export async function fetchMemberArena(membershipId: string, period: string, win
     // Booth by booth since 2026-10-03: one board per brand's booth at a fair,
     // each seller scoring at their brand week's booth — since 2026-10-12 the
     // one the ERP's Sales Attending lists them at, else the most bills. The
-    // read carries the person's own brand weeks too (`weeks`).
-    const history = await db.rpc(principal ? "member_principal_arena_booth_history" : "member_arena_booth_history", {
+    // read carries the person's own brand weeks too (`weeks`). Since 2027-01-02
+    // the booths are kept, and worked out again once something they are made of
+    // changed; who may read them is asked every time (mig 20270103040000).
+    const history = await db.rpc("member_arena_booths", {
       p_sub_department: membershipId,
       ...(principal ? { p_staff: context!.staffId } : {}),
     });
@@ -77,7 +79,7 @@ export async function fetchDepartmentArena(membershipId: string, period: string,
     if (!data || !Array.isArray(data.people)) throw new Error("Arena information is temporarily unavailable.");
     const snapshot = data as MemberArenaSnapshot;
     if (options.history === false) return { ok: true as const, data: snapshot };
-    const history = await db.rpc("member_principal_department_booth_history", { p_sub_department: membershipId });
+    const history = await db.rpc("member_arena_booths", { p_sub_department: membershipId, p_whole: true });
     if (!history.error && history.data && Array.isArray(history.data.events)) snapshot.history = history.data as ArenaHistorySnapshot;
     else snapshot.historyError = "Fair results are not available yet. Your sales, margin and KPI rankings are up to date.";
     return { ok: true as const, data: snapshot };

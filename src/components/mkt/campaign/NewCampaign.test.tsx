@@ -497,7 +497,7 @@ describe('New Campaign', () => {
       })
       it('with a hundred on, the name of one of them leaves it on', async () => {
         const many = Array.from({ length: 101 }, (_, i) => ({ ...mine, id: `model:n${i}`, name: `N ${1000 + i}` }))
-        keepDraft('rachel', { id: 'x', sub: CAR, files: [], fields: { name: '', theme: '', kind: 'promotion', from: '', until: '', offers: [], products: many.slice(0, 100).map(m => ({ id: m.id, name: m.name })) } })
+        keepDraft('rachel', { id: 'x', sub: CAR, files: [], fields: { name: '', theme: '', kind: 'promotion', from: '', until: '', told: false, offers: [], products: many.slice(0, 100).map(m => ({ id: m.id, name: m.name })) } })
         db.rpc.mockResolvedValue({ data: { ...wide, models: many }, error: null })
         draw()
         await open({ sub: 'CAR' })

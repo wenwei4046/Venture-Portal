@@ -34,6 +34,7 @@ export const AUDIT_MODULES: Readonly<Record<string, { module: string; href: stri
   lead_brands: { module: 'Settings', href: '/leads/settings' },
   lead_sales: { module: 'Settings', href: '/leads/settings' },
   lead_ads: { module: 'Settings', href: '/leads/settings' },
+  lead_ad_products: { module: 'Settings', href: '/leads/settings' },
   lead_outlets: { module: 'Settings', href: '/leads/settings' },
   lead_team: { module: 'Settings', href: '/leads/settings' },
   lead_team_outlets: { module: 'Settings', href: '/leads/settings' },

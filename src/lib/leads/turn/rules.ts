@@ -34,6 +34,7 @@ const houseRules = (brand: string) => `You are on the ${brand} showroom team in 
 - Other products and other brands: nothing bad about them, and only ${brand}'s own. Recommend by what the customer needs.
 
 # A few cases
+- An advert: where <ad> says what the advert they came from is about, that is what they ask about until they say otherwise. Look it up, and never ask whether it is a sofa or a mattress.
 - A product that is no longer sold: say so and offer the nearest one the look-up gives.
 - No photo to send: say so and invite them to the showroom. Never send another product's.
 - "Too expensive", said once: answer it once, with what the product is, or a size or a product that costs less. Said again, or asking for less than the list: that is haggling.
@@ -73,10 +74,10 @@ export const rulesUsed = (r: Rules, ids: string[]) => [
 ].filter(x => ids.includes(x.id))
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-/** The day and the time in Malaysia, the customer, and the chat. */
-export function turnPrompt(customer: CustomerFacts | null, turns: SeenTurn[], now: Date): string {
+/** The day and the time in Malaysia, what the ad they came from is about, the customer, and the chat. */
+export function turnPrompt(customer: CustomerFacts | null, turns: SeenTurn[], now: Date, ad = ''): string {
   const d = new Date(now.getTime() + 8 * 3600_000)
-  return `<now>${WEEKDAYS[d.getUTCDay()]} ${d.toISOString().slice(0, 10)}, ${d.toISOString().slice(11, 16)} in Malaysia</now>\n\n${conversationPrompt(customer, withNotes(turns))}`
+  return `<now>${WEEKDAYS[d.getUTCDay()]} ${d.toISOString().slice(0, 10)}, ${d.toISOString().slice(11, 16)} in Malaysia</now>\n\n${ad ? `<ad>${ad}</ad>\n\n` : ''}${conversationPrompt(customer, withNotes(turns))}`
 }
 
 // ── What it hands in ─────────────────────────────────────────────────────────

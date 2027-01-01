@@ -43,6 +43,10 @@ export interface Product {
 export interface Amounts { A: number; B: number }
 export interface DeliveryFee { base: number; second: number | null; rules: Array<{ on: About[]; fee: number | null; second: number | null }> }
 export interface OrderAddOn { name: string; about: string; rm: number; per: string; freeFloors: number | null }
+/** A campaign Marketing opened to customers, while it runs. `id` of a product as Marketing keeps it: `model:…`, `all`, `all:SOFA`, or none for a name typed. */
+export interface Campaign { name: string; kind: string; theme: string; products: Array<{ id: string; name: string }>; from: string; until: string }
+/** What an ad is about, as somebody confirmed it on Settings › Ads: all of one kind, or the products named. */
+export interface Ad { id: string; name: string; kind: string; products: Array<{ key: string; name: string }> }
 
 export interface Catalogue {
   v: string
@@ -59,6 +63,8 @@ export interface Catalogue {
   delivery: DeliveryFee | null
   orderAddOns: OrderAddOn[]
   series: Map<string, { name: string; text: string; features: string }>
+  campaigns: Campaign[]
+  ads: Ad[]
   info: LeadInfo
   /** When each source last changed here. */
   at: { prices: string | null; products: string | null; stories: string | null; info: string | null }
@@ -133,6 +139,8 @@ export function catalogueOf(raw: unknown): Catalogue | null {
     delivery: fee && num(fee.base) !== null ? { base: num(fee.base)!, second: num(fee.cross), rules: rowsOf(fee.rules).map(r => ({ on: aboutOf(r.on), fee: num(r.fee), second: num(r.cross) })) } : null,
     orderAddOns: rowsOf(pos.orderAddOns).flatMap(a => { const rm = num(a.price); return rm && str(a.name) ? [{ name: line(a.name), about: line(a.about), rm, per: str(a.per), freeFloors: num(a.freeFloors) }] : [] }),
     series: new Map(rowsOf(raw.series).map(s => [str(s.id), { name: line(s.name), text: str(s.text), features: str(s.feat) }])),
+    campaigns: rowsOf(raw.campaigns).filter(c => line(c.name)).map(c => ({ name: line(c.name), kind: str(c.kind), theme: line(c.theme), products: rowsOf(c.products).filter(p => line(p.name)).map(p => ({ id: str(p.id), name: line(p.name) })), from: str(c.from), until: str(c.until) })),
+    ads: rowsOf(raw.ads).filter(a => str(a.id) && str(a.kind)).map(a => ({ id: str(a.id), name: line(a.name), kind: str(a.kind), products: rowsOf(a.products).filter(p => str(p.key)).map(p => ({ key: str(p.key), name: line(p.name) })) })),
     info: { cats: rowsOf(info.cats) as unknown as LeadInfo['cats'], cards: rowsOf(info.cards) as unknown as LeadInfo['cards'] },
     at: { prices: str(at.prices) || null, products: str(at.products) || null, stories: str(at.stories) || null, info: str(at.info) || null },
   }

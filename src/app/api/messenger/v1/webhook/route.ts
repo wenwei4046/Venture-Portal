@@ -16,6 +16,7 @@ import { adAccountName } from '@/lib/leads/ad-account'
 import { parseInstagramDelivery, takeInstagram } from '@/lib/leads/instagram'
 import { leadPageEvents } from '@/lib/leads/page-events'
 import { fillHistory, keepMore } from '@/lib/leads/meta-sync'
+import { eachAlone, metaMid } from '@/lib/leads/more-files'
 import { keepMedia } from '@/lib/leads/media-keep'
 
 /**
@@ -105,7 +106,8 @@ export async function POST(request: Request) {
   // Our Pages only.
   const pages = new Set((process.env.META_PAGE_IDS ?? '').split(',').map(s => s.trim()).filter(Boolean))
   const ours = <T extends { pageId: string }>(rows: T[]) => (pages.size ? rows.filter(r => pages.has(r.pageId)) : rows)
-  const messages = ours(delivery.messages)
+  // A message that came with several files: each after the first is one of its own (lib/leads/more-files.ts).
+  const messages = eachAlone(ours(delivery.messages), body)
   const reads = ours(delivery.reads)
   // Every other Page's messages are Lead View's (a brand's Page) — standby ones too, and the Page's own replies sent from
   // Business Suite (lib/leads/page-events.ts); with no CRM Pages set, the CRM takes them all, as before.
@@ -237,7 +239,8 @@ export async function POST(request: Request) {
   const ads = adIdsOf(messages)
   if (ads.length) after(() => nameAdsFromMeta(client(), ads, process.env.META_SYSTEM_USER_TOKEN?.trim()).then(() => undefined))
   // The auto-replies of whoever the chat is given to (lib/member/crm-auto-reply.ts), once Meta has its answer.
-  const said = messages.map(m => m.externalId)
+  // Of several files sent together, the first alone.
+  const said = messages.map(m => m.externalId).filter(id => metaMid(id) === id)
   if (said.length) after(() => sendAutoReplies(client(), 'messenger', said, process.env.META_SYSTEM_USER_TOKEN?.trim()).then(() => undefined))
   // Each customer file copied into crm-media once Meta has its answer (2026-11-10, the owner: "Yes, copy on arrival" —
   // Messenger's signed address dies in ~10–30 days; lib/member/crm-media-keep.ts). Never fails the delivery.

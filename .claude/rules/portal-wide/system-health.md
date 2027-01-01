@@ -18,9 +18,15 @@ paths:
 - **Claude's hourly answer stays as it was.** The prompt is in the portal's alone: it says to open a worktree and a PR, and a reader that runs by itself every hour might.
 
 **NO OLD GREEN (the user: "不可以显示旧的绿色").**
-- An answer said more than three minutes ago is a copy somebody kept on the way: it counts as no answer (`readSaid`).
-- The page asks nothing by itself ("页面不可以自己一直轮询 Venture"), so what is green on it goes by itself: three minutes after this browser first had the reading it is *Unknown* and *Last known 14:03* (`useOld`; by the browser's own clock, so a computer that slept and a page shown again from memory are as old as they are). *Check again* asks anew.
+- **Green is a look of the watch's, no more than three minutes old.** The page asks nothing by itself ("页面不可以自己一直轮询 Venture"), so its green goes by itself: then it is *Unknown*, *Last known 14:03*, and every time on it says its day. *Check again* asks anew.
+- **Its age is the oldest of three** (`useOld`): since the watch looked, since this browser first drew the reading, and that again by a clock nobody can set. The router keeps a page that was left before its answer came, and drew it hours later as new; a computer's clock may be behind, or be set back. One that is minutes fast says *Unknown*: set the clock.
+- An answer said more than three minutes ago is a copy somebody kept on the way, and one that does not know all three places, from a watch that looks, is half an answer: either counts as none (`readSaid`).
 - Without an answer nothing says *Nothing to fix*. *Last answer 14:03* is when the watch last answered this browser: the portal keeps no record of it, and so cannot say when it stopped.
+
+**IT SAYS NO MORE THAN THE WATCH KNOWS (2027-01-02, an independent read of it the night it went live).**
+- **Whom it touches is *Not known* where the watch's own check may be all that fails** (`cause.ts` › `maybeWell`: its key, a firewall, a version without the address it asks, all three silent at once): *Everybody. No page works* had stood beside *People may still get in*. A new cause of that kind is marked so.
+- **Once the watch has stopped looking, an outage is told to its last look**: *Database was down at the last check*, and no minute after that is counted (`knownTo`).
+- **The prompt says as of when** (`words.ts` › `stood`): it may be pasted hours later, so what was down is to be asked again first.
 
 **IT WEIGHS NOTHING ON THE DATABASE ("不可以加重资料库").** The page reads no table and asks for the caller as every page does, no more; its three tabs are one reading; it does not poll; its link is never fetched ahead — not on the screen, not under the pointer, not while idle (`lib/nav-warm.ts` › `prefetchOf`, in every menu that lists it).
 
@@ -29,7 +35,7 @@ paths:
 - **What is not known is said**: how a stop was repaired is *Not recorded*; the count is *since 2 Jan 2027*, the watch's first day; December's six are not in it.
 - On a phone the Principal's own view is the Finance app, which has no such page: there the watch's own `/status` has the same.
 
-**WHO SEES IT: NOBODY BY A TITLE (2027-01-02, mig `20270103020000` — the user: "先只开给我").** `system_health` (Admin; View alone; its key scope none, so no row policy opens by it) is in no template and in no kind's defaults. Ultimate full access is worn by several people and principal@ is shared, so the user ticks their own card (People › Permissions › Principal view › System Health), and gives it to others, or to a title, the same way.
+**WHO SEES IT: WHOEVER HAS FULL ACCESS (2027-01-02 — the user: first "先只开给我", mig `20270103020000`, in no template; then, the same night, "有 access full access 的人全部开", mig `20270103030000`).** `system_health` (Admin; View alone; its key scope none, so no row policy opens by it) is in both full-access templates, Ultimate full access and Full access · no view switching, and a default of the Principal's kind, so principal@, which is shared, has it too. Anybody else by a tick on their own card or their title's template: People › Permissions › Principal view › System Health.
 
 **Changing the watch's answer:** the watch is deployed first, then the portal. The page leaves behind what it does not know, and takes an answer with a part missing for none. `watch/test/system-health.sample.json` is one answer, and both halves' tests hold to it: it is made again when the answer changes, never by hand to please one side.
 

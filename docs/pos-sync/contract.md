@@ -43,6 +43,8 @@ together (`tests/member-sql/validate-marketing-products-to-the-pos.mjs`). `2990s
     - `facts`: `{ layout, shape, seatSize, fabricCode, colour, leg, homeType, town, deliveredMonth, parts }`. Each may be missing, and so may all of it. `shape` is `L-shape`, `2-seater`,
       `3-seater` or `Corner`; `seatSize` is words (*28*, *Flat*, *24/28*); `deliveredMonth` is `2026-12`; `parts` are the compartments from left to right, each with its hand
       (`["2A(LHF)", "L(RHF)"]`), as Houzs sends them. With facts, `area` is the town and `lay` the layout, for whoever knows no facts.
+    - `facts.colour` is the name on the fabric's card in the showroom (*HOME-01 Cream*), found by its name in the series of `fabricCode`, which stays as the order has it (*BROWNIE-01*, the supplier's).
+      **Never go by that code alone**: a series can be numbered anew (BROWNIE-06 was Forest, and is Caramel). A colour nobody finds comes as the order has it, without a number (`mkt_home_card`).
     - `photo.small`: the same photo, 640 px at the most, a copy of its own that comes and goes with the large one. Missing for a home that came from the POS.
     - **On a customer's link and the PDF neither the town nor the month**, only condo or landed: they are open to anybody, and nobody is asked any more (the owner, 1 January 2027). The iPad shows both.
   - **A product told by its homes alone** (`?homes=1`): nothing of it is published, or its spec alone, and a home of it is in use. Its story is then
@@ -124,8 +126,8 @@ waits for *Publish* there. A home whose yes was taken back, in the POS or in Mar
 
 ## The way back
 
-First on the POS's database, the whole block in one go. It has its own stories, series and places again, as they stood before the first answer, and its editor is open. The
-prices typed since the switch stay (`vp_feed.putting` keeps the block's own writing from touching them), and stand in the stories again. A customer's home whose
+First on the POS's database, the whole block in one go. It has its own stories, series and places again, as they stood before the first answer, and its database takes them
+again. **The screens that wrote them are gone from the POS** since 2 January 2027 (Houzs-IT/2990s #981): to write them there too, take that pull request back. The prices typed since the switch stay (`vp_feed.putting` keeps the block's own writing from touching them), and stand in the stories again. A customer's home whose
 yes was taken back since is there without it: every home whose photo the portal's last word of its product does not show waits for a new tick.
 
 <!-- back, the POS -->

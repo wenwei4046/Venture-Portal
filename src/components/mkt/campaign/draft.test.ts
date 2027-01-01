@@ -8,7 +8,7 @@ beforeEach(() => { sessionStorage.clear(); vi.resetModules(); vi.useFakeTimers({
 afterEach(() => { vi.useRealTimers() })
 /** The page as it is loaded: nothing in it yet. */
 const load = async () => { vi.resetModules(); return import('./draft') }
-const FIELDS = { name: 'CNY sofas', theme: '', kind: 'festive' as const, products: [{ name: 'Shelf' }], offers: [], from: '2026-12-29', until: '2027-02-05' }
+const FIELDS = { name: 'CNY sofas', theme: '', kind: 'festive' as const, products: [{ name: 'Shelf' }], offers: [], from: '2026-12-29', until: '2027-02-05', told: false }
 const photo = { key: 'a', file: new File(['x'], 'a.pdf'), small: null, url: null }
 const leave = { isTrusted: true } as Event
 const asked = { isTrusted: false } as Event

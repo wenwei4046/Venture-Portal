@@ -22,6 +22,11 @@ describe('what the database answers', () => {
     expect(one('CMP-2990-2612-002').offers[2]).toEqual({ id: 'o3', kind: 'voucher', text: 'For the next visit', value: 100, stock: 200, min: 1 })
   })
 
+  it('a campaign is told to customers only where the database says so, word for word', () => {
+    const at = (told: unknown) => campaignFromDoc({ ...(sampleCampaign('CMP-2990-2612-002') as object), told })?.told
+    expect([doc('CMP-2990-2612-002').told, at(true), at('true'), at(null)]).toEqual([false, true, false, false])
+  })
+
   it('nothing it does not know breaks it', () => {
     expect(campaignsFromRow(null)).toEqual({ today: '', rows: [] })
     expect(campaignFromDoc(null)).toBeNull()

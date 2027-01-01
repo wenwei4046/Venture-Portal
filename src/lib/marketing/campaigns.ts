@@ -43,6 +43,8 @@ export interface Camp {
   offers: CampOffer[]
   from: string
   until: string
+  /** Lead View's AI may tell customers of it, on the days it runs (2027-01-02, mig 20270102234000). Off until somebody switches it on. */
+  told: boolean
   /** Whoever made it. */
   by: string
   madeAt: string
@@ -84,7 +86,7 @@ function campOf(c: Row): Camp {
     kind: kindOf(c.kind as CampKind).v, name: str(c.name), theme: str(c.theme),
     products: rowsOf(c.products).filter(p => str(p.name)).map(p => ({ ...(str(p.id) ? { id: str(p.id) } : {}), name: str(p.name), ...(str(p.cat) ? { cat: str(p.cat) } : {}) })),
     offers: rowsOf(c.offers).filter(o => str(o.id)).map(o => ({ id: str(o.id), kind: giveOf(o.kind as OfferKind).v, text: str(o.text), value: num(o.value), stock: num(o.stock), min: num(o.min) })),
-    from: day(c.from), until: day(c.until), by: calledName(str(c.by)), madeAt: str(c.madeAt), mine: c.mine === true,
+    from: day(c.from), until: day(c.until), told: c.told === true, by: calledName(str(c.by)), madeAt: str(c.madeAt), mine: c.mine === true,
   }
 }
 

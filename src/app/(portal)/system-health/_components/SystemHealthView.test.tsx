@@ -27,7 +27,8 @@ const PAGE = 'https://watch.example/status'
 /** Each test's reading is its own: the page remembers by its time when this browser first had one. */
 let tests = 0
 let at = AT
-const well = (over: Partial<Said> = {}): Reading => ({ at, state: 'said', said: { ...WELL, ...over } })
+/** The watch looked a minute before it was asked. */
+const well = (over: Partial<Said> = {}): Reading => ({ at, state: 'said', said: { ...WELL, watch: { ...WELL.watch, looked: at - MIN }, ...over } })
 const show = (reading: Reading, page = PAGE) => render(<><SystemHealthView reading={reading} watchPage={page} /><ToastHost /></>)
 const tab = (name: RegExp) => { fireEvent.click(screen.getByRole('tab', { name })); act(() => m.heard.forEach(l => l())) }
 const card = (name: string) => screen.getByRole('group', { name }).textContent
@@ -52,7 +53,7 @@ describe('when all is well', () => {
   it('says so, as of when, and that there is nothing to fix', () => {
     show(well())
     expect(screen.getByText('As of 11:18')).toBeInTheDocument()
-    expect(card('Venture now')).toBe('Venture nowUpAt 11:18')
+    expect(card('Venture now')).toBe('Venture nowUpAt 11:17')
     expect(card('Times stopped')).toBe('Times stopped14 minutes, since 2 Jan 2027')
     expect(card('Last new version')).toBe('Last new version10:512 since 2 Jan 2027')
     expect(card('Phones that ring')).toBe('Phones that ring1If Venture stops')
@@ -62,13 +63,13 @@ describe('when all is well', () => {
   })
 
   // 不可以显示旧的绿色: a page left open asks nothing, so its green must go by itself.
-  it('says so for three minutes, and then only when it was: no green is left, and nothing was asked', () => {
+  it('says so until the watch’s look is three minutes old, and then only when that was: no green is left, and nothing was asked', () => {
     show(well())
-    later(3 * MIN)
+    later(2 * MIN)
     expect(card('Venture now')).toContain('Up')
     later(10_000)
-    expect(card('Venture now')).toBe('Venture nowUnknownLast known 11:18')
-    expect(screen.getByText('Nothing to fix at 11:18')).not.toHaveAttribute('data-good')
+    expect(card('Venture now')).toBe('Venture nowUnknownLast known 11:17')
+    expect(screen.getByText('Nothing to fix at 11:17')).not.toHaveAttribute('data-good')
     expect(screen.getByText('As of 11:18')).toHaveAttribute('data-old', 'true')
     tab(/Status/)
     expect(rows('Status')).toEqual(['PortalUnknown—11:17', 'Sign-inUnknown—11:17', 'DatabaseUnknown—11:10', 'The watchUnknown—11:17'])
@@ -87,6 +88,35 @@ describe('when all is well', () => {
     expect(card('Venture now')).toContain('Unknown')
   })
 
+  // Left before its answer came, the page was opened again from the router's memory: a reading hours old, and "Up".
+  it('a reading that was kept and never drawn is as old as it is, from its first paint', () => {
+    vi.setSystemTime(AT + 2 * MIN + 1000)
+    show(well())
+    expect(card('Venture now')).toContain('Unknown')
+    expect(screen.queryByText('Nothing to fix')).toBeNull()
+  })
+
+  it('a computer whose clock is behind, or is set back, keeps no green for it', () => {
+    vi.setSystemTime(AT - 60 * MIN)
+    show(well())
+    expect(card('Venture now')).toContain('Up')
+    later(2 * MIN)
+    vi.setSystemTime(AT - 120 * MIN)
+    later(MIN + 10_000)
+    expect(card('Venture now')).toContain('Unknown')
+  })
+
+  it('left open overnight, its times say which day they are of', () => {
+    show(well({ releases: [AT - 27 * MIN] }))
+    later(22 * 60 * MIN)
+    expect(screen.getByText('As of 1 Jan, 11:18')).toBeInTheDocument()
+    expect(card('Venture now')).toBe('Venture nowUnknownLast known 1 Jan, 11:17')
+    expect(card('Last new version')).toContain('1 Jan, 10:51')
+    expect(screen.getByText('Nothing to fix at 1 Jan, 11:17')).toBeInTheDocument()
+    tab(/History/)
+    expect(rows('Stopped')[0]).toMatch(/^1 Jan, 10:47/)
+  })
+
   it('Check again asks anew, and the new reading is green again', () => {
     const { rerender } = show(well())
     later(5 * MIN)
@@ -94,7 +124,7 @@ describe('when all is well', () => {
     expect(m.refresh).toHaveBeenCalledTimes(1)
     at += 5 * MIN
     rerender(<SystemHealthView reading={well()} watchPage={PAGE} />)
-    expect(card('Venture now')).toBe('Venture nowUpAt 11:23')
+    expect(card('Venture now')).toBe('Venture nowUpAt 11:22')
   })
 })
 
@@ -154,12 +184,27 @@ describe('without an answer, it never looks well', () => {
     expect(screen.getAllByText('No reading').length).toBeGreaterThan(1)
   })
 
+  it('an older reading, shown again by Back, does not take the last answer back', () => {
+    const older = well()
+    show(older).unmount()
+    at += 75 * MIN
+    show(well()).unmount()
+    show(older).unmount()
+    at += MIN
+    none('silent')
+    expect(screen.getByRole('article', { name: 'No answer from the watch' })).toHaveTextContent('Last answer 12:33')
+  })
+
   it('the watch itself stopped: nothing of Venture is known, though it answers', () => {
-    show(well({ watch: { quiet: true, looked: AT - 9 * MIN, phones: 1 }, places: WELL.places.map(p => ({ ...p, now: 'unknown' })) }))
+    show(well({ watch: { quiet: true, looked: AT - 9 * MIN, phones: 1 } }))
     expect(card('Venture now')).toBe('Venture nowUnknownLast known 11:09')
     expect(screen.getByRole('article', { name: 'The watch has stopped checking' })).toHaveTextContent('Stopped 9 minutesSince11:09')
     tab(/Status/)
     expect(rows('Status').map(r => r?.replace(/—.*$/, ''))).toEqual(['PortalUnknown', 'Sign-inUnknown', 'DatabaseUnknown', 'The watchStopped'])
+    // It was asked just now, and that it has stopped is as new as that.
+    expect(screen.getByText('As of 11:18')).not.toHaveAttribute('data-old')
+    later(3 * MIN + 10_000)
+    expect(rows('Status').at(-1)).toMatch(/^The watchUnknown/)
   })
 })
 
@@ -186,9 +231,17 @@ describe('History', () => {
     expect(card('Times stopped')).toBe('Times stopped0Since 2 Jan 2027')
   })
 
+  // "Nothing has stopped" stood under "Times stopped 1".
+  it('with the first still going on, says that nothing else has', () => {
+    show({ at, state: 'said', said: { ...said, problems: said.problems.slice(0, 1) } })
+    tab(/History/)
+    expect(card('Times stopped')).toContain('Times stopped1')
+    expect(screen.getByText('Nothing else has stopped')).toBeInTheDocument()
+  })
+
   it('says when there may be older ones, and counts two at once as one while', () => {
     show(well({ problems: Array.from({ length: 50 }, (_, i) => ({ ...said.problems[1], id: i + 1 })), more: true }))
-    expect(card('Times stopped')).toBe('Times stopped50+4 minutes, since 2 Jan 2027')
+    expect(card('Times stopped')).toBe('Times stopped50+4 minutes, the latest 50')
     tab(/History/)
     expect(screen.getByText(/^The latest 50/)).toBeInTheDocument()
   })
