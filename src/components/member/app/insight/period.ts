@@ -81,32 +81,35 @@ export function periodOf(kind: PeriodKind, month: string, current: string): Insi
 
 export interface PeriodOption {
   period: InsightPeriod;
-  /** `Live`, the year, or nothing (a past year). */
+  /** `Live`, or nothing: the year is in the label above it. */
   sub: string;
   live: boolean;
 }
 
+/** How far back the date sheet goes: a year of months, a year of quarters. */
+const MONTHS_BACK = 12;
+const QUARTERS_BACK = 4;
+
 /**
- * The date sheet's choices: this year's months so far, this year's quarters so
- * far, and last year and this one — the prototype's grid.
+ * The date sheet's choices, oldest first: the last twelve months, the last four
+ * quarters, and last year and this one. They cross the new year (2027-01-01):
+ * listing only THIS year's months left January alone in the sheet, and
+ * December, still being closed, could not be opened at all.
  */
 export function periodOptions(kind: PeriodKind, current: string, state: MonthState): PeriodOption[] {
-  const year = Number(current.slice(0, 4));
   if (kind === "monthly") {
-    const last = Number(current.slice(5, 7));
-    return Array.from({ length: last }, (_, i) => {
-      const month = `${year}-${String(i + 1).padStart(2, "0")}`;
+    return Array.from({ length: MONTHS_BACK }, (_, i) => {
+      const month = addMonths(current, i + 1 - MONTHS_BACK);
       const live = isLiveMonth(month, current, state);
-      return { period: monthPeriod(month, current), sub: live ? "Live" : String(year), live };
+      return { period: monthPeriod(month, current), sub: live ? "Live" : "", live };
     });
   }
   if (kind === "quarterly") {
-    const lastQ = Math.floor((Number(current.slice(5, 7)) - 1) / 3) + 1;
-    return Array.from({ length: lastQ }, (_, i) => {
-      const period = quarterPeriod(year, i + 1, current);
-      const live = i + 1 === lastQ;
-      return { period, sub: live ? "Live" : String(year), live };
+    return Array.from({ length: QUARTERS_BACK }, (_, i) => {
+      const live = i === QUARTERS_BACK - 1;
+      return { period: periodOf("quarterly", addMonths(current, (i + 1 - QUARTERS_BACK) * 3), current), sub: live ? "Live" : "", live };
     });
   }
+  const year = Number(current.slice(0, 4));
   return [year - 1, year].map(y => ({ period: yearPeriod(y, current), sub: y === year ? "Live" : "", live: y === year }));
 }

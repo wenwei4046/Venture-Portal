@@ -28,15 +28,27 @@ describe("the month the app opens on", () => {
 });
 
 describe("the date sheet", () => {
-  it("lists this year's months with every open one Live", () => {
-    const options = periodOptions("monthly", "2026-10", open);
-    expect(options).toHaveLength(10);
-    expect(options.map(o => o.sub).slice(-3)).toEqual(["2026", "Live", "Live"]);
-    expect(options[8].period.label).toBe("Sep 2026");
+  const labels = (kind: "monthly" | "quarterly" | "annual", current: string, state = open) =>
+    periodOptions(kind, current, state).map(o => [o.period.label, o.sub]);
+
+  it("lists the last twelve months with every open one Live", () => {
+    const options = labels("monthly", "2026-10");
+    expect(options).toHaveLength(12);
+    expect(options[0]).toEqual(["Nov 2025", ""]);
+    expect(options.slice(-3)).toEqual([["Aug 2026", ""], ["Sep 2026", "Live"], ["Oct 2026", "Live"]]);
   });
-  it("lists the quarters so far and two years", () => {
-    expect(periodOptions("quarterly", "2026-10", open).map(o => [o.period.short, o.sub])).toEqual([["Q1", "2026"], ["Q2", "2026"], ["Q3", "2026"], ["Q4", "Live"]]);
-    expect(periodOptions("annual", "2026-10", open).map(o => [o.period.short, o.sub])).toEqual([["2025", ""], ["2026", "Live"]]);
+  it("still lists December on 1 January, Live until it is closed", () => {
+    const options = labels("monthly", "2027-01", { paysFrom: "2026-09", closed: ["2026-09", "2026-10", "2026-11"] });
+    expect(options).toHaveLength(12);
+    expect(options[0]).toEqual(["Feb 2026", ""]);
+    expect(options.slice(-3)).toEqual([["Nov 2026", ""], ["Dec 2026", "Live"], ["Jan 2027", "Live"]]);
+  });
+  it("lists the last four quarters, across the new year too, and two years", () => {
+    expect(labels("quarterly", "2026-10")).toEqual([["Q1 2026", ""], ["Q2 2026", ""], ["Q3 2026", ""], ["Q4 2026", "Live"]]);
+    expect(labels("quarterly", "2027-01")).toEqual([["Q2 2026", ""], ["Q3 2026", ""], ["Q4 2026", ""], ["Q1 2027", "Live"]]);
+    expect(labels("quarterly", "2027-03")).toEqual(labels("quarterly", "2027-01"));
+    expect(periodOptions("quarterly", "2027-01", open)[2].period).toMatchObject({ from: "2026-10", through: "2026-12" });
+    expect(labels("annual", "2026-10")).toEqual([["2025", ""], ["2026", "Live"]]);
   });
   it("never reads past the current month", () => {
     expect(periodOf("quarterly", "2026-10", "2026-10")).toMatchObject({ from: "2026-10", through: "2026-10", label: "Q4 2026" });

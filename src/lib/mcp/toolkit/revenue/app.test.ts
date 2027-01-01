@@ -4,6 +4,8 @@ import { opensFor, readInput, type ToolContext } from '../../tool'
 import { REVENUE_APP } from './app'
 
 vi.mock('server-only', () => ({}))
+// The clock stands in the month these fixtures are of: a month nobody names is the office's own today (2027-01-01).
+vi.hoisted(() => { vi.setSystemTime(new Date('2026-12-26T04:00:00Z')) })
 
 /** A member (LUCAS, JASON under him) and a Principal ask the app's readers: whose they read, and that no cost comes out. */
 const FAIR = '71709f7e-9f7c-4e28-80cf-ce21be336995'

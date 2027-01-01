@@ -3,6 +3,9 @@ import type { ContsBook, ContsOrder } from '@/lib/member/conts-book'
 import { readInput, type ToolContext } from '../../tool'
 import { REVENUE_APP } from './app'
 
+// The clock stands in the month these fixtures are of: a month nobody names is the office's own today (2027-01-01).
+vi.hoisted(() => { vi.setSystemTime(new Date('2026-12-26T04:00:00Z')) })
+
 // IR's and DC's Insight as an AI is told it (2026-12-26): The Conts ERP's sales orders, the app's own figures — no margin, no KPI.
 const step = (label: string, bp: number, amount: number, received: boolean) => ({ label, bp, amount, paid: received ? amount : 0, waiting: 0, received })
 const order = (doc: string, over: Partial<ContsOrder> = {}): ContsOrder => ({

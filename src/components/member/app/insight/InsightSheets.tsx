@@ -47,8 +47,8 @@ export function DateSheet({ open, kind, options, selected, onKind, onPick, onClo
           const on = o.period.from === selected && o.period.kind === kind;
           return (
             <button key={o.period.from} className={`${s.dateOpt} ${on ? s.dateOptOn : ""}`} onClick={() => onPick(o)} aria-pressed={on}>
-              <span>{o.period.short}</span>
-              <span className={`${s.dateOptSub} ${o.live ? s.dateOptLive : ""}`}>{o.sub}</span>
+              <span>{o.period.label}</span>
+              {o.sub && <span className={`${s.dateOptSub} ${o.live ? s.dateOptLive : ""}`}>{o.sub}</span>}
             </button>
           );
         })}

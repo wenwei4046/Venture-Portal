@@ -11,7 +11,8 @@ vi.setConfig({ testTimeout: 20_000 });
 // reachable. Only inside IrSimple (IR's view); without it the screens are the ones every other test here draws.
 vi.mock("@/app/(member)/member/crm-actions", () => ({ fetchAdInsights: vi.fn(), fetchAdDaily: vi.fn() }));
 class NoResize { observe() {} unobserve() {} disconnect() {} }
-beforeEach(() => { vi.stubGlobal("ResizeObserver", NoResize); });
+// Mid-month: the demo's visits are laid around today, and on the 1st "this month" holds none of them (2027-01-01).
+beforeEach(() => { vi.setSystemTime(new Date("2026-12-27T04:00:00Z")); vi.stubGlobal("ResizeObserver", NoResize); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); window.history.replaceState({}, "", "/"); });
 async function tap(el: Element | null | undefined) { expect(el).toBeTruthy(); fireEvent.click(el!); await act(async () => {}); }
 async function open(as = "boss", chat?: string) {
