@@ -313,7 +313,7 @@ describe('what the rehearsal of 2027-01-02 showed', () => {
     const l = structuredClone(LIST_2990)
     l.pos.fabrics[0].series = 'D'
     const c = catalogueOf(l)!, found = (covered: string) => ask('search_products', { covered }, c).is
-    expect([found('pet friendly fabric'), found('D'), found('fabric D'), found('songket gold')]).toEqual(['none', 'found', 'found', 'found'])
+    expect([found('pet friendly fabric'), found('D'), found('fabric D'), found('songket gold')]).toEqual(['unknown', 'found', 'found', 'found'])
   })
   it('a mattress’s Firm and Soft are priced side by side; of anything else that shares a name, the customer is asked', () => {
     const both = ask('get_product', { product: 'tenun', size: 'queen' })
@@ -330,5 +330,40 @@ describe('what the rehearsal of 2027-01-02 showed', () => {
     const l = structuredClone(LIST_2990)
     for (let i = 0; i < 6; i++) { l.pos.models.push({ id: `m-x${i}`, code: `X${i}`, name: `TIDUR${i}-FIRM`, kind: 'MATTRESS', on: true, o: { sizes: ['Q'] } } as never); l.pos.skus.push({ c: `X${i} (Q)`, m: `m-x${i}`, n: 'Q', s: '5FT', l: [{ p: 1000 + i }] } as never) }
     expect(part(ask('search_products', { kind: 'mattress' }, catalogueOf(l)!), /More/)?.lines?.[0]).toBe('3 more fit. Ask one thing to narrow it: the size, firm or soft, the budget.')
+  })
+})
+
+describe('what the rehearsal of the exam showed (2027-01-03)', () => {
+  it('a kind is asked of the promotions as it is said', () => {
+    const mattress = ask('get_promotions', { product: 'mattress' }), sofa = ask('get_promotions', { product: 'any sofa' })
+    expect([mattress.is, mattress.parts[0].title, mattress.parts[0].lines?.length, ask('get_promotions', { product: '床垫' }).parts[0].title]).toEqual(['found', 'Promotions with a mattress', 3, 'Promotions with a mattress'])
+    expect([sofa.is, sofa.parts[0]]).toEqual(['none', { title: 'Promotions with a sofa', lines: ['None.'] }])
+  })
+  it('for some of a kind, it says that it is for those alone', () => {
+    expect(ask('get_promotions').rules.at(-1)).toMatch(/say “selected sofas” or “selected mattresses”/)
+    expect(ask('get_promotions', { product: 'tenun firm' }).rules).toHaveLength(1)
+  })
+  it('a name of two words is the product with both, before all that share one; no longer sold, it is said to be', () => {
+    const l = structuredClone(LIST_2990)
+    l.pos.models.push({ id: 'm-silk', code: 'SILK', name: 'SILK LATEX PILLOW', kind: 'ACCESSORY', on: false, o: {} } as never)
+    const c = catalogueOf(l)!
+    for (const product of ['latex pillow', 'pillow, latex']) expect(wordsOf(ask('get_product', { product }, c))).toMatch(/SILK LATEX PILLOW \(SILK\) is no longer sold/)
+    expect(ask('get_product', { product: 'bantal pillow' }, c).is).toBe('found')
+    // What is offered in its place is a pillow, before whatever else is an accessory.
+    expect(part(ask('get_product', { product: 'latex pillow' }, c), /nearest/)?.lines?.[0]).toMatch(/^BANTAL PILLOW/)
+  })
+  it('what a fabric can do is not known, where a colour nobody has is a no', () => {
+    const a = ask('search_products', { covered: 'anti scratch fabric' })
+    expect([a.is, a.rules[0], a.missing[0].what, ask('search_products', { covered: '防水' }).is, ask('search_products', { covered: 'purple' }).is]).toEqual(['unknown', 'Say a colleague will check. Neither promise it nor deny it of any fabric or leather.', 'material and comfort', 'unknown', 'none'])
+  })
+  it('a kind that is sold without a price is said to be sold', () => {
+    const l = structuredClone(LIST_2990)
+    l.pos.models.push({ id: 'm-table', code: 'TABLE', name: 'DINING TABLE', kind: 'DINING', on: true, o: {} } as never)
+    const a = ask('search_products', { kind: 'dining' }, catalogueOf(l)!)
+    expect([a.is, a.parts.find(p => /without a price/.test(p.title))?.lines]).toEqual(['found', ['DINING TABLE (TABLE), dining']])
+  })
+  it('a sofa with no price at all does not promise a list of those it is sold as', () => {
+    const a = one('JATI', { layout: '3-seater' })
+    expect([part(a, /That sofa/), part(a, /^Price$/)?.lines]).toEqual([undefined, ['No price is in the system for what was asked. Say a colleague will give the price.']])
   })
 })

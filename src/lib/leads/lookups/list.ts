@@ -66,7 +66,7 @@ export const TOOLS: readonly Tool[] = [
   {
     id: 'get_promotions', name: 'Promotions', does: 'What is on in the POS today: what to buy, what is got with it, and how many.',
     about: 'The promotions on today: what the customer buys and what they get with it, at a special price or free. Use it when a customer asks for a promotion, an offer or a free gift, or before naming one.',
-    fields: { product: { label: 'Product', eg: 'Empty for all', type: 'string', description: 'Only the promotions with this product; "" for all.' } },
+    fields: { product: { label: 'Product', eg: 'Empty for all', type: 'string', description: 'Only the promotions with this product, or with a kind as "mattress"; "" for all.' } },
   },
   {
     id: 'get_campaigns', name: 'Campaigns', does: 'Marketing’s campaigns that run today and may be told to customers: what each is about, on which products, until when. What one gives is the promotions’ to say. Each has a switch on its own page, under What AI reads, off until somebody turns it on.',

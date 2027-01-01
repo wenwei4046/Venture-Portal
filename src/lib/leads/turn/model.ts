@@ -1,6 +1,8 @@
 import 'server-only'
 import Anthropic from '@anthropic-ai/sdk'
 import { AI_MODEL, AI_NOT_CONNECTED } from '../ai-model'
+import type { Brain } from '../exam/exam'
+import { JUDGE_RULES, JUDGE_SCHEMA } from '../exam/marks'
 import { TOOLS, schemaOf } from '../lookups/list'
 import type { Ask, Said, Tokens } from './loop'
 import type { Picture } from './picture'
@@ -13,6 +15,7 @@ import { SEEN_SCHEMA, seePrompt } from './see'
  * keeps an unlooked-up price in. The rules and the look-ups are kept for an hour at Anthropic's, so a message reads them for a twentieth.
  */
 export const EFFORT = 'low'
+const TODAY: Brain = { model: AI_MODEL, effort: EFFORT }
 
 /** US$ for a million tokens: read fresh, kept five minutes, kept an hour, read again, written. */
 const PRICES: Record<string, readonly [number, number, number, number, number]> = { 'claude-opus-5-5': [4, 5, 8, 0.2, 20], 'claude-opus-5-6': [4, 5, 8, 0.2, 20] }
@@ -23,7 +26,7 @@ export function costOf(model: string, t: Tokens): number {
   return (t.fresh * fresh + t.kept5 * kept5 + t.kept60 * kept60 + t.read * read + t.out * out) / 1_000_000
 }
 
-type Call = Pick<Anthropic.Beta.Messages.MessageCreateParamsNonStreaming, 'messages' | 'system' | 'tools' | 'output_config'>
+type Call = Pick<Anthropic.Beta.Messages.MessageCreateParamsNonStreaming, 'messages' | 'system' | 'tools' | 'output_config'> & { model?: string }
 /** One call, whatever it asks: what Claude said and what it took, or why there is no answer. */
 async function call(left: number, what: Call): Promise<Said> {
   if (!process.env.ANTHROPIC_API_KEY) return { ok: false, why: 'down', words: AI_NOT_CONNECTED }
@@ -43,21 +46,27 @@ async function call(left: number, what: Call): Promise<Said> {
   }
 }
 
-export function askClaude([house, brand]: [string, string], toolsOff: string[]): Ask {
+/** `brain`: another Claude than today's, for an exam. */
+export function askClaude([house, brand]: [string, string], toolsOff: string[], brain = TODAY): Ask {
   const tools = TOOLS.filter(t => !toolsOff.includes(t.id)).map(t => ({ name: t.id, description: t.about, input_schema: schemaOf(t), strict: true }))
   return (messages, left) => call(left, {
-    output_config: { effort: EFFORT, format: { type: 'json_schema', schema: REPLY_SCHEMA } }, ...(tools.length ? { tools } : {}),
+    model: brain.model, output_config: { effort: brain.effort, format: { type: 'json_schema', schema: REPLY_SCHEMA } }, ...(tools.length ? { tools } : {}),
     system: [{ type: 'text', text: house }, { type: 'text', text: brand, cache_control: { type: 'ephemeral', ttl: '1h' } }], messages,
   })
 }
 
 /** A customer's photos, looked at together and once; each stands after its number, as Anthropic's page on pictures asks (2027-01-02). */
-export const lookAt = (brandName: string, photos: Picture[]) => (left: number): Promise<Said> => call(left, {
-  output_config: { effort: EFFORT, format: { type: 'json_schema', schema: SEEN_SCHEMA } }, system: [{ type: 'text', text: seePrompt(brandName) }],
+export const lookAt = (brandName: string, photos: Picture[], brain = TODAY) => (left: number): Promise<Said> => call(left, {
+  model: brain.model, output_config: { effort: brain.effort, format: { type: 'json_schema', schema: SEEN_SCHEMA } }, system: [{ type: 'text', text: seePrompt(brandName) }],
   messages: [{
     role: 'user', content: [
       ...photos.flatMap((p, i) => [{ type: 'text' as const, text: `Photo ${i + 1}:` }, { type: 'image' as const, source: { type: 'base64' as const, media_type: p.mime, data: p.data } }]),
       { type: 'text', text: 'Note what each of them shows.' },
     ],
   }],
+})
+
+/** An exam's reply marked by a Claude of its own, always the same one, whichever sat the exam. */
+export const judge = (prompt: string, left: number): Promise<Said> => call(left, {
+  output_config: { effort: 'medium', format: { type: 'json_schema', schema: JUDGE_SCHEMA } }, system: [{ type: 'text', text: JUDGE_RULES }], messages: [{ role: 'user', content: prompt }],
 })

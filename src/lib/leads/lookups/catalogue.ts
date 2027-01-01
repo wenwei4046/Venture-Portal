@@ -185,7 +185,8 @@ export function meant(cat: Pick<Catalogue, 'products'>, words: string): { hits: 
   // "AKKA" is AKKA-FIRM or AKKA-SOFT: the start of a name, or a whole word of it.
   const own = said.filter(w => w.length > 2 && !SAID_WITH.has(w))
   const has = (p: Product, w: string) => names(p).some(n => n.startsWith(w)) || p.name.split(/[\s-]+/).map(fold).includes(w)
-  const part = cat.products.filter(p => own.some(w => has(p, w)))
+  // “Latex pillow” is the one with both words in its name, sold or not, before every pillow there is.
+  const some = cat.products.filter(p => own.some(w => has(p, w))), whole = own.length > 1 ? some.filter(p => own.every(w => has(p, w))) : [], part = whole.length ? whole : some
   // "Carres Hushy", where nothing has a Hushy in it, is a name of its own that only shares a word.
   if (part.length) return { hits: soldFirst(part), by: own.some(w => w.length > 3 && !part.some(p => has(p, w))) ? 'like' : 'part' }
   const like = cat.products.filter(p => own.some(w => w.length > 3 && !/\d/.test(w) && names(p).some(n => n.length > 3 && !/\d/.test(n) && apart(w, n, n.length > 5 ? 2 : 1) <= (n.length > 5 ? 2 : 1))))

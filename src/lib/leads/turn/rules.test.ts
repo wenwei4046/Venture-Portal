@@ -23,7 +23,7 @@ describe('what the AI is told', () => {
   it('is the same letter for letter while nobody changes it, so it is paid for once', () => expect(rulesPrompt(rules())).toEqual(rulesPrompt(rules())))
   it('settings kept from before have the look-ups on, and the limits the owner gave', () => {
     const s = settingsOf({ toneNote: 'x' })
-    expect([s.lookUp, s.spend, settingsOf({ lookUp: false, spend: { day: 5, month: -3, learn: 'x' } }).spend]).toEqual([true, { day: 20, month: 600, learn: 150 }, { day: 5, month: 0, learn: 150 }])
+    expect([s.lookUp, s.spend, settingsOf({ lookUp: false, spend: { day: 5, month: -3, learn: 'x' } }).spend]).toEqual([true, { day: 20, month: 600, learn: 150, exam: 100 }, { day: 5, month: 0, learn: 150, exam: 100 }])
   })
   it('the message comes with the hour it is in Malaysia', () => {
     expect(turnPrompt(null, [{ who: 'customer', text: 'open now?' }], new Date('2027-01-01T16:30:00Z'))).toMatch(/^<now>Saturday 2027-01-02, 00:30 in Malaysia<\/now>[\s\S]*\[Customer\] open now\?/)
