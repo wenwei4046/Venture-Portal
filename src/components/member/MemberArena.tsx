@@ -85,9 +85,7 @@ function Incentive({ person, tiers, readOnly, name }: { person?: ArenaPerson; ti
   const blocked = result.blocked;
   const reason = !blocked ? "" : blocked.reason === "no_brand"
     ? `A bill carries no brand at all, so its ladder is unknown.`
-    : blocked.reason === "no_cost"
-      ? `A ${blocked.brand} bill has no cost yet, so ${blocked.brand} has no margin to judge.`
-      : `${blocked.brand} has no incentive ladder in the scheme rules.`;
+    : `A ${blocked.brand} bill has no cost yet, so ${blocked.brand} has no margin to judge.`;
   // The binding brand is the one furthest from its own next rung: clearing
   // that one is what moves the whole month, because every brand must clear.
   const binding = result.brands.filter(brand => brand.next).sort((a, b) => (b.next!.gap) - (a.next!.gap))[0];

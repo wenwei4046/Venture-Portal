@@ -72,7 +72,9 @@ describe("Arena additive proposal rules", () => {
     expect(monthlyMarginBonus([margin("AKEMI", .45), margin("ZANOTTI", .37)])).toBe(5);
     expect(monthlyMarginBonus([margin("AKEMI", .45), margin("ZANOTTI", .30)])).toBe(0);
     expect(() => monthlyMarginBonus([margin("AKEMI", null)])).toThrow("Pending margin incentive");
-    expect(() => monthlyMarginBonus([margin("UNKNOWN", .5)])).toThrow("Pending margin incentive");
+    // A brand with no incentive tier has not started (Zanotti, 2027-01-01): passed over, it earns nothing and holds nothing.
+    expect(monthlyMarginBonus([margin("UNKNOWN", .5)])).toBe(0);
+    expect(monthlyMarginBonus([margin("AKEMI", .43), margin("UNKNOWN", null)])).toBe(12.5);
   });
   it("awards the KPI monthly threshold once at the configured boundary", () => {
     expect([9, 10, 100].map(monthlyKpiBonus)).toEqual([0, 5, 5]);

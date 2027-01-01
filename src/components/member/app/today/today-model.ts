@@ -224,7 +224,7 @@ function marginMetric(input: TodayInput): TodayMetric {
     // No margin to read: a cost waited for, a month of a brand on its own scheme (2990s — it sold, in no margin), or no sales.
     const tag = st.margin === null ? noMarginTag(st.blind > 0, st.ownOnly)
       : st.tier ? `${shortTier(st.tier.label)}${st.held ? " · held" : ""}`
-      : st.lowest ? `Below ${shortTier(st.lowest)}` : "No ladder";
+      : st.lowest ? `Below ${shortTier(st.lowest)}` : "No incentive";
     return { key: "margin", label: "Margin", value: st.margin === null ? "—" : `${st.margin.toFixed(1)}%`, tag, tagTone: st.tier && !st.held ? "good" : "sub" };
   }
   const me = input.insight?.me;
