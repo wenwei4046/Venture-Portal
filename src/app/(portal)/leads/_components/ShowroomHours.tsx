@@ -63,8 +63,10 @@ export default function ShowroomHours({ shop, today, onClose, onSaved }: { shop:
             </div>
           ))}
         </div>
-        <label className={s.label}>Address, for the customer<input className={u.input} value={d.address} maxLength={300} onChange={e => set({ address: e.target.value })} /></label>
-        <label className={s.label}>Google Maps link<input className={u.input} value={d.mapUrl} maxLength={300} placeholder="https://maps.app.goo.gl/…" onChange={e => set({ mapUrl: e.target.value })} /></label>
+        <div className={s.hoursWhere}>
+          <label className={s.label}>Address, for the customer<input className={u.input} value={d.address} maxLength={300} onChange={e => set({ address: e.target.value })} /></label>
+          <label className={s.label}>Google Maps link<input className={u.input} value={d.mapUrl} maxLength={300} placeholder="https://maps.app.goo.gl/…" onChange={e => set({ mapUrl: e.target.value })} /></label>
+        </div>
       </div>
     </Modal>
   )
