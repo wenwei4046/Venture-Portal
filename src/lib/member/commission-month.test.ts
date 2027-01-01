@@ -38,11 +38,12 @@ const tables = (): Record<string, Row[]> => ({
   hr_staff_costs: [{ id: SELLER, employee_name: "A Seller" }, { id: LEADER, employee_name: "A Leader" }],
 });
 
-let rows = tables(), says: { data?: unknown; error?: { message: string } } = {}, asked: string[], kept: Record<string, unknown>[];
+let broken = "", rows = tables(), says: { data?: unknown; error?: { message: string } } = {}, asked: string[], kept: Record<string, unknown>[];
 function server(): SupabaseClient {
   const r = recordingSupabase(
     ({ table, chain, single }) => {
       asked.push(table);
+      if (table === broken) return { error: { message: "canceling statement due to statement timeout" } };
       // `sales_import_batches.status` on a bill: one carried in from an earlier month, and there is none.
       const found = filteredRows(rows[table] ?? [], chain).filter(row => chain.every(([m, col, v]) => m !== "lt" || String(row[col as string]) < String(v)));
       return { data: single ? found[0] ?? null : found };
@@ -56,7 +57,7 @@ function server(): SupabaseClient {
 }
 const engine = async (staff: string) => earnedBy((await liveWorkbench(server(), SUB, MONTH))!.people.find(p => p.staffId === staff) ?? null);
 
-beforeEach(() => { rows = tables(); says = { data: { stamp: "how it stood", tables: ["what", "it", "read"] } }; asked = []; kept = []; vi.stubEnv("NEXT_PUBLIC_APP_VERSION", "dpl_A"); });
+beforeEach(() => { broken = ""; rows = tables(); says = { data: { stamp: "how it stood", tables: ["what", "it", "read"] } }; asked = []; kept = []; vi.stubEnv("NEXT_PUBLIC_APP_VERSION", "dpl_A"); });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 describe("a month's commission, kept", () => {
@@ -113,6 +114,26 @@ describe("a month's commission, kept", () => {
       expect((await earnedInMonth(server(), SUB, MONTH, SELLER))?.commission).toBe(266.67);
       expect([kept, log.mock.calls.flat().join(" ")]).toEqual([[], expect.stringContaining("the engine reads comm_rank_defs")]);
     } finally { list.splice(at, 0, "comm_rank_defs"); }
+  });
+
+  it("a read that failed: whatever it made of the month is not kept, whichever read it was", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await earnedInMonth(server(), SUB, MONTH, SELLER);
+    const reads = [...new Set(asked.filter(name => !name.startsWith("commission_month")))];
+    expect(reads.length).toBeGreaterThan(20);
+    const opened: string[] = [];
+    for (broken of reads) {
+      kept = [];
+      const earned = await earnedInMonth(server(), SUB, MONTH, SELLER).catch(() => null);
+      expect([broken, kept]).toEqual([broken, []]);
+      if (earned) opened.push(broken);
+    }
+    // The one that says nothing of it (row-origins.ts › loadFeedFloor): the opening goes on as ever, the log says so, the next asks again.
+    expect(opened).toEqual(["erp_feed_settings"]);
+    expect(log.mock.calls.flat().join(" ")).toContain("a read of the month failed: it is not kept");
+    broken = "";
+    await earnedInMonth(server(), SUB, MONTH, SELLER);
+    expect(kept).toHaveLength(1);
   });
 
   it("says which build asks: another works the month out itself", async () => {

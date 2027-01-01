@@ -48,32 +48,51 @@ export async function earnedInMonth(admin: SupabaseClient, subDepartmentId: stri
   const seen = noting(admin);
   const board = await liveWorkbench(seen.client, subDepartmentId, first);
   const people = board && Object.fromEntries(board.people.map(p => [p.staffId, earnedBy(p)]));
-  if (answer.stamp && seen.known()) {
+  if (answer.stamp && seen.sound()) {
     const { error: lost } = await admin.rpc("commission_month_keep", { ...month, p_stamp: answer.stamp, p_tables: answer.tables, p_people: people });
     if (lost) console.error(`[commission] the month could not be kept: ${lost.message.slice(0, 200)}`);
   }
   return people && (people[staffId] ?? earnedBy(null));
 }
 
-/** The same client, noting which tables and functions are read through it, a table named inside another's `select` too. */
+/**
+ * The same client, noting what is read through it, a table named inside another's `select` too, and whether every answer came.
+ * A reader of the engine may take a read that failed for nothing there and say no word of it (the feed's window does): that
+ * month is wrong, for this one opening as it always was, and must not be handed to the next.
+ */
 function noting(db: SupabaseClient) {
   const read = new Set<string>();
+  let missed = false;
+  /** Each step of a query hands on the query; it is asked when it is waited for, and its answer is looked at on the way. */
+  const watched = <T extends object>(query: T): T => new Proxy(query, { get: (it, key) => {
+    const value: unknown = Reflect.get(it, key, it);
+    if (typeof value !== "function") return value;
+    if (key === "then") {
+      return (done?: (answer: unknown) => unknown, failed?: (error: unknown) => unknown) => value.call(it, (answer: { error?: unknown } | null) => {
+        if (answer?.error) missed = true;
+        return done ? done(answer) : answer;
+      }, failed);
+    }
+    return (...args: unknown[]) => { const next: unknown = value.apply(it, args); return next && typeof next === "object" ? watched(next) : next; };
+  } });
   const client = {
     from: (table: string) => {
       read.add(table);
       return { select: (columns?: string, options?: object) => {
         for (const [, inside] of (columns ?? "").matchAll(/(\w+)(?:!\w+)*\s*\(/g)) read.add(inside);
-        return db.from(table).select(columns, options);
+        return watched(db.from(table).select(columns, options));
       } };
     },
-    rpc: (fn: string, args?: unknown, options?: object) => { read.add(fn); return db.rpc(fn, args as never, options); },
+    rpc: (fn: string, args?: unknown, options?: object) => { read.add(fn); return watched(db.rpc(fn, args as never, options)); },
   } as unknown as SupabaseClient;
-  const known = () => {
+  /** Whether what was made of it may be kept: every answer came, and the list has every table. */
+  const sound = () => {
     const strange = [...read].filter(name => !([...COMMISSION_TABLES, ...COMMISSION_FUNCTIONS] as string[]).includes(name));
     if (strange.length) console.error(`[commission] the engine reads ${strange.join(", ")}, which COMMISSION_TABLES does not have: the month is not kept`);
-    return strange.length === 0;
+    if (missed) console.error("[commission] a read of the month failed: it is not kept");
+    return !missed && strange.length === 0;
   };
-  return { client, known };
+  return { client, sound };
 }
 
 /**
