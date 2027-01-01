@@ -208,7 +208,7 @@ function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: strin
             key={open.id} code={code} home={home} open={open} onMoved={setMoved} onBack={close} onOut={out} as={as} said={said} going={sent.filter(x => x.visit === open.id)}
             onSaved={(v, sales, given, take) => {
               shut()
-              setDone(given ? `${v.name} is on ${given}’s list` : open.was ? `${v.name} is up to date` : `${v.name} is logged`)
+              setDone(take === null ? `${v.name} is saved. The recording was cut off.` : given ? `${v.name} is on ${given}’s list` : open.was ? `${v.name} is up to date` : `${v.name} is logged`)
               onHome(h => h && { ...h, sales: sales ?? h.sales, visits: given ? h.visits.filter(x => x.id !== v.id) : withVisit(h.visits, v) })
               if (take) void send({ visit: v.id, status: v.status, name: v.name, take })
               window.scrollTo(0, 0)
@@ -330,7 +330,7 @@ const Head = ({ name, onBack }: { name: string; onBack: () => void }) =>
 /** One taken off the list since stays with the visit that has it. */
 const withNow = (rows: readonly (readonly [string, string])[], now: string, word = now) => (!now || rows.some(r => r[0] === now) ? rows : [...rows, [now, word] as const])
 
-function Form({ code, home, open, as, said, going, onMoved, onBack, onSaved, onOut }: { code: string; home: LogHome; open: Open; as: (id: string) => Promise<LogHome | null>; said: string; /** Recordings of this visit that are not with it yet. */ going: readonly Sent[]; onMoved: (m: boolean) => void; onBack: () => void; onSaved: (v: LogVisit, sales: LogSales | null, given: string, /** Said aloud, to go after it. */ take?: Take) => void; onOut: (why: string) => void }) {
+function Form({ code, home, open, as, said, going, onMoved, onBack, onSaved, onOut }: { code: string; home: LogHome; open: Open; as: (id: string) => Promise<LogHome | null>; said: string; /** Recordings of this visit that are not with it yet. */ going: readonly Sent[]; onMoved: (m: boolean) => void; onBack: () => void; onSaved: (v: LogVisit, sales: LogSales | null, given: string, /** Said aloud, to go after it; null: cut off. */ take?: Take | null) => void; onOut: (why: string) => void }) {
   const [f, setF] = useState(open.form)
   const [bad, setBad] = useState<{ at: string | null; why: string } | null>(null)
   const [busy, setBusy] = useState(false)

@@ -465,5 +465,11 @@ describe('why, said aloud', () => {
     press('Stop')
     expect(await screen.findByText('The recording was cut off. Please record it again.')).toBeInTheDocument()
     expect(mics()).toBe(1)
+    // …and Save pressed at once: the visit is kept, and that the recording is not is said.
+    mic.stopVoice.mockRejectedValueOnce(new DOMException('inactive'))
+    await record()
+    press('Save')
+    expect(await screen.findByText('Ana is saved. The recording was cut off.')).toBeInTheDocument()
+    expect([calls.logSave.mock.calls.length, calls.logVoiceAsk.mock.calls.length]).toEqual([1, 0])
   })
 })

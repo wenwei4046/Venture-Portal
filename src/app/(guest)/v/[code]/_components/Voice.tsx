@@ -65,8 +65,8 @@ export function useMic(status: VisitStatus | '', onMoved: () => void) {
     if (takes[of]) URL.revokeObjectURL(takes[of].url)
     setTakes(t => ({ ...t, [of]: undefined }))
   }
-  /** What goes with the visit that is saved now. */
-  const finish = async (of: VisitStatus) => (running.current?.status === of ? stop() : takes[of])
+  /** What goes with the visit that is saved now; null: it was being said, and was cut off. */
+  const finish = async (of: VisitStatus): Promise<Take | null | undefined> => (running.current?.status === of ? (await stop()) ?? null : takes[of])
   return { takes, rec, no, start, stop, drop, finish }
 }
 
