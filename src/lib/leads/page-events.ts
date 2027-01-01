@@ -9,6 +9,7 @@
 import { adOf, metaMediaUrl, parseMessengerDelivery, type MsgInbound, type MsgKind, type Referral } from '@/lib/messenger/webhook'
 import { OPTION_PAYLOAD } from './messenger'
 import { cutText } from './cut'
+import { fileMid, moreIn, type MoreFile } from './more-files'
 
 export interface PageReply {
   externalId: string
@@ -65,10 +66,13 @@ export interface PageReceipts {
  */
 export interface AdReturn { pageId: string; psid: string; ad: MsgInbound['ad'] }
 
-/** The Lead View Pages' customer messages (messaging and standby), the Page's own replies sent from elsewhere, receipts and returns from an ad. */
-export function leadPageEvents(body: unknown, crmPages: Set<string>, ourAppId: string | undefined): { messages: MsgInbound[]; replies: PageReply[]; receipts: PageReceipts; returns: AdReturn[] } {
+/**
+ * The Lead View Pages' customer messages (messaging and standby), the Page's own replies sent from elsewhere, receipts and returns from an ad.
+ * `more`: the files of customers' messages after the first, kept once their message is (meta-sync.ts › keepMore).
+ */
+export function leadPageEvents(body: unknown, crmPages: Set<string>, ourAppId: string | undefined): { messages: MsgInbound[]; replies: PageReply[]; receipts: PageReceipts; returns: AdReturn[]; more: MoreFile[] } {
   const b = body as { object?: string; entry?: Array<{ id?: string; time?: number; messaging?: Ev[]; standby?: Ev[] }> } | null
-  if (b?.object !== 'page' || !Array.isArray(b.entry)) return { messages: [], replies: [], receipts: { delivered: [], reads: [] }, returns: [] }
+  if (b?.object !== 'page' || !Array.isArray(b.entry)) return { messages: [], replies: [], receipts: { delivered: [], reads: [] }, returns: [], more: [] }
   const entries = b.entry
     .filter(e => e?.id && !crmPages.has(e.id))
     .map(e => ({ ...e, messaging: [...(Array.isArray(e.messaging) ? e.messaging : []), ...(Array.isArray(e.standby) ? e.standby : [])] }))
@@ -90,12 +94,15 @@ export function leadPageEvents(body: unknown, crmPages: Set<string>, ourAppId: s
       const first = m.attachments?.[0]
       const card = m.text ? null : templateText(first)
       const kind: MsgKind = m.text || card ? 'text' : first ? (first.type === 'image' && first.payload?.sticker_id ? 'sticker' : KINDS[first.type ?? ''] ?? 'other') : 'text'
+      const sentAt = new Date(typeof ev.timestamp === 'number' ? ev.timestamp : Date.now()).toISOString()
       replies.push({
         externalId: m.mid, pageId: e.id!, psid: ev.recipient.id, kind, body: m.text ?? card,
         ...(['image', 'video', 'audio', 'file'].includes(first?.type ?? '') && metaMediaUrl(first?.payload?.url) ? { mediaUrl: metaMediaUrl(first?.payload?.url) } : {}),
         ...(m.reply_to?.mid ? { replyToMid: m.reply_to.mid } : {}),
-        sentAt: new Date(typeof ev.timestamp === 'number' ? ev.timestamp : Date.now()).toISOString(),
+        sentAt,
       })
+      // What the Page sends starts nothing here, so its other files go in with it.
+      for (const f of moreIn(m.attachments)) replies.push({ externalId: fileMid(m.mid, f.place), pageId: e.id!, psid: ev.recipient.id, kind: f.kind, body: f.body, mediaUrl: f.mediaUrl, sentAt })
     }
   }
   // A referral on its own, from a customer (never the Page itself).
@@ -105,5 +112,6 @@ export function leadPageEvents(body: unknown, crmPages: Set<string>, ourAppId: s
     const ad = adOf(ev.referral, e.id)
     if (ad?.sourceId) returns.push({ pageId: e.id!, psid: ev.sender.id, ad })
   }
-  return { messages, replies, receipts: { delivered: parsed.delivered, reads: parsed.reads }, returns }
+  const more = entries.flatMap(e => e.messaging.flatMap(({ message: m }) => (m?.mid && !m.is_echo ? moreIn(m.attachments).map((f): MoreFile => ({ mid: fileMid(m.mid!, f.place), in: true, body: f.body, mediaUrl: f.mediaUrl })) : [])))
+  return { messages, replies, receipts: { delivered: parsed.delivered, reads: parsed.reads }, returns, more }
 }

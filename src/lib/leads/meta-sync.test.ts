@@ -6,7 +6,7 @@ import type { LeadContact } from './types'
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/messenger/send', () => ({ pageToken: async (pageId: string) => (pageId === '404' ? null : 'PAGE-TOKEN') }))
 
-const { fillHistory, historyOf, markSeen, metaCdn, metaUnread } = await import('./meta-sync')
+const { fillHistory, historyOf, keepMore, markSeen, metaCdn, metaUnread } = await import('./meta-sync')
 
 const PAGE = '946946021838962'
 const json = (body: unknown, ok = true) => ({ ok, json: async () => body }) as Response
@@ -32,6 +32,26 @@ describe('Lead View › the same as Messenger (mig 20261028100000)', () => {
     expect(words.map(w => [w.body, w.mediaUrl])).toEqual([['Hi！欢迎来到 Carress\n▸ 了解门店地址\n▸ 了解最新优惠', null], ['[Shared] RM999睡出五星级酒店感', null]])
     expect(metaCdn('https://cdn.fbsbx.com/v/x')).toBe('https://cdn.fbsbx.com/v/x')
     expect(metaCdn('http://scontent.xx.fbcdn.net/v/a.jpg')).toBeNull()
+  })
+
+  it('a message with several files is a message a file, the first with its words (2027-01-02)', () => {
+    const file = (n: number, more: object = { mime_type: 'image/jpeg', image_data: { url: `https://scontent.xx.fbcdn.net/v/${n}.jpg` } }) => more
+    expect(historyOf([{ id: 'm.1', from: { id: '7700' }, created_time: '2026-10-27T02:00:00+0000', message: 'my room', attachments: { data: [file(1), file(2), file(3, { mime_type: 'application/pdf', name: 'plan.pdf', file_url: 'https://cdn.fbsbx.com/v/3' }), file(4, { mime_type: 'image/jpeg' })] } }], PAGE)).toEqual([
+      { mid: 'm.1', in: true, at: '2026-10-27T02:00:00+0000', body: 'my room', mediaUrl: 'https://scontent.xx.fbcdn.net/v/1.jpg' }, { mid: 'm.1#2', in: true, at: '2026-10-27T02:00:00+0000', body: '[Photo]', mediaUrl: 'https://scontent.xx.fbcdn.net/v/2.jpg' },
+      { mid: 'm.1#3', in: true, at: '2026-10-27T02:00:00+0000', body: '[File] plan.pdf', mediaUrl: 'https://cdn.fbsbx.com/v/3' },
+    ])
+  })
+  it('puts a message’s other files beside it, as history and at its own time; one whose message is not here is left', async () => {
+    const more = (mid: string) => ({ mid, in: true, body: '[Photo]', mediaUrl: `https://scontent.xx.fbcdn.net/v/${mid}.jpg` }), rows = [{ external_id: 'm.1', contact_id: 'c1', created_at: '2026-10-27T02:00:00.5+00:00' }, { external_id: 'm.2', contact_id: 'c2', created_at: '2026-10-27T03:00:00+00:00' }]
+    const rpc = vi.fn(async (_: string, a: { p_messages: unknown[] }) => ({ data: a.p_messages.length, error: null })), asked = vi.fn(async () => ({ data: rows, error: null as null | { message: string } }))
+    const client = { rpc, from: () => ({ select: () => ({ in: asked }) }) } as unknown as SupabaseClient
+    expect(await keepMore(client, [more('m.1#2'), more('m.1#3'), more('m.2#2'), more('m.9#2')])).toBe(3)
+    expect([asked.mock.calls, rpc.mock.calls]).toEqual([[['external_id', ['m.1', 'm.2', 'm.9']]], [
+      ['lead_ingest_history', { p_contact: 'c1', p_messages: [{ ...more('m.1#2'), at: rows[0].created_at }, { ...more('m.1#3'), at: rows[0].created_at }] }], ['lead_ingest_history', { p_contact: 'c2', p_messages: [{ ...more('m.2#2'), at: rows[1].created_at }] }],
+    ]])
+    expect([await keepMore(client, []), asked.mock.calls.length]).toEqual([0, 1])
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    asked.mockResolvedValueOnce({ data: [], error: { message: 'down' } }); expect(await keepMore(client, [more('m.1#2')])).toBe(0)
   })
 
   it('fills only the conversations the database still wants, and never throws when Meta is silent', async () => {

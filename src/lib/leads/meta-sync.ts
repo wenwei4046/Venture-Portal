@@ -5,6 +5,7 @@ import { pageToken } from '@/lib/messenger/send'
 import { GRAPH_VERSION } from '@/lib/whatsapp/send'
 import { commentNote } from './inbox'
 import { cutText } from './cut'
+import { fileMid, metaMid, type MoreFile } from './more-files'
 
 /**
  * Lead View the same as Messenger (mig 20261028100000): a new conversation's earlier messages, Messenger's own unread
@@ -73,18 +74,18 @@ function placeholder(a: { mime_type?: string; name?: string; image_data?: unknow
 
 /** A conversation's messages from the Graph, as lead_ingest_history takes them, oldest first. `self` wrote our side: the Page, or the Instagram account. */
 export function historyOf(messages: GraphMessage[], self: string): HistoryMessage[] {
+  const urlOf = (a: NonNullable<NonNullable<GraphMessage['attachments']>['data']>[number] | undefined) => (a && !a.generic_template ? metaCdn(a.image_data?.url ?? a.video_data?.url ?? a.file_url) : null)
   return messages
     .filter(m => m.id && m.created_time)
-    .map(m => {
-      const a = m.attachments?.data?.[0]
-      return {
-        mid: m.id,
-        // Meta writes "this chat was made from a comment" as the customer's own message.
-        in: m.from?.id !== self && !commentNote(m.message ?? ''),
-        at: m.created_time as string,
-        body: cutText((m.message ?? '').trim() || wordlessBody(m), 2000),
-        mediaUrl: a && !a.generic_template ? metaCdn(a.image_data?.url ?? a.video_data?.url ?? a.file_url) : null,
-      }
+    .flatMap((m): HistoryMessage[] => {
+      const files = m.attachments?.data ?? []
+      // Meta writes "this chat was made from a comment" as the customer's own message.
+      const same = { in: m.from?.id !== self && !commentNote(m.message ?? ''), at: m.created_time as string }
+      return [
+        { mid: m.id, ...same, body: cutText((m.message ?? '').trim() || wordlessBody(m), 2000), mediaUrl: urlOf(files[0]) },
+        // Each file after the first stands as a message of its own (more-files.ts).
+        ...files.flatMap((a, i) => { const url = i > 0 ? urlOf(a) : null; return url ? [{ mid: fileMid(m.id, i + 1), ...same, body: cutText(placeholder(a), 2000), mediaUrl: url }] : [] }),
+      ]
     })
     .sort((x, y) => Date.parse(x.at) - Date.parse(y.at))
 }
@@ -107,6 +108,32 @@ export async function messagesOf(id: string, token: string, fetchImpl: typeof fe
     url = ((page.paging as { next?: string } | undefined)?.next) ?? null
   }
   return out
+}
+
+/**
+ * The files of customers' messages after the first (more-files.ts), put beside it once it is there. Kept as history: five photos sent together start
+ * one template and one answer, not five. After `fillHistory`, which looks for what a new conversation lacks: this marks it as looked through. A
+ * failure only warns.
+ */
+export async function keepMore(client: SupabaseClient, files: MoreFile[]): Promise<number> {
+  if (!files.length) return 0
+  const first = await client.from('lead_messages').select('external_id, contact_id, created_at').in('external_id', [...new Set(files.map(f => metaMid(f.mid)))])
+  if (first.error) {
+    console.error('a message’s other files were not kept:', first.error.message)
+    return 0
+  }
+  const of = new Map((first.data as Array<{ external_id: string; contact_id: string; created_at: string }>).map(m => [m.external_id, m])), by = new Map<string, HistoryMessage[]>()
+  for (const f of files) {
+    const m = of.get(metaMid(f.mid))
+    if (m) by.set(m.contact_id, [...(by.get(m.contact_id) ?? []), { ...f, at: m.created_at }])
+  }
+  let kept = 0
+  for (const [contact, messages] of by) {
+    const r = await client.rpc('lead_ingest_history', { p_contact: contact, p_messages: messages })
+    if (r.error) console.error('a message’s other files were not kept:', r.error.message)
+    else kept += Number(r.data ?? 0)
+  }
+  return kept
 }
 
 /**
