@@ -81,7 +81,7 @@ export function PhotosPane({ on, disabled, onSwitch }: { on: boolean; disabled: 
 // ── Spending ─────────────────────────────────────────────────────────────────
 
 export function SpendPane({ max, disabled, book, onMax }: { max: AgentSettings['spend']; disabled: boolean; book: Book | null; onMax: (m: AgentSettings['spend']) => void }) {
-  const rows = [['day', 'Customers’ messages, today', book?.spend.day], ['month', 'Customers’ messages, this month', book?.spend.month], ['learn', 'Learning, this month', book?.spend.learn]] as const
+  const rows = [['day', 'Customers’ messages, today', book?.spend.day], ['month', 'Customers’ messages, this month', book?.spend.month], ['learn', 'Learning, this month', book?.spend.learn], ['exam', 'Exams of every brand, in all', book?.spend.exam]] as const
   return (
     <>
       <PaneHead icon="wallet" title="Spending" />
