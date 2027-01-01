@@ -22,7 +22,7 @@ export default function AdProduct({ ad, canManage }: { ad: LeadAd; canManage: bo
   const [all, setAll] = useState<AdPick[] | null>(null)
   const [error, setError] = useState('')
   const [busy, start] = useTransition()
-  const same = said?.kind === kind && JSON.stringify(said?.products ?? []) === JSON.stringify(picked)
+  const same = (said?.kind ?? null) === kind && JSON.stringify(said?.products ?? []) === JSON.stringify(picked)
   const read = () => { if (!all && !busy) start(async () => { const r = await adProducts(brandId); if (r.ok) setAll(r.data); else setError(r.reason) }) }
   const keep = (about: { kind: AdKind; products: typeof picked } | null) => start(async () => {
     setError('')
@@ -61,7 +61,7 @@ export default function AdProduct({ ad, canManage }: { ad: LeadAd; canManage: bo
         </div>
       ) : null}
       {error ? <span className={s.error} role="alert">{error}</span> : null}
-      {canManage && (!same || (kind && !said)) ? <button type="button" className={s.adOk} disabled={!kind || busy} onClick={() => kind && keep({ kind, products: picked })}><LeadIcon name="check" size={14} />Confirm</button> : null}
+      {canManage && !same ? <button type="button" className={s.adOk} disabled={!kind || busy} onClick={() => kind && keep({ kind, products: picked })}><LeadIcon name="check" size={14} />Confirm</button> : null}
       {said && same ? <span className={s.adBy}>Confirmed by {said.by || 'somebody'}, {shortDay(said.at.slice(0, 10))}{canManage ? <button type="button" disabled={busy} onClick={() => keep(null)}>Take off</button> : null}</span> : null}
     </div>
   )

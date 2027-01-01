@@ -7,7 +7,7 @@ import { flash } from '@/components/hrv/toast'
 import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
 import { connectPage, connectWhatsApp, listWhatsAppNumbers, disconnectPage, fetchAdNames, listManagedPages, nameAd, saveLeadBrand, saveOutlets, sendTestEnquiry, setAdOutlet, setPage, saveTeamMember, removeTeamMember } from '@/lib/leads/actions'
 import { outletName, outletsFor, type LeadOutlet } from '@/lib/leads/outlets'
-import { adsManagerLink, type LeadAd } from '@/lib/leads/ads'
+import { AD_KINDS, adsManagerLink, type LeadAd } from '@/lib/leads/ads'
 import { STATE_LABEL, adSlots, connectable, replyLabel, followersLabel, pageName, pageState, type LeadPage, type ManagedPage, type PageChannel, type RuledChannel } from '@/lib/leads/pages'
 import type { ReplyRules } from '@/lib/leads/template'
 import type { LeadBrand } from '@/lib/leads/types'
@@ -573,7 +573,7 @@ function AdsSection({ ads, brands, canManage, outlets, rules, templates }: {
                 {rows.map(a => (
                   <div key={a.adId} className={s.row} role="option" aria-selected={ad?.adId === a.adId} tabIndex={0} onClick={() => setSel(a.adId)} onKeyDown={e => { if (e.key === 'Enter') setSel(a.adId) }}>
                     <Tile ch={a.channels[0] ?? 'messenger'} />
-                    <div className={s.rowText}><span className={s.rowName}>{labelOf(a)}</span><span className={s.rowSub}>{a.channels.map(c => CH_SUB[c]).join(' · ')}</span></div>
+                    <div className={s.rowText}><span className={s.rowName}>{labelOf(a)}</span><span className={s.rowSub}>{[...a.channels.map(c => CH_SUB[c]), ...(a.about ? [a.about.products.map(p => p.name).join(', ') || AD_KINDS.find(([k]) => k === a.about?.kind)?.[1]] : [])].join(' · ')}</span></div>
                     <span className={s.rowOutlet} data-none={a.outletId ? undefined : ''}><LeadIcon name="map-pin" size={13} />{outletName(outlets, a.outletId) || 'No outlet'}</span>
                   </div>
                 ))}
