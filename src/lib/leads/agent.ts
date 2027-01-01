@@ -69,7 +69,7 @@ export interface AgentSettings {
   /** Tools › Customers' photos: the AI looks at one a customer sent (2027-01-02). Off: none can be put into the Test chat. */
   photos: boolean
   /** Tools › Spending, US$: what answering customers may cost in a day and a month, and learning in a month. The database stops it there. */
-  spend: { day: number; month: number; learn: number }
+  spend: { day: number; month: number; learn: number; exam: number }
   /** Memory › Settings, as drawn (learning itself is not built). */
   autoLearn: boolean
   learnOthers: boolean
@@ -88,7 +88,7 @@ export const DEFAULT_SETTINGS: AgentSettings = {
   internalName: '', goal: GOALS[0][1], tone: 'Friendly', toneNote: '', rules: ['Customer’s language', 'One question at a time'], instr: '',
   habits: [], sellNote: '', avoid: ['No stock promises'], avoidNote: '', blocked: [], length: 'Short',
   phone: { on: true, afterOn: true, after: 2, ask: 'May I have your mobile number? Our salesperson will WhatsApp you the details.', wordsOn: false, words: [], wordsAsk: '' },
-  unsure: true, upset: true, maxOn: false, maxReplies: 6, toolsOff: [], lookUp: true, photos: true, spend: { day: 20, month: 600, learn: 150 }, autoLearn: true, learnOthers: false,
+  unsure: true, upset: true, maxOn: false, maxReplies: 6, toolsOff: [], lookUp: true, photos: true, spend: { day: 20, month: 600, learn: 150, exam: 100 }, autoLearn: true, learnOthers: false,
   howGoal: '', handNote: '', dirMore: [], dirLess: [], learn: DEFAULT_LEARN,
 }
 
@@ -129,7 +129,7 @@ export function settingsOf(raw: unknown, soulGoal = ''): AgentSettings {
     },
     unsure: bool(r.unsure, d.unsure), upset: bool(r.upset, d.upset), maxOn: bool(r.maxOn, false), maxReplies: num(r.maxReplies, 1, 999, d.maxReplies),
     toolsOff: list(r.toolsOff, 30), lookUp: bool(r.lookUp, d.lookUp), photos: bool(r.photos, d.photos),
-    spend: { day: num(m.day, 0, 9999, d.spend.day), month: num(m.month, 0, 9999, d.spend.month), learn: num(m.learn, 0, 9999, d.spend.learn) }, autoLearn: bool(r.autoLearn, d.autoLearn), learnOthers: bool(r.learnOthers, d.learnOthers),
+    spend: { day: num(m.day, 0, 9999, d.spend.day), month: num(m.month, 0, 9999, d.spend.month), learn: num(m.learn, 0, 9999, d.spend.learn), exam: num(m.exam, 0, 9999, d.spend.exam) }, autoLearn: bool(r.autoLearn, d.autoLearn), learnOthers: bool(r.learnOthers, d.learnOthers),
     howGoal: str(r.howGoal), handNote: str(r.handNote), dirMore: list(r.dirMore, 30), dirLess: list(r.dirLess, 30),
     learn: learnOf(r.learn),
   }

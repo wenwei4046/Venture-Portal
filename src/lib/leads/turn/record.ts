@@ -9,18 +9,20 @@ import { REPLY_SCHEMA, rulesPrompt, type Rules } from './rules'
 import { SEEN_SCHEMA, seePrompt } from './see'
 import { APART, lineOf, type Part, type RulesBody, type Spoken, type ToolsBody } from './versions'
 import { CHECKS } from './why'
-import { scrub } from './words'
+import { scrub as scrubbed } from './words'
 
 // ── What is kept ─────────────────────────────────────────────────────────────
 
 const SHEET_LETTERS = 2400
 const asked = (input: Record<string, unknown>) => Object.entries(input).filter(([, v]) => v !== '' && v !== 0 && v !== 'any').map(([k, v]) => `${k}: ${String(v)}`).join(', ')
-export function recordOf(a: Answered, reads: number, saved: boolean) {
+/** `exam`: a made-up customer's message, kept with the showroom's address and its sheets whole, for the judge. */
+export function recordOf(a: Answered, reads: number, saved: boolean, exam = false) {
+  const scrub = exam ? (s: string) => s : scrubbed, letters = exam ? 7000 : SHEET_LETTERS
   return {
-    kind: 'test', handed: a.handed ?? '', cost: Number(a.cost.toFixed(6)), ms: Math.round(a.ms), reads,
+    kind: exam ? 'exam' : 'test', handed: a.handed ?? '', cost: Number(a.cost.toFixed(6)), ms: Math.round(a.ms), reads,
     told: {
-      reply: scrub(a.reply), buttons: a.buttons, media: a.media.map(m => m.id), note: scrub(a.note), used: a.used, missing: a.missing, prices: a.traced, ...(a.photos.length ? { photos: a.photos } : {}),
-      looks: a.looks.map(l => ({ tool: l.tool, asked: scrub(asked(l.input)), is: l.answer.is, words: scrub(wordsOf(l.answer)).slice(0, SHEET_LETTERS) })),
+      reply: scrub(a.reply), buttons: a.buttons, media: a.media.map(m => m.id), ...(exam ? { shown: a.media.map(m => `${m.kind}: ${m.shows}`) } : {}), note: scrub(a.note), used: a.used, missing: a.missing, prices: a.traced, ...(a.photos.length ? { photos: a.photos } : {}),
+      looks: a.looks.map(l => ({ tool: l.tool, asked: scrub(asked(l.input)), is: l.answer.is, words: scrub(wordsOf(l.answer)).slice(0, letters) })),
       stopped: a.stopped.map(x => ({ reply: scrub(x.reply), checks: x.faults.map(f => f.check), why: x.faults.map(f => scrub(f.why)) })),
       tokens: a.tokens, asked: a.asked, model: a.model, saved, ...(a.words ? { words: a.words } : {}),
     },
