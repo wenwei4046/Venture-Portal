@@ -63,6 +63,10 @@ export function igCommentThreads(posts: IgPost[]): CommentThread[] {
   return [...out.values()]
 }
 
+/** The ads chats came from, each with its post. The same for every Page, so a round asks once (`sweepAllComments`, 2027-01-02: each Page asked for itself, 190 ms of the database a time). */
+type AdPosts = Array<{ adId: string; postUrl: string | null }>
+const adPostsOf = async (client: SupabaseClient): Promise<AdPosts> => ((await client.rpc('lead_ad_posts')).data ?? []) as AdPosts
+
 async function tenAtATime<T, R>(rows: T[], one: (row: T) => Promise<R[]>): Promise<R[]> {
   const out: R[] = []
   for (let i = 0; i < rows.length; i += 10) out.push(...(await Promise.all(rows.slice(i, i + 10).map(one))).flat())
@@ -73,12 +77,12 @@ async function tenAtATime<T, R>(rows: T[], one: (row: T) => Promise<R[]>): Promi
  * One Page's Instagram account: its newest 50 posts, and with `ads` the ads' own posts too — once an hour, for they
  * take two calls each and hold next to no comments (one, in 110 ads, on 2026-12-30). Null: Meta did not answer.
  */
-export async function sweepIgComments(client: SupabaseClient, pageId: string, igId: string, systemToken: string, ads: boolean, fetchImpl: typeof fetch = fetch): Promise<number | null> {
+export async function sweepIgComments(client: SupabaseClient, pageId: string, igId: string, systemToken: string, ads: (() => Promise<AdPosts>) | null, fetchImpl: typeof fetch = fetch): Promise<number | null> {
   const token = await pageToken(pageId, systemToken, fetchImpl)
   if (!token) return null
-  const [first, rows] = await Promise.all([getJson(graph(`${encodeURIComponent(igId)}/media?fields=${IG_FIELDS}&limit=50`), token, fetchImpl), ads ? client.rpc('lead_ad_posts') : null])
+  const [first, rows] = await Promise.all([getJson(graph(`${encodeURIComponent(igId)}/media?fields=${IG_FIELDS}&limit=50`), token, fetchImpl), ads?.()])
   if (!first) return null
-  const mine = ((rows?.data ?? []) as Array<{ adId: string; postUrl: string | null }>).filter(a => a.postUrl?.includes(`/${pageId}_`))
+  const mine = (rows ?? []).filter(a => a.postUrl?.includes(`/${pageId}_`))
   const media = new Map(await tenAtATime(mine, async a => {
     const r = await getJson(graph(`${encodeURIComponent(a.adId)}?fields=creative{effective_instagram_media_id}`), systemToken, fetchImpl)
     const id = (r?.creative as { effective_instagram_media_id?: string } | undefined)?.effective_instagram_media_id
@@ -99,18 +103,18 @@ async function keepThreads(client: SupabaseClient, pageId: string, threads: Comm
 }
 
 /** One Page's newest 50 posts and its ads' posts, read together ten at a time; answers how many messages were new. Null: Meta did not answer. */
-export async function sweepComments(client: SupabaseClient, pageId: string, systemToken: string, fetchImpl: typeof fetch = fetch): Promise<number | null> {
+export async function sweepComments(client: SupabaseClient, pageId: string, systemToken: string, ads: () => Promise<AdPosts>, fetchImpl: typeof fetch = fetch): Promise<number | null> {
   const token = await pageToken(pageId, systemToken, fetchImpl)
   if (!token) return null
   const page = encodeURIComponent(pageId)
-  const [first, ads] = await Promise.all([getJson(graph(`${page}/published_posts?fields=${FIELDS}&limit=25`), token, fetchImpl), client.rpc('lead_ad_posts')])
+  const [first, rows] = await Promise.all([getJson(graph(`${page}/published_posts?fields=${FIELDS}&limit=25`), token, fetchImpl), ads()])
   if (!first) return null
   const posts = (first.data ?? []) as CommentPost[]
   const next = (first.paging as { next?: string } | undefined)?.next
   if (next) posts.push(...(((await getJson(next, token, fetchImpl))?.data ?? []) as CommentPost[]))
   // The ads' first, so that a post which is both keeps its ad.
   const mark = `/${pageId}_`
-  const adOf = new Map(((ads.data ?? []) as Array<{ adId: string; postUrl: string | null }>)
+  const adOf = new Map(rows
     .flatMap(a => (a.postUrl?.includes(mark) ? [[a.postUrl.split('/').pop() as string, a.adId] as const] : [])))
   const adPosts = await tenAtATime([...adOf], async ([id, adId]) => {
     const r = await getJson(graph(`${encodeURIComponent(id)}?fields=${FIELDS}`), token, fetchImpl)
@@ -124,11 +128,14 @@ export async function sweepAllComments(client: SupabaseClient, systemToken: stri
   const { data, error } = await client.from('lead_brands').select('fb_page_id, ig_account_id').not('fb_page_id', 'is', null).is('deleted_at', null)
   if (error) throw new Error(`lead_brands: ${error.message}`)
   const brands = (data ?? []) as Array<{ fb_page_id: string; ig_account_id?: string | null }>
+  // Whichever Page comes to it first asks; the others take the same answer.
+  let asked: Promise<AdPosts> | undefined
+  const ads = () => (asked ??= adPostsOf(client))
   const failed = (pageId: string) => (e: unknown) => { console.error('Lead comments failed', pageId, e instanceof Error ? e.message : e); return null }
   return Promise.all([
-    ...[...new Set(brands.map(b => b.fb_page_id))].sort().map(async pageId => ({ pageId, added: await sweepComments(client, pageId, systemToken, fetchImpl).catch(failed(pageId)) })),
+    ...[...new Set(brands.map(b => b.fb_page_id))].sort().map(async pageId => ({ pageId, added: await sweepComments(client, pageId, systemToken, ads, fetchImpl).catch(failed(pageId)) })),
     ...brands.flatMap(b => (b.ig_account_id ? [{ pageId: b.fb_page_id, igId: b.ig_account_id }] : [])).map(async ({ pageId, igId }) => ({
-      pageId, ig: true as const, added: await sweepIgComments(client, pageId, igId, systemToken, now.getUTCMinutes() < 5, fetchImpl).catch(failed(pageId)),
+      pageId, ig: true as const, added: await sweepIgComments(client, pageId, igId, systemToken, now.getUTCMinutes() < 5 ? ads : null, fetchImpl).catch(failed(pageId)),
     })),
   ])
 }

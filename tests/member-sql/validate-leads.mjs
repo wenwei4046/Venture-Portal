@@ -3080,4 +3080,67 @@ await db.exec(`
   check((await row(c6)).channel, 'messenger', 'in Messenger')
 }
 
+// ── The 5-minute check reads what it needs (mig 20270102010000): the same answers, from a fraction of the pages ──
+{
+  const run = async () => db.exec((await readFile(new URL('../../supabase/migrations/20270102010000_lead_sync_lighter.sql', import.meta.url), 'utf8')).replace(/\r\n/g, '\n'))
+  await as(CS_USER, ALL)
+  const P = '5550001115151'
+  const b = (await q(`insert into public.lead_brands (name, tone, handoff_mode, sort_order, fb_page_id) values ('Light Sync', 'ink', 'pick', 99, $1) returning id`, [P]))[0].id
+  const tpl = []
+  for (let i = 0; i < 8; i++) tpl.push(await saveTpl(null, { name: 'Light ' + i, steps: [{ id: 'm1', kind: 'message', text: 'Still looking?', next: '' }] }))
+  await q('select public.lead_save_follow_up($1, true, $2::jsonb)', [b, JSON.stringify([2, 3, 5].map((day, i) => ({ day, time: '12:00', flowId: tpl[i] })))])
+
+  // 12,000 chats of one Page, five minutes apart, the newest first, as wide as production's (700 bytes): with few or narrow ones the whole table costs nothing to
+  // read, and nothing below would show. The newest 3,000 have their messages: three times written and answered, and every third wrote once more and waits; of
+  // those, one in two was read on Facebook since, and a few before. Only there to be read past, so no trigger runs for them.
+  // PGlite is PostgreSQL 18 and production 17, so two things are asked of it as 17 does them. 18 skips from brand to brand in an index that starts with it, and
+  // 17 reads all of it: each older chat has a brand of its own. 18 plans a SQL function for the arguments it is handed, and 17 for any: a generic plan.
+  await db.exec('set session_replication_role = replica')
+  await q(`insert into public.lead_contacts (brand_id, channel, external_id, name, note, page_id, ad_id, last_at, last_dir, page_read_at)
+    select case when g <= 3000 then $1::uuid else gen_random_uuid() end, 'messenger', (7700000 + g)::text, 'L' || g, repeat('wide ', 100), $2, '120210000000009', t, case when g % 3 = 0 then 'in' else 'out' end,
+           case when g % 6 = 0 then t + interval '1 second' when g % 9 = 0 then t - interval '1 hour' end
+      from generate_series(1, 12000) g cross join lateral (select date_trunc('second', now()) - g * interval '5 minutes' as t) x`, [b, P])
+  await q(`insert into public.lead_messages (contact_id, direction, sender, body, delivery, created_at, media_url, media_path)
+    select c.id, case when n % 2 = 1 then 'in' else 'out' end, case when n % 2 = 1 then 'customer' else 'page' end, repeat('word ', 20), 'sent',
+           c.last_at - (k - n) * interval '2 minutes', case when n = 1 then 'https://cdn.fbsbx.com/v/a.jpg?oh=00_L&oe=' || upper(lpad(to_hex(extract(epoch from now())::bigint + 86400), 8, '0')) end,
+           case when n = 1 and c.external_id::bigint % 250 <> 0 then 'chat/' || c.id || '/meta-1-photo.jpg' end
+      from public.lead_contacts c cross join lateral (select case when c.last_dir = 'in' then 7 else 6 end as k) x cross join lateral generate_series(1, k) n
+     where c.brand_id = $1`, [b])
+  await db.exec('set session_replication_role = origin; set plan_cache_mode = force_generic_plan; analyze public.lead_contacts; analyze public.lead_messages')
+
+  // What Messenger lists: the newest 300, every fourth unread there, every 25th gone on without us, and two Lead View never saw.
+  const listed = (await q(`select external_id as psid, last_at + case when external_id::bigint % 25 = 0 then interval '10 minutes' else interval '0' end as at, case when external_id::bigint % 4 = 0 then 1 else 0 end as unread
+    from public.lead_contacts where brand_id = $1 order by last_at desc limit 300`, [b])).concat([{ psid: '7799991', at: new Date(), unread: 0 }, { psid: '7799992', at: new Date(), unread: 1 }])
+  const noon = (await q(`select (((now() at time zone 'Asia/Kuala_Lumpur')::date + time '12:30') at time zone 'Asia/Kuala_Lumpur') as n`))[0].n
+  const SYNC = ['select public.lead_sync_check($1, $2::jsonb) r', [P, JSON.stringify(listed)]]
+  const DUE = [`select jsonb_agg(jsonb_build_array(d.contact_id, d.day, d.flow_id) order by d.contact_id) r from public.lead_follow_up_due($1) d`, [noon]]
+  const KEEP = ['select public.lead_media_to_keep() r', []]
+  const tried = async work => { await db.exec('begin'); try { return await work() } finally { await db.exec('rollback') } }
+  const pages = ([sql, params]) => tried(async () => { const p = (await q('explain (analyze, buffers, format json) ' + sql, params))[0]['QUERY PLAN'][0].Plan; return p['Shared Hit Blocks'] + p['Shared Read Blocks'] })
+  const all = async () => ({
+    sync: await tried(async () => ({ wanted: (await q(...SYNC))[0].r, read: await q('select external_id, page_read_at from public.lead_contacts where page_read_at is not null order by external_id') })),
+    due: (await q(...DUE))[0].r,
+    keep: (await q(...KEEP))[0].r.map(k => k.id).sort((x, y) => x - y),
+    pages: { sync: await pages(SYNC), due: await pages(DUE), keep: await pages(KEEP) },
+  })
+
+  const was = await all()
+  const before = (await q('select external_id from public.lead_contacts where page_read_at is not null')).length
+  check([was.sync.wanted.length, was.sync.read.length - before, was.due.length > 100, was.keep.length >= 12 && was.keep.length < 30], [14, 33, true, true], 'something for each of them to find')
+  await run()
+  await run() // twice changes nothing
+  const is = await all()
+  check([is.sync, is.due, is.keep], [was.sync, was.due, was.keep], 'the same chats asked for and read, the same customers due, the same files to keep')
+  for (const [what, times] of [['sync', 4], ['due', 4], ['keep', 20]])
+    check(is.pages[what] * times < was.pages[what], true, `${what}: ${was.pages[what]} pages before, ${is.pages[what]} now — less than one in ${times}`)
+  if (process.env.SHOW_PAGES) console.log(was.pages, is.pages)
+  check((await q(`select prosecdef, provolatile, proconfig from pg_proc where oid = 'public.lead_follow_up_due(timestamptz, uuid)'::regprocedure`))[0], { prosecdef: true, provolatile: 's', proconfig: ['search_path=public'] }, 'made again as it was')
+  check((await q(`select has_function_privilege('authenticated', 'public.lead_follow_up_due(timestamptz, uuid)', 'execute') a, has_function_privilege('anon', 'public.lead_follow_up_due(timestamptz, uuid)', 'execute') n`))[0], { a: false, n: false }, 'still the service role’s alone')
+  await tried(async () => {
+    await db.exec(`create or replace function public.lead_follow_up_due(p_now timestamptz default now(), p_contact uuid default null) returns table (contact_id uuid, day integer, flow_id uuid) language sql stable as 'select null::uuid, 1, null::uuid where false'`)
+    await assert.rejects(run(), /not the body this migration was written for/, 'another body is left alone')
+    checks++
+  })
+}
+
 console.log(`validate-leads: ${checks} checks passed`)
