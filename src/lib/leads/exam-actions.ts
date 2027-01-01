@@ -10,6 +10,7 @@ import { BRAINS, questionProblem, scoreOf, type Brain, type Draft, type Exam, ty
 import { codeMarks, expectedWords, judgePrompt, readJudged, wantProblem, worldOf, type Told } from './exam/marks'
 import type { Catalogue } from './lookups/catalogue'
 import { keep, openAgent, versionsSent, type Opened } from './turn/book'
+import { PHOTOS_MAX } from './turn/chat-photos'
 import { answerTurn, type Said } from './turn/loop'
 import { askClaude, judge, lookAt } from './turn/model'
 import { pictureOf } from './turn/picture'
@@ -25,7 +26,6 @@ import type { Part } from './turn/versions'
 
 type Db = SupabaseClient
 const db = async () => (await createClient()) as unknown as Db
-const gate = () => requireActionOn('/leads/ai', 'leads', 'manage')
 type No = { ok: false; reason: string }
 const no = (e: { code?: string; message: string }): No => ({
   ok: false, reason: ['22023', 'P0002', '42501'].includes(e.code ?? '') ? e.message : e.code === 'PGRST202' || e.code === '42883' ? 'Lead View’s database is not set up yet.' : e.code === '23514' ? 'That does not fit. Shorten it, or use fewer photos.' : 'It did not work. Please try again.',
@@ -51,7 +51,7 @@ export interface ExamBook {
   now: Partial<Record<Part, string>>
 }
 export async function openExams(brandId: string): Promise<LeadOutcome<ExamBook>> {
-  await gate()
+  await requireActionOn('/leads/ai', 'leads', 'manage')
   const c = await db()
   const [o, r] = await Promise.all([openAgent(c, brandId), c.rpc('lead_exam', { p_brand: brandId })])
   if (r.error) return no(r.error)
@@ -63,7 +63,7 @@ const todayOf = (cat: Catalogue, questions: Question[]) => Object.fromEntries(qu
 
 /** One with its photos; one exam with every mark; one reply whole. */
 const whole = async <T>(brandId: string, what: object): Promise<LeadOutcome<T>> => {
-  await gate()
+  await requireActionOn('/leads/ai', 'leads', 'manage')
   const { data, error } = await (await db()).rpc('lead_exam', { p_brand: brandId, p_what: what })
   return error ? no(error) : data ? { ok: true, data: data as T } : { ok: false, reason: 'That is not there any more.' }
 }
@@ -79,7 +79,7 @@ const write = async (brandId: string, data: object): Promise<LeadOutcome<{ id?: 
 }
 /** Made or changed. It waits to be looked over, by somebody who reads it as a customer would. */
 export async function saveQuestion(brandId: string, draft: Draft, samePhotos = false): Promise<LeadOutcome<{ id?: string }>> {
-  await gate()
+  await requireActionOn('/leads/ai', 'leads', 'manage')
   const wrong = questionProblem(draft)
   if (wrong) return { ok: false, reason: wrong }
   const photos = draft.photos.map(p => pictureOf(p.data))
@@ -91,13 +91,13 @@ export async function saveQuestion(brandId: string, draft: Draft, samePhotos = f
   const { id, book, topic, lang, asked, cameFrom, want } = draft
   return write(brandId, { id, book, topic, lang, asked: asked.map(t => ({ who: t.who, text: t.text.trim().slice(0, 2000) })), cameFrom, want: { ...want, right: want.right.trim().slice(0, 1200) }, ...(samePhotos ? {} : { photos }) })
 }
-export async function lookOver(brandId: string, questions: string[], on: boolean): Promise<LeadOutcome<{ id?: string }>> { await gate(); return write(brandId, { looked: questions, on }) }
-export async function takeOut(brandId: string, question: string): Promise<LeadOutcome<{ id?: string }>> { await gate(); return write(brandId, { id: question, out: true }) }
+export async function lookOver(brandId: string, questions: string[], on: boolean): Promise<LeadOutcome<{ id?: string }>> { await requireActionOn('/leads/ai', 'leads', 'manage'); return write(brandId, { looked: questions, on }) }
+export async function takeOut(brandId: string, question: string): Promise<LeadOutcome<{ id?: string }>> { await requireActionOn('/leads/ai', 'leads', 'manage'); return write(brandId, { id: question, out: true }) }
 
 // ── An exam ──────────────────────────────────────────────────────────────────
 
 export async function startExam(brandId: string, { whole: all, model, effort, changed }: { whole: boolean; model: string; effort: string; changed: string }): Promise<LeadOutcome<Exam>> {
-  await gate()
+  await requireActionOn('/leads/ai', 'leads', 'manage')
   const brain = BRAINS.find(b => b.model === model && b.effort === effort)
   if (!brain) return { ok: false, reason: 'That model does not sit exams.' }
   const c = await db(), [o, l] = await Promise.all([openAgent(c, brandId), c.rpc('lead_exam', { p_brand: brandId })])
@@ -119,7 +119,7 @@ const MARK_BY = 40_000, ENDS = 55_000
 const wordsIn = (s: Said & { ok: true }) => s.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).at(-1) ?? ''
 
 export async function stepExam(brandId: string, id: number, first: boolean): Promise<LeadOutcome<ExamWhole>> {
-  await gate()
+  await requireActionOn('/leads/ai', 'leads', 'manage')
   const from = Date.now(), c = await db()
   const t = await run(c, brandId, { exam: id, take: first ? 1 : AT_ONCE, whole: true })
   if (t.error) return no(t.error)
@@ -147,8 +147,10 @@ export async function stepExam(brandId: string, id: number, first: boolean): Pro
   const done = await Promise.all(todo.map(async (x): Promise<[string, object] | null> => {
     const q = questions[x.question]
     if (x.turn) { const said = told[x.turn], m = said ? await mark(q, said) : { took: 0 }; return m.judge || m.took ? [x.key, m] : null }
-    const world = worldOf(cat, q), pictures = q.photos.map(p => pictureOf(p.data)).filter(p => p !== null)
-    const a = await answerTurn({ cat: world.cat, rules, customer: null, ad: world.ad, turns: q.asked, photos: pictures.length ? { count: pictures.length, see: lookAt(persona.brandName, pictures, brain) } : null, spent: null, ask })
+    // As a real chat's: of five photos at once the newest three are looked at, and the others are only known to have come.
+    const world = worldOf(cat, q), all = q.photos.map(p => pictureOf(p.data)).filter(p => p !== null), pictures = all.slice(-PHOTOS_MAX)
+    const turns = [...q.asked.slice(0, -1), ...all.slice(pictures.length).map(() => ({ who: 'customer' as const, text: '[Photo]' })), q.asked.at(-1)!]
+    const a = await answerTurn({ cat: world.cat, rules, customer: null, ad: world.ad, turns, photos: pictures.length ? { count: pictures.length, see: lookAt(persona.brandName, pictures, brain) } : null, spent: null, ask })
     // Claude could not be reached: that is no answer of the AI's, and it is asked again.
     if (a.handed === 'down') { down = a.words; return null }
     const record = recordOf(a, 1, true, true), k = await keep(c, brandId, { turn: record, versions: sent })
@@ -168,14 +170,14 @@ async function end(c: Db, brandId: string, exam: ExamWhole, state: 'done' | 'sto
   return error ? no(error) : { ok: true, data: data.exam }
 }
 export async function stopExam(brandId: string, id: number): Promise<LeadOutcome<ExamWhole>> {
-  await gate()
+  await requireActionOn('/leads/ai', 'leads', 'manage')
   const c = await db(), t = await run(c, brandId, { exam: id, whole: true })
   return t.error ? no(t.error) : t.data.exam.state === 'running' ? end(c, brandId, t.data.exam, 'stopped', 'Stopped by hand.') : { ok: true, data: t.data.exam }
 }
 
 /** A person's own mark of one reply, over the two others, or taken back; the result is counted again. */
 export async function markReply(brandId: string, id: number, key: string, mark: Pick<NonNullable<Result['person']>, 'right' | 'red' | 'why'> | null): Promise<LeadOutcome<ExamWhole>> {
-  await gate()
+  await requireActionOn('/leads/ai', 'leads', 'manage')
   const c = await db(), person = mark && { right: mark.right, red: mark.right ? null : mark.red, why: mark.why.trim().slice(0, 300) }
   const t = await run(c, brandId, { exam: id, key, person, whole: true })
   if (t.error) return no(t.error)

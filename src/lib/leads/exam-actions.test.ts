@@ -101,6 +101,14 @@ describe('a step', () => {
     await a.stepExam('b1', 1, true)
     expect([h.look.mock.calls[0][1], h.look.mock.calls[0][2], world.exam.results['q1:1'].handed]).toEqual([[{ mime: 'image/jpeg', data: JPEG }], { model: 'claude-opus-5-6', effort: 'medium' }, 'photo'])
   })
+  it('of five photos at once the last three are looked at, as in a real chat; the AI knows that more came', async () => {
+    const shot = (n: number) => ({ mime: 'image/jpeg' as const, data: Buffer.from([0xff, 0xd8, 0xff, 0xe0, n, 2, 3, 4]).toString('base64') })
+    world.questions.q1 = q('q1', { asked: [{ who: 'customer', text: 'These, how much?' }], photos: [1, 2, 3, 4, 5].map(shot), pictures: 5 })
+    h.see.mockResolvedValue({ ok: true, stop: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ photos: [1, 2, 3].map(() => ({ shows: 'room', name: '', words: 'Beige.' })) }), citations: null }], cost: 0.01, ...used })
+    await a.stepExam('b1', 1, true)
+    expect((h.look.mock.calls[0][1] as Array<{ data: string }>).map(p => p.data)).toEqual([3, 4, 5].map(n => shot(n).data))
+    expect((h.ask.mock.calls[0][0] as Array<{ content: string }>)[0].content).toContain('[Customer] [Photo]\n[Customer] [Photo]\n[Customer] These, how much?\n[Photo] A room')
+  })
   it('all of the rest with another browser: it waits, and asks nothing', async () => {
     h.rpc.mockImplementation(async (fn: string, p: Record<string, unknown>) => { const r = await db(fn, p); return fn === 'lead_exam_run' ? { ...r, data: { ...(r.data as object), todo: [] } } : r })
     expect(await a.stepExam('b1', 1, false)).toMatchObject({ ok: true, data: { state: 'running', done: 0 } })
