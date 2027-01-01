@@ -24,9 +24,16 @@ export async function isOwner(request: Request, env: Env): Promise<boolean | 'un
   return typeof who?.email === 'string' && who.email.toLowerCase() === owner.trim().toLowerCase()
 }
 
-/** Claude's hourly reading: the one service token made for /feed. It opens that, and nothing else here. */
-export async function isReader(request: Request, env: Env): Promise<boolean | 'unset'> {
-  const { ACCESS_TEAM_DOMAIN: team, FEED_AUD: audience, FEED_CLIENT_ID: reader } = env
-  if (!team || !audience || !reader) return 'unset'
-  return (await said(request, team, audience))?.common_name === reader.trim()
+/** The two that read /feed: Claude once an hour, and the portal's System Health page each time somebody opens it. */
+export type Reader = 'claude' | 'portal'
+
+/** Which of them it is, each by a service token of its own, so one is taken back without the other. It opens /feed, and nothing else here. */
+export async function readerOf(request: Request, env: Env): Promise<Reader | 'unset' | null> {
+  const { ACCESS_TEAM_DOMAIN: team, FEED_AUD: audience } = env
+  const claude = env.FEED_CLIENT_ID?.trim()
+  const portal = env.FEED_PORTAL_CLIENT_ID?.trim()
+  if (!team || !audience || (!claude && !portal)) return 'unset'
+  const name = (await said(request, team, audience))?.common_name
+  if (typeof name !== 'string' || !name) return null
+  return name === claude ? 'claude' : name === portal ? 'portal' : null
 }

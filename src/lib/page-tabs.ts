@@ -204,6 +204,8 @@ export const PAGE_TABS = {
   '/settings': ['fin.chart_of_account', 'pri.settings'],
   // AI Connector (2026-12-24): whose AI reads the portal, and which pages — Settings' own box, the Principal's.
   '/ai-connector': ['pri.settings'],
+  // System Health (2027-01-02): what the watch outside Venture sees of it.
+  '/system-health': ['pri.system_health'],
 
   // ── Principal and Department views ──
   '/opex': ['pri.opex'],

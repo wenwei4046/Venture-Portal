@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { prefetchOf } from '@/lib/nav-warm'
 import { canDo } from '@/lib/permission-actions'
 import { officeClock } from '@/lib/office-clock'
 import { officeTime } from '@/lib/office-time'
@@ -165,7 +166,7 @@ export default function FinanceOverview({
               </span>
             </div>
             {sec.items.map((item) => (
-              <Link key={item.key} href={item.href} className={`${s.row} ${s[sec.tone]}`}>
+              <Link key={item.key} href={item.href} prefetch={prefetchOf(item.href)} className={`${s.row} ${s[sec.tone]}`}>
                 <span className={s.rowIcon}>
                   <HrIcon name={item.icon} size={15} />
                 </span>

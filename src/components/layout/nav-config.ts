@@ -28,6 +28,7 @@ import {
   canAccessReports,
   canAccessRevenue,
   canAccessSettings,
+  canAccessSystemHealth,
   canAccessTeam,
   canAccessTreasury,
   canOpenPeople,
@@ -497,6 +498,7 @@ function navEntries(data: NavData): NavEntry[] {
         { href: '/audit-log/access', label: 'Access', visible: canAccessAuditLog },
       ],
     },
+    { href: '/system-health', label: 'System Health', section: 'Reports & Admin', visible: (v) => !v.viewingAs && canAccessSystemHealth(v) },
     // Settings tabs flattened into the group (user 2026-06-10). Finance only
     // gets Chart of Account (the categories tab they can edit) + Base Rate
     // History; the other tabs are Principal-only.

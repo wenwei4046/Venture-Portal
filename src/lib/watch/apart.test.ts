@@ -19,17 +19,34 @@ describe('the portal and the watch stand apart', () => {
     expect(read('vitest.config.ts')).toContain(`include: ['src/**/*.{test,spec}.{ts,tsx}']`)
   })
 
-  it('no code of the portal’s is the watch’s, and only the phone ever speaks to it', () => {
-    const files = sources('src').map((file) => ({ file, text: read(file) }))
+  const files = sources('src').map((file) => ({ file, text: read(file) }))
+  const naming = (what: RegExp) => files.filter((f) => what.test(f.text)).map((f) => f.file).sort()
+  const ASKS = 'src/lib/system-health/watch.ts'
+
+  it('no code of the portal’s is the watch’s, and who knows where it is: the owner’s phone, and the one file that asks it', () => {
     expect(files.length).toBeGreaterThan(1000)
-    expect(files.filter((f) => /from '[^']*\/watch\/src\//.test(f.text)).map((f) => f.file)).toEqual([])
-    const speaking = files.filter((f) => /\bWATCH_(URL|IS_SET)\b/.test(f.text) && f.file !== 'src/lib/watch/config.ts')
-    expect(speaking.map((f) => f.file).sort()).toEqual([
+    expect(naming(/from '[^']*\/watch\/src\//)).toEqual([])
+    const phone = [
       'src/app/(fin-app)/fin-app/profile/page.tsx', // WATCH_IS_SET alone: is there a switch to draw
       'src/components/fin-app/WatchRow.tsx',
       'src/components/pwa/PwaRegister.tsx',
       'src/components/pwa/watch-phone.ts',
-    ])
-    for (const f of speaking) expect(f.text, f.file).not.toMatch(/'use server'|server-only/)
+    ]
+    expect(naming(/\bWATCH_(URL|IS_SET)\b/).filter((file) => file !== 'src/lib/watch/config.ts')).toEqual([...phone, ASKS])
+    for (const file of phone) expect(read(file), file).not.toMatch(/'use server'|server-only/)
+  }, 30_000)
+
+  // 2027-01-02, the owner's yes: System Health reads the watch. One file, one page, one GET — a door to read through, and no wider.
+  it('the portal’s server asks it in one place, for one page, and can only read', () => {
+    const text = read(ASKS)
+    expect(text).toMatch(/^import 'server-only'$/m)
+    expect(text.match(/\bfetch\(/g)).toHaveLength(1)
+    // Its address, and the page it links to. Nothing else of the watch's, and no way to change anything there.
+    expect([...text.matchAll(/\$\{WATCH_URL\}([^`]*)`/g)].map((m) => m[1]).sort()).toEqual(['/feed', '/status'])
+    expect(text).not.toMatch(/\bmethod\b|'use server'|createClient|adminClient|supabase/)
+    // The key is read here alone, and never by a name a browser's code would carry.
+    expect(naming(/WATCH_FEED_CLIENT_(ID|SECRET)/)).toEqual([ASKS])
+    expect(naming(/NEXT_PUBLIC_WATCH_(?!URL\b|PUSH_KEY\b)/)).toEqual([])
+    expect(naming(/system-health\/watch'/)).toEqual(['src/app/(portal)/system-health/page.tsx'])
   }, 30_000)
 })
