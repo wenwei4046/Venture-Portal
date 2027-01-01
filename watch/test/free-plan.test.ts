@@ -1,0 +1,62 @@
+import { expect, it, vi } from 'vitest'
+import { minute } from '../src/minute'
+import { late, makePhone, makeWorld, MIN, WELL } from './world'
+
+// Cloudflare's free plan lets D1 read 5,000,000 rows and write 100,000 a day, for every Worker of the account together (read
+// 2027-01-01). The watch keeps to a small corner of it, a year of problems behind it and one going on.
+const DAY = 1440
+
+function counted(db: D1Database) {
+  const sum = { read: 0, written: 0 }
+  const add = <T extends { meta: D1Meta }>(r: T) => {
+    sum.read += r.meta.rows_read
+    sum.written += r.meta.rows_written
+    return r
+  }
+  const real = new WeakMap<D1PreparedStatement, D1PreparedStatement>()
+  const wrap = (s: D1PreparedStatement): D1PreparedStatement => {
+    const w = {
+      bind: (...v: unknown[]) => wrap(s.bind(...v)),
+      run: async () => add(await s.run()),
+      all: async () => add(await s.all()),
+      first: async (column?: string) => {
+        const row = add(await s.all<Record<string, unknown>>()).results[0]
+        return row ? (column ? row[column] : row) : null
+      },
+    } as unknown as D1PreparedStatement
+    real.set(w, s)
+    return w
+  }
+  const counting = {
+    prepare: (sql: string) => wrap(db.prepare(sql)),
+    batch: async (list: D1PreparedStatement[]) => (await db.batch(list.map((s) => real.get(s)!))).map(add),
+  } as unknown as D1Database
+  return { sum, db: counting }
+}
+
+it('a day of it fits the free plan many times over', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  const w = await makeWorld()
+  await w.accepted(await makePhone())
+  await w.accepted(await makePhone('Android', 'fcm.googleapis.com'))
+  const old = Array.from({ length: 400 }, (_, i) => i + 1)
+  await w.env.DB.batch(old.flatMap((id) => [
+    w.env.DB.prepare('INSERT INTO incidents (id, started_at, opened_at, ended_at, closed_at) VALUES (?1, ?1, ?1, ?1, ?1)').bind(id),
+    w.env.DB.prepare(`INSERT INTO incident_places (incident_id, place, started_at, ended_at, saw) VALUES (?1, 'db', ?1, ?1, '[]')`).bind(id),
+    w.env.DB.prepare(`INSERT INTO notices (incident_id, kind, made_at, sent_at, done_at) VALUES (?1, 'down', ?1, ?1, ?1)`).bind(id),
+  ]))
+  const { sum, db } = counted(w.env.DB)
+  const worst = { read: 0, written: 0 }
+  for (let i = 0; i < 40; i++) {
+    w.answers.db = i >= 5 && i < 30 ? late : WELL.db
+    const was = { ...sum }
+    await minute({ ...w.env, DB: db }, w.now + i * MIN, w.fetcher)
+    worst.read = Math.max(worst.read, sum.read - was.read)
+    worst.written = Math.max(worst.written, sum.written - was.written)
+  }
+  expect(w.titles().length).toBeGreaterThanOrEqual(4)
+  // Were every minute of the day the worst of these.
+  expect(worst.read * DAY).toBeLessThan(5_000_000 / 5)
+  expect(worst.written * DAY).toBeLessThan(100_000 / 2)
+  console.log(`worst minute: ${worst.read} rows read, ${worst.written} written; a day of them: ${worst.read * DAY} / ${worst.written * DAY}`)
+}, 30_000)

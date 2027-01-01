@@ -52,14 +52,19 @@ interface PartRow {
   last_ok_ms: number | null
 }
 
-/** The open problems, the latest closed ones, or these — newest first. */
+/**
+ * The open problems, the latest closed ones, or these — newest first.
+ *
+ * CROSS JOIN, here and in the other queries of every minute, is SQLite's way to be told which table comes first: the few rows still
+ * open, and what belongs to them by key. Left to itself it reads through the whole record (test/free-plan.test.ts).
+ */
 export async function readProblems(db: D1Database, which: 'open' | 'closed' | readonly number[], limit = 50): Promise<Problem[]> {
   const ids = typeof which === 'string' ? [] : which
   const where = which === 'open' ? 'closed_at IS NULL' : which === 'closed' ? 'closed_at IS NOT NULL' : `id IN (${ids.map(() => '?').join()})`
   const some = `SELECT * FROM incidents WHERE ${where} ORDER BY id DESC LIMIT ?`
   const [incidents, parts] = await db.batch([
     db.prepare(some).bind(...ids, limit),
-    db.prepare(`SELECT p.* FROM incident_places p JOIN (${some}) i ON i.id = p.incident_id ORDER BY p.started_at, p.place`).bind(...ids, limit),
+    db.prepare(`SELECT p.* FROM (${some}) i CROSS JOIN incident_places p ON p.incident_id = i.id ORDER BY p.started_at, p.place`).bind(...ids, limit),
   ])
   return (incidents!.results as unknown as IncidentRow[]).map((i) => ({
     id: i.id, startedAt: i.started_at, openedAt: i.opened_at, endedAt: i.ended_at, closedAt: i.closed_at, seenAt: i.seen_at, build: i.build, buildAt: i.build_at,

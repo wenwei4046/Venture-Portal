@@ -80,12 +80,12 @@ async function record(db: D1Database, answers: readonly (readonly [Place, Answer
   writes.push(
     // Nobody pressed 收到 a quarter of an hour after the phone rang: once more. UNIQUE (incident_id, kind) is what makes it once.
     db.prepare(`INSERT OR IGNORE INTO notices (incident_id, kind, made_at)
-                SELECT i.id, 'again', ?1 FROM incidents i JOIN notices d ON d.incident_id = i.id AND d.kind = 'down'
+                SELECT i.id, 'again', ?1 FROM incidents i CROSS JOIN notices d ON d.incident_id = i.id AND d.kind = 'down'
                  WHERE i.closed_at IS NULL AND i.seen_at IS NULL AND d.sent_at <= ?1 - ?2`).bind(at, REMIND_AFTER),
     // What was never sent and is no longer so: a stop that is over, a reminder somebody has answered.
     db.prepare(`UPDATE notices SET done_at = ?1
                  WHERE done_at IS NULL AND kind IN ('down', 'again')
-                   AND incident_id IN (SELECT id FROM incidents WHERE closed_at IS NOT NULL OR (seen_at IS NOT NULL AND notices.kind = 'again'))`).bind(at),
+                   AND EXISTS (SELECT 1 FROM incidents i WHERE i.id = notices.incident_id AND (i.closed_at IS NOT NULL OR (i.seen_at IS NOT NULL AND notices.kind = 'again')))`).bind(at),
   )
   await db.batch(writes)
 }

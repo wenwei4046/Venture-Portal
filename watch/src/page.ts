@@ -169,7 +169,8 @@ ${past.map((p) => html`<details class="card"><summary>${stamp(p.startedAt, now)}
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
       'Content-Security-Policy': `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
-      'Referrer-Policy': 'no-referrer',
+      // Not no-referrer: with that a browser sends these forms as `Origin: null`, and index.ts would take the owner for a stranger.
+      'Referrer-Policy': 'same-origin',
       'X-Content-Type-Options': 'nosniff',
     },
   })

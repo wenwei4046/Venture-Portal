@@ -29,5 +29,6 @@
     "required": ["SUPABASE_ANON_KEY", "WATCH_VAPID_PUBLIC_KEY", "WATCH_VAPID_PRIVATE_KEY", "ACCESS_TEAM_DOMAIN", "ACCESS_AUD", "OWNER_EMAIL"]
   },
 
-  "observability": { "enabled": true }
+  // What the Worker itself writes, and its errors. Not a line for every request: that one carries headers and addresses.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } }
 }

@@ -28,7 +28,7 @@ CREATE TABLE incidents (
   build      TEXT,                       -- the portal's build when it started,
   build_at   INTEGER                     -- and since when that one had been live
 );
-CREATE INDEX incidents_opened ON incidents (opened_at);
+CREATE INDEX incidents_open ON incidents (id) WHERE closed_at IS NULL;
 
 CREATE TABLE incident_places (
   incident_id INTEGER NOT NULL REFERENCES incidents (id),
@@ -53,7 +53,7 @@ CREATE TABLE notices (
   seen_at     INTEGER,
   UNIQUE (incident_id, kind)
 );
-CREATE INDEX notices_due ON notices (made_at) WHERE done_at IS NULL;
+CREATE INDEX notices_due ON notices (id) WHERE done_at IS NULL;
 
 CREATE TABLE sends (
   notice_id INTEGER NOT NULL REFERENCES notices (id),

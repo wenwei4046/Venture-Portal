@@ -10,7 +10,7 @@ import type { Part, Problem, Saw } from './problem'
 export interface Cause {
   sure: boolean
   text: string
-  /** What no code repairs: where to press, in order. Empty when the repair is in the code. */
+  /** Where to press, in order: what no code repairs, or what brings Venture back meanwhile. Empty when only the code can. */
   press: Press[]
   /** For the prompt: where to look first. */
   look: string
@@ -37,6 +37,8 @@ const SERVER = '查 Vercel 的 runtime errors，和停之前最后一个 product
 function supabase(auth: Part | undefined, db: Part | undefined, at: Addresses): Cause {
   const project = `https://supabase.com/dashboard/project/${new URL(at.SUPABASE_URL).hostname.split('.')[0]}`
   const restart: Press = { text: '再等 2 分钟；没有自己好，就按 Supabase → Project Settings → General → Restart project', href: `${project}/settings/general` }
+  // The repair is in the code; this only brings Venture back until it is made.
+  const meanwhile: Press = { text: '等不及修好，可以先 Supabase → Project Settings → General → Restart project；没修好会再来', href: `${project}/settings/general` }
   const status: Press = { text: '看 Supabase 有没有公布故障', href: 'https://status.supabase.com' }
   const either = (test: (part: Part | undefined) => boolean) => test(auth) || test(db)
 
@@ -56,7 +58,7 @@ function supabase(auth: Part | undefined, db: Part | undefined, at: Addresses): 
     return { sure: true, text: '资料库有回答，但里面没有 health_ping()', press: [], look: '查 health_ping 的 migration 有没有套上 production，function 是不是被删了。' }
   }
   if (coded(db, /^PGRST003$/)) {
-    return { sure: true, text: '资料库的连线全被占住（PGRST003）', press: [], look: HELD }
+    return { sure: true, text: '资料库的连线全被占住（PGRST003）', press: [meanwhile], look: HELD }
   }
   if (auth && db) {
     return { sure: false, text: '整台 Supabase 机器停了，像 12 Dec 2026 那次', press: [restart, status], look: MACHINE }
@@ -65,7 +67,7 @@ function supabase(auth: Part | undefined, db: Part | undefined, at: Addresses): 
     return { sure: false, text: 'Postgres 停了，或正在重启', press: [restart, status], look: MACHINE }
   }
   if (db) {
-    return { sure: false, text: '连线全被占住，像 8 Dec 2026 那次，或资料库太忙', press: [], look: HELD }
+    return { sure: false, text: '连线全被占住，像 8 Dec 2026 那次，或资料库太忙', press: [meanwhile], look: HELD }
   }
   return { sure: false, text: 'Supabase Auth 自己停了', press: [status, restart], look: '查 Supabase 的 auth_logs，和资料库当时忙不忙。' }
 }

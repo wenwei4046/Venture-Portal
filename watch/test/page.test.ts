@@ -1,0 +1,223 @@
+import { exportJWK, generateKeyPair, SignJWT } from 'jose'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Env } from '../src/env'
+import worker from '../src/index'
+import { late, makePhone, makeWorld, MIN, says, T0, WELL, type World } from './world'
+
+// /status, as Cloudflare Access lets it through: the Worker checks Access's token again by itself.
+
+const TEAM = 'https://team.example'
+type Pair = Awaited<ReturnType<typeof generateKeyPair>>
+let access: Pair
+let stranger: Pair
+let w: World
+
+beforeEach(async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  access ??= await generateKeyPair('RS256')
+  stranger ??= await generateKeyPair('RS256')
+  w = await makeWorld()
+  vi.stubGlobal('fetch', async (input: RequestInfo, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input)
+    if (url === `${TEAM}/cdn-cgi/access/certs`) return Response.json({ keys: [{ ...(await exportJWK(access.publicKey)), kid: 'k', alg: 'RS256', use: 'sig' }] })
+    return w.fetcher(input, init)
+  })
+})
+
+const token = (claims: Record<string, unknown> = {}, over: { aud?: string; iss?: string; exp?: string; key?: Pair } = {}) =>
+  new SignJWT({ type: 'app', email: 'Owner@example.com', ...claims }).setProtectedHeader({ alg: 'RS256', kid: 'k' })
+    .setAudience(over.aud ?? 'the-status-page').setIssuer(over.iss ?? TEAM).setIssuedAt().setExpirationTime(over.exp ?? '1h').sign((over.key ?? access).privateKey)
+
+async function visit(path = '/status', init: RequestInit & { jwt?: string | null } = {}, env: Env = w.env) {
+  const jwt = init.jwt === undefined ? await token() : init.jwt
+  const headers = new Headers(init.headers)
+  if (jwt) headers.set('cf-access-jwt-assertion', jwt)
+  return worker.fetch(new Request(w.env.WATCH_URL + path, { ...init, headers, redirect: 'manual' }) as Parameters<typeof worker.fetch>[0], env)
+}
+const press = (path: string, fields: Record<string, string | number>, origin = w.env.WATCH_URL) =>
+  visit(path, { method: 'POST', body: new URLSearchParams(Object.entries(fields).map(([k, v]) => [k, String(v)])), headers: origin ? { origin } : {} })
+const html = async () => (await visit()).text()
+const at = (now: number) => vi.spyOn(Date, 'now').mockReturnValue(now)
+
+describe('the door', () => {
+  it('opens to the owner', async () => {
+    const res = await visit()
+    expect(res.status).toBe(200)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    expect((await visit('/')).headers.get('location')).toBe('/status')
+  })
+
+  it('stays shut to everybody else — with no token, somebody else’s, another app’s, an old one, a forged one, a machine’s', async () => {
+    const tokens = [
+      null,
+      await token({ email: 'somebody@example.com' }),
+      await token({}, { aud: 'another-app' }),
+      await token({}, { iss: 'https://evil.example' }),
+      await token({}, { exp: '-1m' }),
+      await token({}, { key: stranger }),
+      await token({ email: undefined, common_name: 'a-service-token' }),
+      'nonsense',
+    ]
+    for (const jwt of tokens) expect((await visit('/status', { jwt })).status).toBe(403)
+  })
+
+  it('stays shut until Access is set up, and on paths nobody thought of', async () => {
+    for (const name of ['ACCESS_TEAM_DOMAIN', 'ACCESS_AUD', 'OWNER_EMAIL']) {
+      expect((await visit('/status', {}, { ...w.env, [name]: undefined })).status).toBe(503)
+    }
+    for (const path of ['/', '/status', '/Status', '/status/', '/status/x', '/phone', '/admin', '/favicon.ico']) {
+      expect((await visit(path, { jwt: null })).status).toBe(403)
+    }
+    expect((await visit('/admin')).status).toBe(404)
+  })
+})
+
+describe('a problem on the page', () => {
+  it('says where, since when, the evidence, the cause with 可能是, where to press, and has its prompt', async () => {
+    await w.accepted(await makePhone())
+    await w.minutes(1)
+    w.answers.auth = w.answers.db = says(522)
+    await w.minutes(4)
+    at(w.now)
+    const page = await html()
+    for (const words of [
+      '<h1>登入、资料库停了</h1>', '<dd>1 Jan 2027 10:44</dd>', '停了 4 分钟', '可能是整台 Supabase 机器停了',
+      'Restart project', 'https://supabase.com/dashboard/project/gixpptmfuryskbwkmiwz/settings/general',
+      '资料库：10:44 HTTP 522；最后一次正常 10:43', '网页：没有停', '10:45 停了：iPhone', '>收到<', '>Copy prompt<', 'Venture 停机：登入、资料库',
+    ]) expect(page).toContain(words)
+  })
+
+  it('says it without 可能是 once the answer itself says why', async () => {
+    w.answers.db = says(504, '{"code":"PGRST003"}')
+    await w.minutes(2)
+    at(w.now)
+    expect(await html()).toContain('<div>资料库的连线全被占住（PGRST003）</div>')
+  })
+
+  it('收到 stops the second ring, and stands on the page', async () => {
+    await w.accepted(await makePhone())
+    w.answers.db = late
+    await w.minutes(3)
+    at(w.now)
+    const id = (T0 + MIN) / MIN
+    const res = await press('/status/seen', { id })
+    expect([res.status, res.headers.get('location')]).toEqual([303, '/status'])
+    const page = await html()
+    expect(page).toContain('10:46 收到')
+    expect(page).not.toContain('>收到<')
+    await w.minutes(30)
+    expect(w.rang).toHaveLength(1)
+  })
+
+  it('once over it is kept below, with its prompt and nothing left to press', async () => {
+    w.answers.db = late
+    await w.minutes(2)
+    w.answers.db = WELL.db
+    await w.minutes(3)
+    at(w.now)
+    const page = await html()
+    expect(page).toContain('<h1>都正常</h1>')
+    expect(page).toContain('<summary>10:43 · 资料库 · 2 分钟</summary>')
+    expect(page).toContain('>Copy prompt<')
+    expect(page).not.toMatch(/<dt>要按<\/dt>|>收到</)
+  })
+})
+
+describe('the watch itself', () => {
+  it('does not say all is well when it has stopped looking', async () => {
+    at(w.now)
+    expect(await html()).toContain('<h1>看守还没开始</h1>')
+    await w.minutes(1)
+    at(w.now + 2 * MIN)
+    expect(await html()).toContain('<h1>都正常</h1>')
+    at(w.now + 5 * MIN)
+    const page = await html()
+    expect(page).toContain('<h1>看守自己停了</h1>')
+    expect(page).not.toContain('都正常')
+  })
+})
+
+describe('the phones', () => {
+  const ask = async () => {
+    const phone = await makePhone()
+    await worker.fetch(new Request(`${w.env.WATCH_URL}/phone/hello`, { method: 'POST', headers: { origin: w.env.PORTAL_URL }, body: JSON.stringify({ ...phone, ask: true }) }) as Parameters<typeof worker.fetch>[0], w.env)
+    w.phones.push(phone)
+    return phone
+  }
+  const idOf = async () => (await w.env.DB.prepare('SELECT max(id) AS id FROM phones').first<number>('id'))!
+
+  it('says so when nobody would be told', async () => {
+    at(w.now)
+    expect(await html()).toContain('没有手机会收到通知')
+  })
+
+  it('one that asks shows its code; accepted, it rings at once to prove it, and its 收到 comes back', async () => {
+    at(w.now)
+    await ask()
+    expect(await html()).toMatch(/要加入<br><span class="code">\d{4}<\/span>/)
+    await press('/status/phone', { id: await idOf(), do: 'accept' })
+    expect(w.titles()).toEqual(['Venture 看守 · 测试'])
+    const { notice, seen } = w.rang[0]!.message.watch
+    at(w.now + MIN)
+    await worker.fetch(new Request(`${w.env.WATCH_URL}/phone/seen`, { method: 'POST', headers: { origin: w.env.PORTAL_URL }, body: JSON.stringify({ notice, seen }) }) as Parameters<typeof worker.fetch>[0], w.env)
+    const page = await html()
+    expect(page).toContain('测试 10:43 送到，10:44 收到')
+    expect(page).not.toContain('没有手机会收到通知')
+  })
+
+  it('a test that fails says why, and the cron never sends it again', async () => {
+    at(w.now)
+    await ask()
+    w.push.reply = () => new Response('no', { status: 403 })
+    await press('/status/phone', { id: await idOf(), do: 'accept' })
+    expect(await html()).toContain('测试没有送到（HTTP 403）')
+    w.push.reply = () => new Response(null, { status: 201 })
+    await w.minutes(3)
+    expect(w.rang).toEqual([])
+  })
+
+  it('the same phone under a new key does not ring twice', async () => {
+    at(w.now)
+    const old = await w.accepted(await makePhone())
+    await worker.fetch(new Request(`${w.env.WATCH_URL}/phone/hello`, { method: 'POST', headers: { origin: w.env.PORTAL_URL }, body: JSON.stringify({ ...old, key: (await makePhone()).key, ask: true }) }) as Parameters<typeof worker.fetch>[0], w.env)
+    await press('/status/phone', { id: await idOf(), do: 'accept' })
+    expect(await w.env.DB.prepare('SELECT count(*) AS n FROM phones').first('n')).toBe(1)
+  })
+
+  it('taken off, it hears nothing more', async () => {
+    at(w.now)
+    await w.accepted(await makePhone())
+    await press('/status/phone', { id: await idOf(), do: 'remove' })
+    w.answers.db = late
+    await w.minutes(3)
+    expect(w.rang).toEqual([])
+  })
+})
+
+describe('a stranger’s page', () => {
+  it('cannot press these buttons with the owner’s cookie', async () => {
+    w.answers.db = late
+    await w.minutes(2)
+    for (const origin of ['https://evil.example', '']) expect((await press('/status/seen', { id: (T0 + MIN) / MIN }, origin)).status).toBe(403)
+    expect(await w.env.DB.prepare('SELECT seen_at FROM incidents').first('seen_at')).toBeNull()
+  })
+
+  // Found in a real Chrome (2027-01-01): under no-referrer it sends a form's Origin as "null", and every button answered 403.
+  it('is told from the owner’s own by the Origin, which the page lets the browser send', async () => {
+    expect((await visit()).headers.get('referrer-policy')).toBe('same-origin')
+    expect((await press('/status/seen', { id: 1 }, 'null')).status).toBe(403)
+  })
+
+  it('cannot frame it, and nothing on it is fetched from anywhere', async () => {
+    w.answers.db = late
+    await w.minutes(2)
+    at(w.now)
+    const res = await visit()
+    const policy = res.headers.get('content-security-policy')!
+    expect(policy).toMatch(/^default-src 'none'; style-src 'nonce-[\w-]+'; script-src 'nonce-[\w-]+'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'$/)
+    const page = await res.text()
+    expect(page).not.toMatch(/<(img|link|iframe)\b|\ssrc=|@import|url\(|\sstyle=|\son\w+=/)
+    // Neither a phone's address nor a key is on it.
+    expect(page).not.toMatch(/push\.apple\.com|fcm\.googleapis|sb_publishable/)
+  })
+})

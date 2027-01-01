@@ -67,7 +67,7 @@ export async function deliver(env: Env, at: number, fetcher: typeof fetch = fetc
   const about = [...new Set(due.flatMap((n) => n.incident_id ?? []))]
   const [phones, tried, told] = await Promise.all([
     db.prepare('SELECT * FROM phones WHERE accepted_at IS NOT NULL AND gone_at IS NULL').all<PhoneRow>(),
-    db.prepare('SELECT s.* FROM sends s JOIN notices n ON n.id = s.notice_id WHERE n.done_at IS NULL').all<SendRow>(),
+    db.prepare('SELECT s.* FROM notices n CROSS JOIN sends s ON s.notice_id = n.id WHERE n.done_at IS NULL').all<SendRow>(),
     about.length ? readProblems(db, about) : [],
   ])
   const problems = new Map(told.map((p) => [p.id, p]))
