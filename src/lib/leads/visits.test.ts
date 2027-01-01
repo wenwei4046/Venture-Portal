@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { amountOf, blankVisit, phoneText, suggestions, visitPayload, visitProblem, visitsCsv, type LeadVisit } from './visits'
+import { amountOf, blankVisit, phoneText, suggestions, visitPayload, visitProblem, visitsCsv, whyLine, whySaid, type LeadVisit } from './visits'
 
 const v = (o: Partial<LeadVisit>): LeadVisit => ({
   id: '1', outletId: 'kj', visitOn: '2026-11-03', name: 'Lucy', phone: '0122800377', salesPerson: 'Mayson', brand: 'The Couch Factory',
   source: 'facebook', products: '', remarks: '', priceOffered: null, status: 'follow_up', purchaseOn: null, orderNo: '', items: '', sales: null,
-  repeat: false, purchaseReason: '', purchaseRemarks: '', contactId: null, createdBy: '', updatedBy: '', updatedAt: '', ...o,
+  repeat: false, purchaseReason: '', purchaseRemarks: '', whys: [], contactId: null, createdBy: '', updatedBy: '', updatedAt: '', ...o,
 })
 
 describe('visits', () => {
@@ -31,6 +31,12 @@ describe('visits', () => {
   it('suggests an outlet’s own names, most used first', () => {
     const list = [v({ salesPerson: 'Edwin' }), v({ salesPerson: 'Mayson' }), v({ salesPerson: 'Mayson' }), v({ outletId: 'pj', salesPerson: 'Juno' })]
     expect(suggestions(list, 'salesPerson', 'kj')).toEqual(['Mayson', 'Edwin'])
+  })
+  it('says why in a line, and what was said of a status apart from another’s', () => {
+    const whys = [{ status: 'close_sales' as const, picks: ['优惠'], said: '' }, { status: 'follow_up' as const, on: '2026-12-29', picks: ['价钱', '还在比较'], said: '太太要一起来看' }]
+    expect([whys.map(whyLine), whyLine(undefined), whySaid(whys, 'follow_up'), whySaid(whys, 'not_buying')]).toEqual([['优惠', '价钱、还在比较 · 太太要一起来看'], '', '太太要一起来看', ''])
+    const [head, row] = visitsCsv([v({ status: 'close_sales', sales: 1, whys })], () => 'KJ').split('\n')
+    expect([head.split(',').slice(-3), row.endsWith('优惠,,Follow up: 价钱、还在比较 · 太太要一起来看')]).toEqual([['Why', 'Purchase Remarks', 'Why Before'], true])
   })
   it('writes the sheet’s columns', () => {
     const csv = visitsCsv([v({ remarks: 'Sunday, will come back', status: 'close_sales', sales: 2490 })], () => 'KJ')

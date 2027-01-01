@@ -4,7 +4,7 @@ import { findPhone, formatPhone } from '@/lib/leads/phone'
 import type { Read } from '@/lib/leads/server'
 import { STAGE_LABEL, stageOf, stageReached, type SetStage } from '@/lib/leads/stage'
 import { LEAD_LANGUAGES, type LeadCardFields, type LeadContact, type LeadLabelChip, type LeadThread } from '@/lib/leads/types'
-import { VISIT_SOURCES, amountOf, blankVisit, draftOf, phoneText, sourceLabel, statusLabel, visitProblem, type LeadVisit, type VisitDraft } from '@/lib/leads/visits'
+import { VISIT_SOURCES, amountOf, blankVisit, draftOf, phoneText, sourceLabel, statusLabel, visitProblem, whySaid, type LeadVisit, type VisitDraft, type VisitStatus } from '@/lib/leads/visits'
 import { officeDay } from '@/lib/office-time'
 import type { Card, CardLine } from '../card'
 import { change, mayDo, type PortalChange } from '../change'
@@ -90,15 +90,15 @@ const VISIT = {
   order_no: text('The order’s number.'),
   items: words('What they bought.', 500),
   sales: text('The sale, RM.'),
-  why_they_bought: words('Why they bought.', 500),
+  why: words('Why they bought — or, of a follow_up or not_buying, why they have not. What was said of an earlier status is kept by itself.', 500),
 } as const
 const DRAFT = {
   day: 'visitOn', customer: 'name', phone: 'phone', salesperson: 'salesPerson', brand: 'brand', source: 'source', asked_about: 'products', remarks: 'remarks', price_offered: 'priceOffered',
-  status: 'status', bought_on: 'purchaseOn', order_no: 'orderNo', items: 'items', sales: 'sales', why_they_bought: 'purchaseReason',
+  status: 'status', bought_on: 'purchaseOn', order_no: 'orderNo', items: 'items', sales: 'sales', why: 'purchaseReason',
 } as const satisfies Readonly<Record<keyof typeof VISIT, keyof VisitDraft>>
 const LABELS: Readonly<Partial<Record<keyof VisitDraft, string>>> = {
   visitOn: 'Came', name: 'Customer', phone: 'Phone', salesPerson: 'Salesperson', brand: 'Brand', source: 'Source', products: 'Asked about', remarks: 'Remarks', priceOffered: 'Price offered',
-  status: 'Status', purchaseOn: 'Bought', orderNo: 'Order', items: 'Items', sales: 'Sales', purchaseReason: 'Why they bought',
+  status: 'Status', purchaseOn: 'Bought', orderNo: 'Order', items: 'Items', sales: 'Sales', purchaseReason: 'Why',
 }
 type VisitPatch = Partial<Record<keyof VisitDraft, string>>
 
@@ -130,6 +130,13 @@ function checked(draft: VisitDraft): VisitDraft {
   if (problem) throw new ToolProblem(problem)
   return draft
 }
+/** Another status, and nothing said of why: what was said of the one before is not this one's. */
+function withWhy(patch: VisitPatch, was: LeadVisit): VisitPatch {
+  const purchaseReason = whySaid(was.whys, (patch.status ?? was.status) as VisitStatus)
+  return patch.purchaseReason !== undefined || purchaseReason === was.purchaseReason ? patch : { ...patch, purchaseReason }
+}
+/** The visit as it was, for what changes of it: why, as it was said of the status it is to have. */
+const wasOf = (was: LeadVisit, now: VisitDraft): VisitDraft => ({ ...draftOf(was), purchaseReason: whySaid(was.whys, now.status) })
 /** A closed sale without its day was bought the day it is told. */
 const withDay = (draft: VisitDraft, today: string): VisitDraft => (draft.status === 'close_sales' && !draft.purchaseOn ? { ...draft, purchaseOn: today } : draft)
 
@@ -396,14 +403,15 @@ export const LEAD_CHANGES: readonly PortalChange[] = [
     may: editsList,
     input: { visit: needText('Its id from lead_showroom_visits, or the customer’s name or phone.'), ...VISIT },
     async settle({ visit, ...a }, ctx: ToolContext) {
-      const was = await visitOf(visit, ctx.today), patch = patchOf(a)
+      const was = await visitOf(visit, ctx.today), patch = withWhy(patchOf(a), was)
       const now = checked(withDay({ ...draftOf(was), ...patch } as VisitDraft, ctx.today))
-      if (!visitLines(now, draftOf(was)).length) throw new ToolProblem('The visit says that already.')
+      if (!visitLines(now, wasOf(was, now)).length) throw new ToolProblem('The visit says that already.')
       return { id: was.id, patch: { ...patch, ...(now.purchaseOn !== (was.purchaseOn ?? '') ? { purchaseOn: now.purchaseOn } : {}) } }
     },
     async card(s, ctx): Promise<Card> {
       const [was, { places }] = await Promise.all([visitNow(s.id, ctx.today), readPlaces()])
-      return { title: `Change the visit of ${visitName(was)}`, lines: [{ label: 'Showroom', after: places.outlet(was.outletId) ?? '—' }, ...visitLines(checked({ ...draftOf(was), ...s.patch } as VisitDraft), draftOf(was))] }
+      const now = checked({ ...draftOf(was), ...s.patch } as VisitDraft)
+      return { title: `Change the visit of ${visitName(was)}`, lines: [{ label: 'Showroom', after: places.outlet(was.outletId) ?? '—' }, ...visitLines(now, wasOf(was, now))] }
     },
     async run(s, ctx) {
       const visit = got(await (await actions()).saveVisit(s.id, checked({ ...draftOf(await visitNow(s.id, ctx.today)), ...s.patch } as VisitDraft)))
