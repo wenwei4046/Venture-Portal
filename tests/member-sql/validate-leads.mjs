@@ -3080,9 +3080,9 @@ await db.exec(`
   check((await row(c6)).channel, 'messenger', 'in Messenger')
 }
 
-// ── The 5-minute check reads what it needs (mig 20270102010000): the same answers, from a fraction of the pages ──
+// ── The 5-minute check reads what it needs (mig 20270102012000): the same answers, from a fraction of the pages ──
 {
-  const run = async () => db.exec((await readFile(new URL('../../supabase/migrations/20270102010000_lead_sync_lighter.sql', import.meta.url), 'utf8')).replace(/\r\n/g, '\n'))
+  const run = async () => db.exec((await readFile(new URL('../../supabase/migrations/20270102012000_lead_sync_lighter.sql', import.meta.url), 'utf8')).replace(/\r\n/g, '\n'))
   await as(CS_USER, ALL)
   const P = '5550001115151'
   const b = (await q(`insert into public.lead_brands (name, tone, handoff_mode, sort_order, fb_page_id) values ('Light Sync', 'ink', 'pick', 99, $1) returning id`, [P]))[0].id
