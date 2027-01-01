@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition, type ComponentProps, type FormEvent, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { addAgentLink, openDataFile, saveAgent, saveAgentPersona, setDataFileUntil, tryAgent } from '@/lib/leads/actions'
+import { addAgentLink, openDataFile, saveAgent, saveAgentPersona, setDataFileUntil } from '@/lib/leads/actions'
 import type { Persona } from '@/lib/leads/ai'
 import {
   APPROACHES, AVOIDS, BLOCK_PRESETS, BOX_MAX, GOALS, INSTRUCTIONS, LENGTHS, PHONE_WORDS, SALES_HABITS, TONES, settingsOf, tooLong,
@@ -18,6 +18,10 @@ import { INFO_KIND_LABEL, forBrand, infoKind, type LeadInfo } from '@/lib/leads/
 import type { AuditChange } from '@/lib/audit/changes'
 import { TOOLS, type Source, type ToolId } from '@/lib/leads/lookups/list'
 import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
+import { broughtBack } from '@/lib/leads/turn/versions'
+import type { Spend } from '@/lib/leads/turn/lists'
+import type { Book } from './RepliesPanes'
+import TestChat, { SAMPLES } from './TestChat'
 import ToolsTab from './ToolsTab'
 import a from './agent.module.css'
 
@@ -30,6 +34,7 @@ import a from './agent.module.css'
  *   for this agent), History (the picks' audit, and files that ended — Restore gives a new end date).
  * - **Fixed answers** and **Sales playbook**, each by the drawn three lists. **Memory**: To review · In use · Settings —
  *   learning itself is not built, so the lists stay empty; the two switches are kept. **Tools** (2027-01-02): ToolsTab.
+ * The Test chat is TestChat.tsx.
  * Everything saves together (lead_save_ai), and a brand whose agent is saved drafts in the Inbox (copilot). Kept from
  * before though not drawn: a figure the portal has no source for reads "—" (uses, share, replied after).
  */
@@ -54,16 +59,14 @@ const draftOf = (m: AgentMore | undefined, p: Persona | undefined, files: DataFi
 })
 let seq = 0
 const newId = () => `new-${Date.now().toString(36)}${(seq++).toString(36)}`
-const SAMPLES: Record<string, string[]> = {
-  carress: ['Which mattress is good for back pain?', 'What is the 100-night trial?', 'Too expensive', 'Can I try it in the showroom?'],
-  default: ['L 型沙發多少錢?', 'Can I pay by instalments?', 'Too expensive lah', 'Where is your showroom?'],
-}
 
-export default function AgentView({ personas, more, files, folders, foldersReady, info, history, today, connected, ready, canManage, initialBrand, initialTab, outlets = [], toolReads = {} }: {
+export default function AgentView({ personas, more, files, folders, foldersReady, info, history, today, connected, ready, canManage, initialBrand, initialTab, outlets = [], toolReads = {}, books = {} }: {
   /** Every brand's outlets (Knowledge › Outlets, From goal results' outlet suggestions). */
   outlets?: LeadOutlet[]
   /** Tools: where each look-up reads, by brand; null where it could not be read. */
   toolReads?: Record<string, Record<ToolId, Source[]> | null>
+  /** Tools › Replies: what the AI's replies left behind, by brand (mig 20270102150000); null where it could not be read. */
+  books?: Record<string, Book | null>
   personas: Persona[]
   more: Record<string, AgentMore>
   files: DataFile[]
@@ -79,6 +82,9 @@ export default function AgentView({ personas, more, files, folders, foldersReady
   initialTab?: string
 }) {
   const router = useRouter()
+  // Each reply of the Test chat brings what the brand has spent; the rest it left behind is read when somebody opens it.
+  const [spent, setSpent] = useState<Record<string, Spend>>({})
+  const added = useRef(false)
   const [brandId, setBrandId] = useState(personas.some(p => p.brandId === initialBrand) ? initialBrand! : personas[0]?.brandId ?? '')
   const persona = personas.find(p => p.brandId === brandId)
   const [saved, setSaved] = useState<Record<string, Draft>>(() => Object.fromEntries(personas.map(p => [p.brandId, draftOf(more[p.brandId], p, files, p.brandId)])))
@@ -152,6 +158,7 @@ export default function AgentView({ personas, more, files, folders, foldersReady
   // The Test chat, opened with a message sent (How to reach the goal's and the playbook's Try it).
   const tryText = (text: string) => { setTestOpen(true); setTimeout(() => window.dispatchEvent(new CustomEvent('lead-agent-try', { detail: text })), 0) }
   const review = d.memory.filter(m => m.kind === 'collected' && m.status === 'review').length
+  const b = books[brandId], book = b ? { ...b, spend: spent[brandId] ?? b.spend } : null
   const t = useMemo(() => dcTree(personas.map(p => ({ id: p.brandId, name: p.brandName })), folders, files), [personas, folders, files])
   const fileOf = (id: string) => files.find(f => f.id === id)
   const liveFile = (k: KnowledgePick) => { const f = k.kind === 'file' ? fileOf(k.ref) : null; return !f || !dcState(f, today).expired }
@@ -225,13 +232,14 @@ export default function AgentView({ personas, more, files, folders, foldersReady
           {tab === 'play' ? <PlayTab key={brandId} d={d} set={set} dis={dis} onTry={tryText} /> : null}
           {tab === 'mem' ? <MemTab key={brandId} d={d} set={set} setS={setS} dis={dis} outlets={brandOutlets} memoryReady={memoryReady} suggestions={more[brandId]?.suggestions ?? []} /> : null}
           {tab === 'tools' ? (
-            <ToolsTab brandId={brandId} brandName={persona?.brandName ?? ''} reads={toolReads[brandId] ?? null} toolsOff={d.settings.toolsOff} infoOff={d.settings.infoOff} canManage={canManage}
-              onSwitch={(id, on) => setS({ toolsOff: on ? d.settings.toolsOff.filter(x => x !== id) : [...d.settings.toolsOff, id] })} />
+            <ToolsTab brandId={brandId} brandName={persona?.brandName ?? ''} reads={toolReads[brandId] ?? null} book={book} settings={d.settings} canManage={canManage}
+              onSettings={setS} onBring={(part, body) => set(x => broughtBack(x, part, body, newId))} onOpen={() => { if (added.current) { added.current = false; router.refresh() } }} />
           ) : null}
         </div>
       </section>
       {testOpen ? (
-        <TestChat key={brandId} brandId={brandId} brandName={persona?.brandName ?? ''} persona={persona} draft={d} connected={connected} canManage={canManage} onClose={() => setTestOpen(false)} />
+        <TestChat key={brandId} brandId={brandId} brandName={persona?.brandName ?? ''} persona={persona} draft={d} spend={book?.spend ?? null} connected={connected} canManage={canManage}
+          onTurn={s => { added.current = true; setSpent(x => ({ ...x, [brandId]: s })) }} onClose={() => setTestOpen(false)} />
       ) : (
         <div className={a.rail}><button type="button" className={a.railBtn} title="Test" aria-label="Test" onClick={() => setTestOpen(true)}><LeadIcon name="message-circle" size={16} /></button></div>
       )}
@@ -1303,78 +1311,5 @@ function MemTab({ d, set, setS, dis, outlets, memoryReady, suggestions }: {
         ) : null}
       </div>
     </div>
-  )
-}
-
-// ── Test ──
-
-type Line = { who: 'customer' | 'us'; text: string; meta?: string }
-
-function TestChat({ brandId, brandName, persona, draft, connected, canManage, onClose }: {
-  brandId: string
-  brandName: string
-  persona: Persona | undefined
-  draft: Draft
-  connected: boolean
-  canManage: boolean
-  onClose: () => void
-}) {
-  const [chat, setChat] = useState<Line[]>([])
-  const [typed, setTyped] = useState('')
-  const [thinking, start] = useTransition()
-  const end = useRef<HTMLDivElement>(null)
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [chat.length, thinking])
-  const can = connected && canManage && !!persona
-  const ask = (text: string) => {
-    const tx = text.trim()
-    if (!tx || !persona || thinking || !can) return
-    const next: Line[] = [...chat, { who: 'customer', text: tx }]
-    setChat(next)
-    setTyped('')
-    start(async () => {
-      const r = await tryAgent(brandId, { agentName: persona.agentName, personality: persona.personality, tone: persona.tone, goal: draft.settings.goal, dos: persona.dos, donts: persona.donts, examples: persona.examples, mode: persona.mode },
-        next.map(l => ({ who: l.who, text: l.text })), { settings: draft.settings, answers: draft.answers, playbook: draft.playbook, knowledge: draft.knowledge, memory: draft.memory, fileQs: draft.fileQs })
-      setChat(c => [...c, r.ok
-        ? { who: 'us', text: r.data.reply, meta: [r.data.handoff ? `Hands to a person${r.data.note ? ` · ${r.data.note}` : ''}` : '', r.data.used.length ? `Used: ${r.data.used.map(u => u.title).join(', ')}` : ''].filter(Boolean).join(' · ') || undefined }
-        : { who: 'us', text: r.reason, meta: 'Not an answer' }])
-    })
-  }
-  useEffect(() => {
-    const onTry = (e: Event) => ask(String((e as CustomEvent).detail ?? ''))
-    window.addEventListener('lead-agent-try', onTry)
-    return () => window.removeEventListener('lead-agent-try', onTry)
-  })
-  const samples = SAMPLES[brandName.toLowerCase().includes('carress') ? 'carress' : 'default']
-  return (
-    <section className={a.test} aria-label="Test">
-      <div className={a.testHead}>
-        <span>Test{draft.settings.internalName.trim() ? ` · ${draft.settings.internalName.trim()}` : ''}</span>
-        <button type="button" className={a.clear} onClick={() => setChat([])}>Clear</button>
-        <button type="button" className={a.fold} title="Collapse" aria-label="Collapse" onClick={onClose}><LeadIcon name="chevrons-right" size={16} /></button>
-      </div>
-      <div className={a.chat}>
-        <div className={a.chatGap} />
-        {chat.length === 0 ? (
-          <div className={a.samples}>
-            <span>{can ? 'Try asking' : !connected ? 'The AI is not connected yet (no API key).' : 'Testing needs Lead View · Manage.'}</span>
-            {can ? samples.map(x => <button key={x} type="button" className={a.sample} onClick={() => ask(x)}>{x}</button>) : null}
-          </div>
-        ) : null}
-        {chat.map((l, i) => (
-          <div key={i} className={a.msg} data-ai={l.who === 'us' || undefined}>
-            <div className={a.bubble}>{l.text}</div>
-            {l.meta ? <span className={a.meta}>{l.meta}</span> : null}
-          </div>
-        ))}
-        {thinking ? <span className={a.typing}>Typing…</span> : null}
-        <div ref={end} />
-      </div>
-      <div className={a.chatFoot}>
-        <form className={a.pill} onSubmit={e => { e.preventDefault(); ask(typed) }}>
-          <input value={typed} onChange={e => setTyped(e.target.value)} placeholder="Ask as a customer…" aria-label="Ask as a customer" disabled={!can} />
-          <button type="submit" className={a.send} title="Send" aria-label="Send" disabled={!can || !typed.trim() || thinking}><LeadIcon name="arrow-up" size={16} /></button>
-        </form>
-      </div>
-    </section>
   )
 }

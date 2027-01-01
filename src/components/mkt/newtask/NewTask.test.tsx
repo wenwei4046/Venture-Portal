@@ -82,8 +82,6 @@ async function keys(...list: string[]) {
 // The window comes when it is asked for: here it is there already.
 beforeAll(async () => { await import('./NewTaskWindow') }, 60_000)
 beforeEach(() => {
-  // The sample sheet's own day, Thursday 24 Dec 2026: a due day gone by on the real clock is left to the database (taskInput).
-  vi.setSystemTime(new Date('2026-12-24T12:00:00+08:00'))
   who++
   nav.path = '/marketing/projects'
   sheet = sampleNewTask()
@@ -320,6 +318,8 @@ describe('working days, or every day there is', () => {
   const takes = async (now: string, to: string) => { await press(is(now)); await press(screen.getByRole('option', { name: to })) }
 
   it('the day it is due follows the stages’ days, over the weekend or not; made, the task says which', async () => {
+    // Written on the sample's own day: a day nobody picked is not sent once it has passed, and this one did on 2 Jan 2027.
+    vi.useFakeTimers({ now: new Date('2026-12-24T04:00:00Z'), toFake: ['Date'] })
     await open(<PlainOpener />)
     await write('Stage 1', 'Copy')
     await takes('1d for Copy', '5 days')
