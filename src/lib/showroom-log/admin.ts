@@ -1,5 +1,5 @@
 // Marketing › Showroom Link, as `showroom_log_admin` answers it. Pure.
-import { SOLD, type LogFieldDef, type LogOption, type LogSection } from './model'
+import { SOLD, isWhy, type LogFieldDef, type LogOption, type LogSection } from './model'
 
 export interface SetupStaff { id: string; name: string; active: boolean; /** When they last logged a visit by the link. */ last: string | null }
 export interface SetupProduct { id: string; name: string; /** Marketing › Product's own name of it: one of that list, on there, hidden here or not. None: typed here. */ label?: string; category: string; active: boolean }
@@ -29,6 +29,6 @@ export const FIXED: ReadonlySet<string> = new Set(['status', 'repeat'])
 /** The parts a field may stand in: what is asked of a sale stays with it, the reports' others are asked of every visit. */
 export const placesOf = (x: Pick<SetupField, 'built' | 'section'> | null, all: readonly LogSection[]) => (!x?.built ? all : all.filter(s => (s.v === SOLD) === (x.section === SOLD)))
 /** Has it a list of choices of its own? Salespeople and bought products are kept elsewhere. */
-export const hasChoices = (x: Pick<SetupField, 'key' | 'built' | 'kind'>) => (x.built ? ['source', 'status', 'repeat', 'brand', 'products'].includes(x.key) : x.kind === 'one' || x.kind === 'many')
+export const hasChoices = (x: Pick<SetupField, 'key' | 'built' | 'kind'>) => (x.built ? isWhy(x.key) || ['source', 'status', 'repeat', 'brand', 'products'].includes(x.key) : x.kind === 'one' || x.kind === 'many')
 export const moved = <T,>(l: readonly T[], from: number, to: number): T[] => { const n = [...l]; n.splice(to, 0, ...n.splice(from, 1)); return n }
 export interface FieldDraft { id: string | null; label: string; kind: LogFieldDef['kind']; section: string; must: boolean; active: boolean; options: (LogOption | { label: string; as?: string; off?: boolean })[] }

@@ -78,7 +78,7 @@ describe('Lead View’s links between its pages', () => {
   it('the pages that take a query act on it', () => {
     // Each deep link opens what it names, not just the page.
     const reads: Array<[string, string, RegExp]> = [
-      ['page.tsx', 'c', /some\(x => x\.id === c\)/],
+      ['page.tsx', 'c', /const pick = c \|\| first/],
       ['list/page.tsx', 'lead', /\.lead\b/],
       ['ai/page.tsx', 'tab', /initialTab=\{sp\.tab\}/],
       ['ai/page.tsx', 'b', /initialBrand=\{sp\.b\}/],

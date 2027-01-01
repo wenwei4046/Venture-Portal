@@ -60,6 +60,19 @@ textarea.input { resize: vertical; }
 
 .root [data-must]::after { content: ' *'; color: rgb(var(--bad)); }
 
+/* Why: pressed, not dropped down, as many as a line takes. A word weighs the same pressed or not, so that none moves to another line. */
+.root .card > .whys { grid-column: 1 / -1; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+.chips button { min-height: 44px; padding: 8px 15px; border: 1px solid rgb(var(--edge)); border-radius: 22px; background: rgb(255 255 255); font-size: 15px; font-weight: 500; text-align: left; }
+.field[data-bad] .chips button { border-color: rgb(var(--bad)); }
+/* What is written is never asked for. */
+.root .whys .input { border-color: rgb(var(--edge)); }
+.root .chips button[aria-pressed='true'] { border-color: rgb(var(--lead)); background: rgb(var(--lead) / .1); color: rgb(var(--lead)); }
+/* What was said before, at another status. */
+.before { display: flex; flex-direction: column; gap: 2px; padding: 11px 14px; border-radius: 12px; background: rgb(var(--ground)); font-size: 14px; line-height: 20px; color: rgb(66 71 77); overflow-wrap: anywhere; }
+.before i { font-style: normal; }
+.before q { quotes: '“' '”'; }
+
 /* A list dropped down under its field. */
 .pick { position: relative; }
 .pick > .drop { white-space: normal; }
@@ -298,7 +311,7 @@ textarea.input { resize: vertical; }
 
 /* ── What moves: DESIGN.md › Motion — the portal's one curve and its lengths by job; what enters exits; globals.css switches all of it off
    under reduced motion. Nothing that holds a fixed or sticky part is ever moved itself, only faded: it would carry them with it. ── */
-.main, .back, .row b, .each b, .quick button, .days button, .goods label, .month button { transition: background-color var(--ds-dur-press) var(--ds-ease), color var(--ds-dur-press) var(--ds-ease); }
+.main, .back, .row b, .each b, .quick button, .days button, .goods label, .month button, .chips button { transition: background-color var(--ds-dur-press) var(--ds-ease), color var(--ds-dur-press) var(--ds-ease); }
 .shade { animation: logFade var(--ds-dur-fade) var(--ds-ease) backwards; }
 .panel { animation: logSheet var(--ds-dur-sheet) var(--ds-ease) backwards; }
 .shade[data-gone] { pointer-events: none; animation: logFadeOut var(--ds-dur-fade) var(--ds-ease) forwards; }
