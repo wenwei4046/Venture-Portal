@@ -11,7 +11,7 @@ paths:
 
 # Every tab — the watch outside Venture
 
-A Cloudflare Worker with a D1 of its own, in `watch/`. Read this before changing it, the address and the function it asks (`/api/health/live`, `health_ping()`), or the phone's half (`public/watch-sw.js`, `components/pwa/watch-phone.ts`). How it is put up, and what each secret is: `watch/README.md`.
+A Cloudflare Worker with a D1 of its own, in `watch/`, live since 2027-01-02 at `watch.houzsventure.com`; **no merge deploys it** (`watch/README.md`). Read this before changing it, the address and the function it asks (`/api/health/live`, `health_ping()`), or the phone's half (`public/watch-sw.js`, `components/pwa/watch-phone.ts`). How it is put up, and what each secret is: `watch/README.md`.
 
 **THE WATCH STANDS OUTSIDE (2027-01-01 — the user: "Venture 或它的资料库一停，我的手机马上收到通知。看守要放在 Venture 外面（Cloudflare），Venture 停了它还在跑。它只提醒和留记录，不是备用系统"; after 8, 12 and 27 December, when the database stood still and the user heard it from people).** It is the one thing in this repository that is not the portal (CLAUDE.md › Do not create separate apps): what stands inside Venture goes down with it.
 - **Every minute it asks three places, once each, five seconds, no second try** (`places.ts`): the portal (`GET /api/health/live`), Supabase Auth (`/auth/v1/health`), the database (`health_ping()` through PostgREST, a GET). Each answers for itself alone: `/api/health/live` reads no database and no cookie, `health_ping()` no table. A read added to either has the watch blame the wrong place.
@@ -45,14 +45,14 @@ A Cloudflare Worker with a D1 of its own, in `watch/`. Read this before changing
 **FOR CLAUDE, EVERY HOUR: `GET /feed` (2027-01-01 — the user: "事故记录要留一个安全的只读方法，给 Claude 每小时看一次"; chosen from three plans):** what the page shows, as JSON, behind an Access application and a service token of its own (`feed.ts`, `access.ts` › `isReader`; `watch/README.md` › For Claude).
 - **That key reads, and opens nothing else**: a service token has no email, so `/status` and its buttons stay shut to it, and the owner's sign-in does not open `/feed`. Nothing under `/feed` may ever write, 收到 included.
 - It tells how many phones can be rung and nothing else of them, and no key. Without its two secrets it is shut (503), and the watch rings all the same.
-- It says when the watch has stopped looking — what nobody else would notice.
+- It says when the watch has stopped looking, and when there is no phone to ring — what nobody else would notice. The reader is a cloud scheduled task (`watch/README.md` › Who reads it): with nothing new it says one line, and else tells the owner through the Claude app.
 
 **Known, left:**
 - Only the hourly reading watches the watch: for up to an hour nobody knows that it has stopped.
 - All three places silent at once may be the watch's own network, and the notice says so first.
 - `watch.houzsventure.com` is on Venture's own domain: were that to go, the phone still rings (the push never touches it), but `/status` and 收到 cannot be reached.
 - Turning the alerts on gives the app its one permission, so at the next open the phone signs up for the portal's own notifications too (`push-client.ts` › `healPush`), as any phone that has said yes does.
-- `/phone` stands open to the internet: a flood there can use up the account's free requests for the day, and Cloudflare does not say that the cron goes on without them. The rate-limiting rule in the README is for that.
+- `/phone` stands open to the internet. The account is on Workers Paid (2027-01-02), so a flood there stops nothing, but is paid for; the rate-limiting rule in the README is for that, and is not set.
 - An outage that began and ended while the watch itself stood still is not known; one that was going on then is counted to the minute it looked again.
 
 Tests: `watch/test/` (in Cloudflare's runtime, a real D1, each push opened as the phone would; `any-day.test.ts` runs random days — bunched minutes, a D1 that fails, pushes refused, addresses that die — and holds every sentence a phone is told, and what each was last told, against the answers written down; `npm run check --prefix watch`, CI's `watch` job); `lib/pwa/watch-worker.test.ts`, `components/pwa/{watch-phone,PwaRegister}.test.*`, `fin-app/WatchRow.test.tsx`, `lib/watch/apart.test.ts`, `api/health/live/route.test.ts`, `tests/member-sql/validate-health-ping.mjs`.
