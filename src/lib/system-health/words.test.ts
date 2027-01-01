@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { readSaid, type Problem, type Reading, type Said } from './reading'
 import { toFix } from './to-fix'
-import { affects, evidence, names, span, stamp } from './words'
+import { affects, evidence, knownTo, names, span, stamp } from './words'
 
 const SAMPLE = readFileSync(resolve(process.cwd(), 'watch/test/system-health.sample.json'), 'utf8')
 const at = (JSON.parse(SAMPLE) as { now: number }).now
@@ -63,8 +63,8 @@ describe('a problem', () => {
       { what: 'Sign-in and Database', words: 'did not stop' },
       { what: 'New version', words: 'went live 1 minute before' },
     ])
-    expect(affects(['web'], true)).toBe('Everybody. No page worked, and orders and customers’ messages did not come in.')
-    expect(affects(['auth'], true)).toMatch(/^Whoever signed in then/)
+    expect(affects(said.problems[1], ['web'], true)).toBe('Everybody. No page worked, and orders and customers’ messages did not come in.')
+    expect(affects(said.problems[1], ['auth'], true)).toMatch(/^Whoever signed in then/)
   })
 
   it('with another beside it, and with each kind of wrong answer', () => {
@@ -75,8 +75,21 @@ describe('a problem', () => {
     expect(evidence(p, at)).toEqual([
       { what: 'Sign-in', words: '10:48 no answer in 5 seconds, 10:48 could not be reached, 10:48 answered, but not as it should, 10:48 not asked: the watch’s key cannot be used · never well before' },
       { what: 'Portal', words: 'down as well, 10:49 to 10:53' },
-      { what: 'Database', words: 'down as well, 10:58 to now' },
+      { what: 'Database', words: 'down as well since 10:58' },
     ])
+  })
+})
+
+// "Everybody. No page works" stood beside "People may still get in".
+describe('whom it touches', () => {
+  const because = (...maybeWell: boolean[]): Problem => ({ ...going(1, 'web', 9), causes: maybeWell.map(m => ({ words: 'Why', maybeWell: m, press: [] })) })
+
+  it('is not known where the watch’s own check may be all that fails', () => {
+    expect(fixes(reading({ problems: [because(true)] }))[0].affects).toBe('Not known. Venture itself may be well.')
+    expect(affects(because(true), ['web'], true)).toBe('Not known. Venture itself may have been well.')
+  })
+  it('is everybody once one of its reasons is Venture’s own', () => {
+    for (const p of [because(false), because(true, false), because()]) expect(affects(p, ['web'])).toMatch(/^Everybody/)
   })
 })
 
@@ -89,8 +102,19 @@ describe('what is to be fixed', () => {
 
   it('has the most urgent first: what stops everybody, the longest before the latest, then the sign-in, then the watch itself', () => {
     const r = reading({ problems: [going(4, 'auth', 50), going(3, 'web', 5), going(2, 'db', 20), said.problems[1]], watch: { quiet: true, looked: at - 9 * MIN, phones: 0 } })
-    expect(titles(r)).toEqual(['Database is down', 'Portal is down', 'Sign-in is down', 'The watch has stopped checking', 'No phone would ring'])
+    expect(titles(r)).toEqual(['Database was down at the last check', 'Portal was down at the last check', 'Sign-in was down at the last check', 'The watch has stopped checking', 'No phone would ring'])
     expect(fixes(r).map(f => f.tone)).toEqual(['danger', 'danger', 'danger', 'alert', 'alert'])
+  })
+
+  // "Database is down", "Down 5 hours 5 minutes": of those five hours the watch had seen none.
+  it('once the watch has stopped looking, tells an outage as of its last look, and no further', () => {
+    const r = reading({ problems: [going(1, 'db', 305)], watch: { quiet: true, looked: at - 300 * MIN, phones: 1 } })
+    expect(fixes(r)[0]).toMatchObject({
+      title: 'Database was down at the last check', chip: 'Last check 06:18', tone: 'danger', since: at - 305 * MIN,
+      affects: 'Everybody. No page worked, and orders and customers’ messages did not come in.',
+    })
+    expect(knownTo((r as { said: Said }).said, at)).toBe(at - 300 * MIN)
+    expect(knownTo(said, at)).toBe(at)
   })
 
   it('leaves out a problem all of which is back, being made sure of', () => {

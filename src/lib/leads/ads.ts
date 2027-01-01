@@ -34,7 +34,14 @@ export interface LeadAd {
   updatedByName: string
   /** The outlet this ad belongs to (mig 20261110200000); null / absent = none. */
   outletId?: string | null
+  /** What it is about, once somebody confirmed it (mig 20270102234000); null / absent: nobody has. */
+  about?: AdAbout | null
 }
+
+/** What an ad sells: all of one kind (no products named), or these. */
+export const AD_KINDS = [['sofa', 'Sofa'], ['mattress', 'Mattress'], ['bed frame', 'Bed frame'], ['dining', 'Dining'], ['accessory', 'Accessory']] as const
+export type AdKind = (typeof AD_KINDS)[number][0]
+export interface AdAbout { kind: AdKind; products: Array<{ key: string; name: string }>; by: string; at: string }
 
 /** What Ads Manager says of one ad, as lead_save_meta_ads takes it. */
 export interface MetaAd {

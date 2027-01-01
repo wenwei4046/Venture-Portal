@@ -193,7 +193,7 @@ function Page({ initial, kit, picks, notes = NO_MINUTES, mates, can, at }: Campa
           <small>{doc.code}</small>
           <State stand={campStand(now.from ? now : doc, today)} />
           <TalkAll />
-          <button type="button" className={`${f.round} ${s.ai}`} title="What AI reads" aria-label="What AI reads" aria-haspopup="dialog" onClick={e => choose(e, { label: 'What AI reads', end: true, look: s.aiBox, body: () => <AiReads rows={aiReads({ ...doc, ...now, today }, clock)} /> })}><Icon name="spark" /></button>
+          <button type="button" className={`${f.round} ${s.ai}`} title="What AI reads" aria-label="What AI reads" aria-haspopup="dialog" onClick={e => choose(e, { label: 'What AI reads', end: true, look: s.aiBox, body: () => <AiReads rows={aiReads({ ...doc, ...now, today }, clock)} told={now.told} onTold={can.edit ? told => { edit.put(() => ({ told })) } : null} /> })} data-told={now.told || undefined}><Icon name="spark" /></button>
           {items.length ? (
             <button type="button" className={`${f.round} ${t.more}`} title="More" aria-label="More" aria-haspopup="menu" onClick={e => choose(e, { label: 'Campaign', end: true, items })}><Icon name="more" /></button>
           ) : null}

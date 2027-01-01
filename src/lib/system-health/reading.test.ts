@@ -34,6 +34,12 @@ describe('what the watch says, read', () => {
       s => { s.problems[0].causes = {} },
       s => { s.problems[0].from = '10:43' },
       s => { delete s.problems[0].prompt },
+      s => { delete (s.problems[0].causes as Json[])[0].maybeWell },
+      // Of no place, of two, or of one it cannot tell, "Up" and "Nothing to fix" were made.
+      s => { s.places = [] },
+      s => { s.places.pop() },
+      s => { s.places[2].now = 'unknown' },
+      s => { s.places[2].place = 'web' },
     ]
     for (const change of wrong) {
       const said = sample()
@@ -41,6 +47,13 @@ describe('what the watch says, read', () => {
       expect(readSaid(JSON.stringify(said), at), change.toString()).toBeNull()
     }
     for (const body of ['', 'null', '[]', '"up"', '<!doctype html><title>Sign in</title>', '{"ok":true}']) expect(readSaid(body, at), body).toBeNull()
+  })
+
+  it('a watch that has stopped looking knows of no place, and that is an answer', () => {
+    const said = sample()
+    Object.assign(said.watch as Json, { quiet: true })
+    for (const p of said.places) p.now = 'unknown'
+    expect(readSaid(JSON.stringify(said), at)?.places.map(p => p.now)).toEqual(['unknown', 'unknown', 'unknown'])
   })
 
   it('a copy kept on the way is no answer: an old green is never shown', () => {
@@ -51,7 +64,7 @@ describe('what the watch says, read', () => {
 
   it('makes a link of the web’s addresses alone', () => {
     const said = sample()
-    const press = (href: unknown) => { said.problems[0].causes = [{ words: 'Why', press: [{ words: 'Here', href }] }]; return readSaid(JSON.stringify(said), at)?.problems[0].causes[0].press[0] }
+    const press = (href: unknown) => { said.problems[0].causes = [{ words: 'Why', maybeWell: false, press: [{ words: 'Here', href }] }]; return readSaid(JSON.stringify(said), at)?.problems[0].causes[0].press[0] }
     expect(press('https://vercel.com/dashboard')).toEqual({ words: 'Here', href: 'https://vercel.com/dashboard' })
     for (const href of ['javascript:alert(1)', 'http://vercel.com', '//evil.example', null]) expect(press(href)).toEqual({ words: 'Here', href: null })
     expect(press(7)).toBeUndefined()

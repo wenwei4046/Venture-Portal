@@ -75,6 +75,7 @@
       "causes": [
         {
           "words": "Every connection to the database is taken (PGRST003)",
+          "maybeWell": false,
           "press": [
             {
               "words": "If it cannot wait for the repair: Supabase › Project Settings › General › Restart project. Until it is repaired it will come back",
@@ -83,7 +84,7 @@
           ]
         }
       ],
-      "prompt": "Venture 停机：登入、资料库\n\n开始：1 Jan 2027 11:11（马来西亚时间）\n现在：资料库还没好\n\n证据（看守每分钟问一次，只记时间、状态码和错误码）：\n- 登入：11:11 5 秒没有回答；停之前最后一次正常 11:10（132 ms）；11:14 恢复\n- 资料库：11:11 HTTP 504 PGRST003，11:17 5 秒没有回答；停之前最后一次正常 11:10（132 ms）\n- 网页：没有停\n- 新 build：停之前 20 分钟刚上线（dpl_newer）\n- 登入 = GET /auth/v1/health\n- 资料库 = GET /rest/v1/rpc/health_ping\n\n原因：资料库的连线全被占住（PGRST003）\n\n请做：\n1. 先读 CLAUDE.md 和 .claude/rules/portal-wide/watch.md。自己查证原因，不要照上面的猜测直接改。\n2. 查 pg_stat_activity：postgrest 的连线是不是全卡在同一个 function；再看 pg_stat_database 的 xact_rollback 有没有一直涨。8 Dec 2026 就是这样：function 自己 raise 40001，PostgREST 无限重跑（permissions.md › A REFUSAL IS NEVER 40001）。\n3. 是 code 的问题：开 worktree 修，加 regression test，开 PR。\n4. 要 restart、rollback、改 production 资料库或 env 之前，先停下来问我。\n\n最后用华文告诉我：真正的原因、修了什么、还要我按什么。"
+      "prompt": "Venture 停机：登入、资料库\n\n开始：1 Jan 2027 11:11（马来西亚时间）\n到 1 Jan 2027 11:17 为止：资料库还没好。先查现在好了没有。\n\n证据（看守每分钟问一次，只记时间、状态码和错误码）：\n- 登入：11:11 5 秒没有回答；停之前最后一次正常 11:10（132 ms）；11:14 恢复\n- 资料库：11:11 HTTP 504 PGRST003，11:17 5 秒没有回答；停之前最后一次正常 11:10（132 ms）\n- 网页：没有停\n- 新 build：停之前 20 分钟刚上线（dpl_newer）\n- 登入 = GET /auth/v1/health\n- 资料库 = GET /rest/v1/rpc/health_ping\n\n原因：资料库的连线全被占住（PGRST003）\n\n请做：\n1. 先读 CLAUDE.md 和 .claude/rules/portal-wide/watch.md。自己查证原因，不要照上面的猜测直接改。\n2. 查 pg_stat_activity：postgrest 的连线是不是全卡在同一个 function；再看 pg_stat_database 的 xact_rollback 有没有一直涨。8 Dec 2026 就是这样：function 自己 raise 40001，PostgREST 无限重跑（permissions.md › A REFUSAL IS NEVER 40001）。\n3. 是 code 的问题：开 worktree 修，加 regression test，开 PR。\n4. 要 restart、rollback、改 production 资料库或 env 之前，先停下来问我。\n\n最后用华文告诉我：真正的原因、修了什么、还要我按什么。"
     },
     {
       "id": 29979528,
@@ -112,6 +113,7 @@
       "causes": [
         {
           "words": "Possibly the new version is broken",
+          "maybeWell": false,
           "press": [
             {
               "words": "Vercel › venture-portal › Production Deployment › Instant Rollback › Continue › Confirm Rollback",

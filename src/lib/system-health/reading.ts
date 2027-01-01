@@ -39,7 +39,8 @@ export interface Problem {
   beside: Span[]
   /** When a new version went live, if shortly before. */
   release: number | null
-  causes: { words: string; press: Step[] }[]
+  /** `maybeWell`: what fails may be the watch's own check alone. */
+  causes: { words: string; maybeWell: boolean; press: Step[] }[]
   /** In Chinese, as the watch's own page copies it. */
   prompt: string
 }
@@ -56,7 +57,7 @@ export interface Said {
 /** `at`: when it was asked. Without an answer: no key here yet, the key not taken, or nothing that is one. */
 export type Reading = { at: number } & ({ state: 'said'; said: Said } | { state: 'unset' } | { state: 'refused' } | { state: 'silent' })
 
-/** How long a reading is good for. Older, nothing is said to be well by it. The watch counts itself as stopped after as long. */
+/** How long a look of the watch’s is good for. Older, nothing is said to be well by it. The watch counts itself as stopped after as long. */
 export const GOOD_FOR = 3 * 60_000
 
 // Each takes one value as the watch sends it, or stops the whole: half an answer is none. What it does not name is left behind.
@@ -98,7 +99,7 @@ const step = (v: unknown): Step => {
 }
 const cause = (v: unknown) => {
   const c = its(v)
-  return { words: text(c.words), press: list(step)(c.press) }
+  return { words: text(c.words), maybeWell: yes(c.maybeWell), press: list(step)(c.press) }
 }
 const problem = (v: unknown): Problem => {
   const p = its(v)
@@ -114,12 +115,16 @@ export function readSaid(body: string, at: number): Said | null {
     const said = its(JSON.parse(body))
     const watch = its(said.watch)
     if (Math.abs(at - num(said.now)) > GOOD_FOR) return null
+    const quiet = yes(watch.quiet)
+    const places = list(v => {
+      const p = its(v)
+      return { place: place(p.place), now: now(p.now), lastUp: or(num)(p.lastUp), ms: or(num)(p.ms) }
+    })(said.places)
+    // One that looks knows how each place is. Of two places, or of none, nobody may make that all is well.
+    if (!quiet && !PLACES.every(one => places.some(p => p.place === one && p.now !== 'unknown'))) return null
     return {
-      watch: { quiet: yes(watch.quiet), looked: or(num)(watch.looked), phones: num(watch.phones) },
-      places: list(v => {
-        const p = its(v)
-        return { place: place(p.place), now: now(p.now), lastUp: or(num)(p.lastUp), ms: or(num)(p.ms) }
-      })(said.places),
+      watch: { quiet, looked: or(num)(watch.looked), phones: num(watch.phones) },
+      places,
       releases: list(num)(said.releases),
       more: yes(said.more),
       problems: list(problem)(said.problems),

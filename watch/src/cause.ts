@@ -14,6 +14,8 @@ export interface Cause {
   text: string
   /** A guess goes on from *Possibly*, so it begins small. */
   en: string
+  /** What fails may be the watch's own check alone: Venture itself may be well, and the portal's page does not say that it touches everybody. */
+  maybeWell?: true
   /** Where to press, in order: what no code repairs, or what brings Venture back meanwhile. Empty when only the code can. */
   press: Press[]
   /** For the prompt: where to look first. */
@@ -61,6 +63,7 @@ function supabase(auth: Part | undefined, db: Part | undefined, both: boolean, a
       sure: true,
       text: '看守自己的 SUPABASE_ANON_KEY 没设或放错，所以没有去问',
       en: 'The watch’s own SUPABASE_ANON_KEY is missing or wrong, so it did not ask',
+      maybeWell: true,
       press: [{ text: '在 watch/ 跑 npx wrangler secret put SUPABASE_ANON_KEY', en: 'In watch/, run npx wrangler secret put SUPABASE_ANON_KEY' }],
       look: '只看 watch/ 的 secret，Venture 可能没事。',
     }
@@ -70,6 +73,7 @@ function supabase(auth: Part | undefined, db: Part | undefined, both: boolean, a
       sure: true,
       text: 'Supabase 不认看守的 key（401）',
       en: 'Supabase does not accept the watch’s key (401)',
+      maybeWell: true,
       press: [
         { text: '先看 portal 登不登得进去', en: 'See first whether anybody can sign in to the portal', href: at.PORTAL_URL },
         { text: '登得进去，就只换看守的：npx wrangler secret put SUPABASE_ANON_KEY', en: 'If they can, only the watch’s key is wrong: npx wrangler secret put SUPABASE_ANON_KEY' },
@@ -90,7 +94,7 @@ function supabase(auth: Part | undefined, db: Part | undefined, both: boolean, a
     }
   }
   if (coded(db, /^PGRST202$/)) {
-    return { sure: true, text: '资料库有回答，但里面没有 health_ping()', en: 'The database answers, but health_ping() is not in it', press: [], look: '查 health_ping 的 migration 有没有套上 production，function 是不是被删了。' }
+    return { sure: true, text: '资料库有回答，但里面没有 health_ping()', en: 'The database answers, but health_ping() is not in it', maybeWell: true, press: [], look: '查 health_ping 的 migration 有没有套上 production，function 是不是被删了。' }
   }
   if (coded(db, /^PGRST003$/)) {
     return { sure: true, text: '资料库的连线全被占住（PGRST003）', en: 'Every connection to the database is taken (PGRST003)', press: [meanwhile], look: HELD }
@@ -135,16 +139,16 @@ function portal(web: Part, problem: Problem, at: Addresses): Cause {
   }
   if (coded(web, /^FIREWALL_/)) {
     return {
-      sure: true, text: 'Vercel Firewall 挡住了看守，人可能还进得去', en: 'Vercel’s firewall is keeping the watch out. People may still get in',
+      sure: true, text: 'Vercel Firewall 挡住了看守，人可能还进得去', en: 'Vercel’s firewall is keeping the watch out. People may still get in', maybeWell: true,
       press: [onPhone, { text: 'Vercel → venture-portal → Firewall，放行看守', en: 'Vercel › venture-portal › Firewall: let the watch through', href: vercel }],
       look: '查 Vercel Firewall 有没有开 Attack Mode，或新的 rule。',
     }
   }
   if (answered(web, 300, 399)) {
-    return { sure: false, text: '有人打开了 middleware，把 /api/health/live 转走了', en: 'a middleware was switched on and sends /api/health/live elsewhere', press: fresh ? [rollback] : [], look: '看 src/lib/no-active-middleware.test.ts 和 next.config.ts 的 redirects。' }
+    return { sure: false, text: '有人打开了 middleware，把 /api/health/live 转走了', en: 'a middleware was switched on and sends /api/health/live elsewhere', maybeWell: true, press: fresh ? [rollback] : [], look: '看 src/lib/no-active-middleware.test.ts 和 next.config.ts 的 redirects。' }
   }
   if (answered(web, 404)) {
-    return { sure: true, text: '现在的 build 里没有 /api/health/live', en: 'The version now live has no /api/health/live', press: [], look: '查 production 现在跑的是哪一个 deployment，是不是 rollback 到旧的。' }
+    return { sure: true, text: '现在的 build 里没有 /api/health/live', en: 'The version now live has no /api/health/live', maybeWell: true, press: [], look: '查 production 现在跑的是哪一个 deployment，是不是 rollback 到旧的。' }
   }
   if (coded(web, /FUNCTION_|^MIDDLEWARE_|^NO_RESPONSE/) || answered(web, 500, 519)) {
     return fresh
@@ -160,7 +164,7 @@ function portal(web: Part, problem: Problem, at: Addresses): Cause {
   }
   if (answered(web, 401) || answered(web, 403)) {
     return {
-      sure: false, text: 'Vercel 的 Deployment Protection 或 Firewall 挡住了', en: 'Vercel’s Deployment Protection or its firewall is in the way',
+      sure: false, text: 'Vercel 的 Deployment Protection 或 Firewall 挡住了', en: 'Vercel’s Deployment Protection or its firewall is in the way', maybeWell: true,
       press: [onPhone, { text: 'Vercel → venture-portal → Settings → Deployment Protection，再看 Firewall', en: 'Vercel › venture-portal › Settings › Deployment Protection, then Firewall', href: vercel }],
       look: '查 Deployment Protection 和 Firewall 最近有没有改过。',
     }
@@ -191,6 +195,7 @@ export function causesOf(problem: Problem, at: Addresses, also: readonly Part[] 
       sure: false,
       text: '看守这边的网路断了，或 Vercel 和 Supabase 同时出事',
       en: 'the watch’s own network is down, or Vercel and Supabase failed together',
+      maybeWell: true,
       press: [
         { text: '用手机打开 Venture，看是不是真的停', en: 'Open Venture on a phone, to see whether it has really stopped', href: at.PORTAL_URL },
         { text: '看 Supabase 有没有公布故障', en: 'See whether Supabase has announced an outage', href: 'https://status.supabase.com' },

@@ -32,6 +32,7 @@ const NOT_GUARDED: Readonly<Record<string, string>> = {
   payroll_reopen_month: 'the Principal’s alone — its own check asks the account’s kind, not a cell a box stands for',
   lead_whatsapp_account: 'a read — the number and account a template is sent from; the reply itself (lead_reply) asks the page',
   report_sheet_save: 'asks the page in its own body (PERFORM tab_write_guard(ARRAY[\'/leads/list\'], …) on the signed-in path) — not through pg_temp.tab_guard, because its other caller, the 15-minute sheet sync, has no session to ask',
+  lead_set_ad_products: 'asks the page in its own body (PERFORM tab_write_guard(ARRAY[\'/leads/settings\'], …), mig 20270102234000), made with it in one file',
   lead_comment_to_chat: 'asks the page in its own body (as lead_reply_sent does) — what follows a reply that went: its chat becomes the Messenger chat it reached',
   lead_reply_target:'a read: the reply just saved, for Meta to send — its write (lead_reply) and its answer (lead_reply_sent) ask the page',
   hr_letter_file:

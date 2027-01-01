@@ -52,8 +52,8 @@ export async function systemHealth(env: Env, now: number): Promise<Response> {
         beside: also.map(span),
         // A new version had gone live shortly before.
         release: newBuildBefore(p) ? p.buildAt : null,
-        causes: causes.map((c) => ({ words: causeWordsEn(c), press: c.press.map((s) => ({ words: s.en, href: s.href ?? null })) })),
-        prompt: promptOf(p, causes, now, also),
+        causes: causes.map((c) => ({ words: causeWordsEn(c), maybeWell: c.maybeWell ?? false, press: c.press.map((s) => ({ words: s.en, href: s.href ?? null })) })),
+        prompt: promptOf(p, causes, now, looked ?? now, also),
       }
     }),
   }, { headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } })

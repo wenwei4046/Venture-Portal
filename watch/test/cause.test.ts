@@ -59,6 +59,19 @@ describe('the cause', () => {
     expect(steps(problem({ web: [late], auth: [late], db: [late] }))).toContain('用手机打开 Venture')
   })
 
+  // "Everybody. No page works" stood beside "People may still get in": the page says whom it touches only where the answers do.
+  it('where the watch’s own check may be all that fails, Venture itself may be well', () => {
+    const maybe = (p: Problem) => causesOf(p, env).map((c) => c.maybeWell ?? false)
+    for (const p of [
+      problem({ web: [late], auth: [late], db: [late] }), problem({ auth: [miss('key')], db: [miss('key')] }), problem({ db: [miss('status', 401)] }), problem({ db: [miss('status', 404, 'PGRST202')] }),
+      problem({ web: [miss('status', 403, 'FIREWALL_challenge')] }), problem({ web: [miss('status', 307)] }), problem({ web: [miss('status', 404)] }), problem({ web: [miss('status', 403)] }),
+    ]) expect(maybe(p), JSON.stringify(p.parts)).toEqual([true])
+    for (const p of [
+      problem({ auth: [late], db: [late] }), problem({ db: [late] }), problem({ db: [miss('status', 504, 'PGRST003')] }), problem({ auth: [miss('status', 540)], db: [miss('status', 540)] }), problem({ auth: [miss('status', 503)] }),
+      problem({ web: [late] }), problem({ web: [miss('status', 500)] }), problem({ web: [miss('status', 503, 'DEPLOYMENT_PAUSED')] }), problem({ web: [miss('status', 530, '1016')] }),
+    ]) expect(maybe(p), JSON.stringify(p.parts)).toEqual([false])
+  })
+
   it('two causes where Supabase and the portal each have their own', () => {
     expect(words(problem({ web: [miss('status', 500)], db: [miss('status', 504, 'PGRST003')] }))).toHaveLength(2)
   })
@@ -165,11 +178,11 @@ describe('Copy prompt', () => {
   const p = problem({ auth: [late], db: [late, { ...miss('status', 522), at: T0 + 5 * MIN }] }, { buildAt: T0 - 2 * MIN, build: 'dpl_new' })
 
   it('carries where, when, the evidence and the unproven cause — and asks before anything in production', () => {
-    const text = promptOf(p, causesOf(p, env), T0 + 10 * MIN)
+    const text = promptOf(p, causesOf(p, env), T0 + 300 * MIN, T0 + 10 * MIN)
     expect(text).toBe(`Venture 停机：登入、资料库
 
 开始：1 Jan 2027 10:43（马来西亚时间）
-现在：登入、资料库还没好
+到 1 Jan 2027 10:53 为止：登入、资料库还没好。先查现在好了没有。
 
 证据（看守每分钟问一次，只记时间、状态码和错误码）：
 - 登入：10:43 5 秒没有回答；停之前最后一次正常 10:42（132 ms）
@@ -192,7 +205,12 @@ describe('Copy prompt', () => {
 
   it('says it is over, and for how long it was', () => {
     const over = { ...p, endedAt: T0 + 26 * MIN, closedAt: T0 + 28 * MIN }
-    expect(promptOf(over, causesOf(over, env), T0 + 3000 * MIN)).toContain('现在：1 Jan 11:09 好了，停了 26 分钟')
+    expect(promptOf(over, causesOf(over, env), T0 + 3000 * MIN, T0 + 3000 * MIN)).toContain('现在：1 Jan 11:09 好了，停了 26 分钟')
+  })
+
+  it('all of it back and only being made sure of: not that it is still down', () => {
+    const back = { ...p, endedAt: T0 + 9 * MIN, parts: p.parts.map((x) => ({ ...x, endedAt: T0 + 9 * MIN })) }
+    expect(promptOf(back, [], T0 + 10 * MIN, T0 + 10 * MIN)).toContain('到 1 Jan 2027 10:53 为止：都恢复了，还在确认。')
   })
 
   it('names only what is known: a place that never answered says so', () => {

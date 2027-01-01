@@ -16,7 +16,7 @@ const tool = vi.hoisted(() => ({ tryTool: vi.fn() }))
 vi.mock('@/lib/leads/tool-actions', () => tool)
 
 import { LIST_2990 } from '@/test/lead-catalogue'
-import { catalogueOf } from '@/lib/leads/lookups/catalogue'
+import { catalogueOf, type Ad } from '@/lib/leads/lookups/catalogue'
 import { TOOLS, type Source, type ToolId } from '@/lib/leads/lookups/list'
 import { look, readsOf } from '@/lib/leads/lookups/tools'
 import type { Tried } from '@/lib/leads/turn-actions'
@@ -176,8 +176,8 @@ describe('AI Agent › Tools', () => {
 
 const spend = { day: 0.42, month: 3.5, learn: 0, max: { day: 20, month: 600, learn: 150 }, stop: null }
 const book = (o: Partial<Book['lists']> = {}, sp: Partial<Book['spend']> = {}): Book => ({ spend: { ...spend, ...sp }, lists: { gaps: [], versions: [], ends: {}, ...o } })
-const page = (settings: unknown = {}, b: Book | null = book(), over = {}) => render(
-  <AgentView personas={[persona('b1', '2990s')]} more={{ b1: more(settings, over) }} connected ready canManage toolReads={{ b1: null }} books={{ b1: b }} initialTab="tools" />)
+const page = (settings: unknown = {}, b: Book | null = book(), over = {}, ads: Ad[] = []) => render(
+  <AgentView personas={[persona('b1', '2990s')]} more={{ b1: more(settings, over) }} connected ready canManage toolReads={{ b1: null }} books={{ b1: b }} ads={{ b1: ads }} initialTab="tools" />)
 const cat2990 = catalogueOf(LIST_2990)!
 const tried = (o: Partial<Tried> = {}): Tried => ({
   reply: 'The MERANTI L-shape for 3 is RM2,900.', buttons: ['Weekday', 'Weekend'], media: [], photos: [], handed: null, note: '', stopped: [], traced: [{ rm: 2900, from: 'MERANTI, 24″' }], used: [], missing: [], asked: 2, model: 'claude-opus-5-5', ms: 8123, words: '', cost: 0.0412,
@@ -242,6 +242,32 @@ describe('AI Agent › Test, with the look-ups', () => {
     say('hi')
     expect(await chat().findByText('The old way')).toBeTruthy()
     expect([turns.tryTurn.mock.calls.length, chat().queryByText(/used today/), chat().queryByLabelText('Send a photo as the customer')]).toEqual([0, null, null])
+  })
+})
+
+describe('AI Agent › Test, as somebody who came from an ad', () => {
+  it('offers this brand’s ads that say what they sell; picked, each message says which, and the chat begins again', async () => {
+    turns.tryTurn.mockResolvedValue({ ok: true, data: tried() })
+    page({}, book(), {}, [{ id: '77', name: 'Sofa reel', kind: 'sofa', products: [] }, { id: '78', name: '', kind: 'mattress', products: [{ key: 'm', name: 'TENUN' }] }])
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }))
+    const from = () => chat().getByLabelText('Came from') as HTMLSelectElement
+    expect([...from().options].map(o => o.text)).toEqual(['No ad', 'Sofa reel', 'TENUN'])
+    type('Ask as a customer', 'price?')
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await chat().findByText('The MERANTI L-shape for 3 is RM2,900.')
+    await free()
+    fireEvent.change(from(), { target: { value: '77' } })
+    expect(chat().queryByText('price?')).toBeNull()
+    type('Ask as a customer', 'how much?')
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(turns.tryTurn).toHaveBeenCalledTimes(2))
+    expect(turns.tryTurn.mock.calls.map(c => c[4])).toEqual([null, '77'])
+    await free()
+  })
+  it('is not drawn where no ad says anything', () => {
+    page()
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect(chat().queryByLabelText('Came from')).toBeNull()
   })
 })
 

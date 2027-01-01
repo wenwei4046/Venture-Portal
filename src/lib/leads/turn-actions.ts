@@ -38,8 +38,8 @@ export type Tried = Omit<Answered, 'used'> & {
   kept: boolean
 }
 
-/** `photo`: one that came with the last message, in base64. It is shown to Claude once and not kept; what it shows is. */
-export async function tryTurn(brandId: string, turns: SeenTurn[], page: { settings: unknown; answers: FixedAnswer[]; playbook: PlaySituation[]; memory: MemoryLine[] }, photo?: string | null): Promise<LeadOutcome<Tried>> {
+/** `photo`: one that came with the last message, in base64. It is shown to Claude once and not kept; what it shows is. `ad`: the one they came from, by Meta's number. */
+export async function tryTurn(brandId: string, turns: SeenTurn[], page: { settings: unknown; answers: FixedAnswer[]; playbook: PlaySituation[]; memory: MemoryLine[] }, photo?: string | null, ad?: string | null): Promise<LeadOutcome<Tried>> {
   await requireActionOn('/leads/ai', 'leads', 'manage')
   const picture = photo ? pictureOf(photo) : null
   if (photo && !picture) return { ok: false, reason: 'That photo cannot be looked at. Please use a JPEG or a PNG.' }
@@ -56,7 +56,7 @@ export async function tryTurn(brandId: string, turns: SeenTurn[], page: { settin
     return { who: t.who, ...(t.who === 'us' ? { by: 'the team' } : {}), text: t.text.slice(0, 2000), ...(photos.length ? { photos } : {}) }
   })
   const a = await answerTurn({
-    cat, rules, customer: null, turns: clean, photos: picture && { count: 1, see: lookAt(persona.brandName, [picture]) }, spent: spend.stop, ask: askClaude(rulesPrompt(rules), rules.settings.toolsOff),
+    cat, rules, customer: null, ad, turns: clean, photos: picture && { count: 1, see: lookAt(persona.brandName, [picture]) }, spent: spend.stop, ask: askClaude(rulesPrompt(rules), rules.settings.toolsOff),
   })
 
   // What is on the page and not saved is no version: it is tried, and said to be.
