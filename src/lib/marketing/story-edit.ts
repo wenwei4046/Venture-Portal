@@ -80,7 +80,7 @@ export interface ProductPatch {
   on?: boolean
   series?: string | null
   photos?: Sent[]
-  homes?: (Sent & Pick<Home, 'area' | 'lay' | 'say' | 'ok' | 'facts'>)[]
+  homes?: (Sent & Pick<Home, 'area' | 'lay' | 'say' | 'ok' | 'facts'> & { pin: boolean })[]
   hero?: string | null
   items?: StoryItem[]
   secs?: Section[] | null
@@ -101,7 +101,7 @@ export function productPatch(was: ProductFields, now: ProductFields): ProductPat
   if (now.on !== was.on) p.on = now.on
   if (now.series !== was.series) p.series = now.series
   if (!same(now.photos.map(fileOf), was.photos.map(fileOf))) p.photos = now.photos.map(fileOf)
-  const home = (h: Home) => ({ ...fileOf(h), area: h.area, lay: h.lay, say: h.say, ok: h.ok, ...(h.facts ? { facts: h.facts } : {}) })
+  const home = (h: Home) => ({ ...fileOf(h), area: h.area, lay: h.lay, say: h.say, ok: h.ok, pin: h.ok && h.pin === true, ...(h.facts ? { facts: h.facts } : {}) })
   if (!same(now.homes.map(home), was.homes.map(home))) p.homes = now.homes.map(home)
   if (now.hero !== was.hero) p.hero = now.hero
   if (!same(now.items, was.items)) p.items = now.items

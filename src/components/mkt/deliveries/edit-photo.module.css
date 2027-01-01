@@ -21,17 +21,20 @@
 .wait { width: 28px; height: 28px; border: 2.5px solid rgb(var(--mv-white) / .2); border-top-color: rgb(var(--mv-white)); border-radius: 50%; animation: edTurn .9s linear infinite; }
 @keyframes edTurn { to { transform: rotate(360deg); } }
 
-.edit > footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 12px 12px calc(16px + var(--safe-bottom, 0px)); }
-.edit > footer > button {
+.edit > footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; padding: 12px 12px calc(16px + var(--safe-bottom, 0px)); }
+.edit > footer > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.edit > footer button {
   display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 22px; font-weight: 550; background: rgb(var(--mv-white) / .14); transition: background-color .15s, color .15s, opacity .15s;
 }
-.edit > footer > button:hover:not(:disabled) { background: rgb(var(--mv-white) / .26); }
-.edit > footer > button[aria-pressed='true'] { color: rgb(var(--mv-ink)); background: rgb(var(--mv-white)); }
+.edit > footer button:hover:not(:disabled) { background: rgb(var(--mv-white) / .26); }
+.edit > footer button[aria-pressed='true'] { color: rgb(var(--mv-ink)); background: rgb(var(--mv-white)); }
 .edit > footer svg { width: 18px; height: 18px; }
 .edit button:disabled { opacity: .35; cursor: default; }
 @media (max-width: 640px) {
   .stage { padding: 4px 16px; }
   .edit > footer { gap: 6px; }
-  .edit > footer > button { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 3px; min-width: 62px; height: 56px; padding: 0 4px; border-radius: 16px; font-size: var(--mv-s); }
+  .edit > footer > div { width: 100%; gap: 6px; }
+  .edit > footer > div:first-child > button { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 3px; min-width: 62px; height: 56px; padding: 0 4px; border-radius: 16px; font-size: var(--mv-s); }
+  .edit > footer > div + div > button { flex: 1 1 0; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) { .edit, .wait { animation: none; } }

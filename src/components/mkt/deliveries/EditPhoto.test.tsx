@@ -5,10 +5,10 @@ import type { Step } from '@/lib/marketing/photo-edit'
 // 2027-01-02 — a driver's photo changed by hand before its Use (Loo: "他们可以按 edit 那个照片"): drawn over, cut down, turned, each step taken back. How a place is covered is
 // photo-edit.test.ts; what is kept of it, Deliveries.test.tsx. The photo here is a sheet of 400 × 300, shown at half its size.
 
-const mocks = vi.hoisted(() => ({ open: vi.fn(), step: vi.fn() }))
+const mocks = vi.hoisted(() => ({ open: vi.fn(), step: vi.fn(), save: vi.fn() }))
 vi.mock('./picture', async original => {
   const real = await original<typeof import('./picture')>()
-  return { ...real, pictureOf: mocks.open, withStep: (c: HTMLCanvasElement, s: Step) => { mocks.step(s); return real.withStep(c, s) } }
+  return { ...real, pictureOf: mocks.open, opened: async (src: string) => mocks.open(await fetch(src, { cache: 'no-store' })), download: mocks.save, withStep: (c: HTMLCanvasElement, s: Step) => { mocks.step(s); return real.withStep(c, s) } }
 })
 
 import EditPhoto, { type Draft } from './EditPhoto'
@@ -104,6 +104,32 @@ describe('EditPhoto', () => {
     expect([steps(), button('Undo').hasAttribute('disabled')]).toEqual([[{ do: 'turn' }], false])
     await act(async () => { fireEvent.keyDown(window, { key: 'Escape' }) })
     expect(closed).toHaveBeenLastCalledWith({ own: false, steps: [{ do: 'turn' }] })
+  })
+  // Loo, 2 January: "i need have button to downlaod, so that they can edit more detail. then upload back again".
+  it('downloaded as it stands, changed in another program, and put back: it stands there, and can be taken back', async () => {
+    mocks.save.mockResolvedValue(true)
+    await draw()
+    await press('Turn')
+    await press('Download')
+    const saved = mocks.save.mock.calls[0]
+    expect([saved[0].width, saved[0].height, saved[1]]).toEqual([300, 400, 'KABBIN, photo 2'])
+    mocks.open.mockResolvedValueOnce(sheet(1200, 900))
+    await act(async () => { fireEvent.change(screen.getByLabelText('The changed photo'), { target: { files: [new File(['x'], 'done.jpg', { type: 'image/jpeg' })] } }) })
+    await press('Done')
+    expect([done.mock.calls[0][0]?.width, done.mock.calls[0][0]?.height]).toEqual([1200, 900])
+    await press('Undo')
+    await press('Done')
+    expect([done.mock.calls[1][0]?.width, done.mock.calls[1][0]?.height]).toEqual([300, 400])
+  })
+  it('a file that cannot be opened is said, and what stood there stays; one let go on the window goes the same way', async () => {
+    await draw()
+    mocks.open.mockResolvedValueOnce(null)
+    await act(async () => { fireEvent.change(screen.getByLabelText('The changed photo'), { target: { files: [new File(['x'], 'done.psd')] } }) })
+    expect([says(), button('Undo').hasAttribute('disabled')]).toEqual(['That file cannot be opened here. A JPG, PNG or WebP can', true])
+    mocks.open.mockResolvedValueOnce(sheet(10, 20))
+    const drop = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer: { types: ['Files'], files: [new File(['x'], 'done.jpg', { type: 'image/jpeg' })] } })
+    await act(async () => { window.dispatchEvent(drop) })
+    expect(button('Undo').hasAttribute('disabled')).toBe(false)
   })
   it('one that cannot be opened is said', async () => {
     mocks.open.mockResolvedValue(null)

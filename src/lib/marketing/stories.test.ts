@@ -241,6 +241,9 @@ describe('as customers see it', () => {
     expect(specsOf(d).map(f => f.name)).toEqual(['Seat size', 'Fabric', 'Care'])
     expect(homesOf(d).map(h => h.id)).toEqual(['h1'])
     expect(homesOf({ ...d, homesOn: false })).toEqual([])
+    // Pinned, a home is seen first, as the database keeps them.
+    const three = doc('2392', { homes: [home('h1', true), home('h2', true, { pin: true }), home('h3', false, { pin: true }), home('h4', true, { pin: true })] })
+    expect([homesOf(three).map(h => h.id), homesOf(three).map(h => h.pin)]).toEqual([['h2', 'h4', 'h1'], [true, true, undefined]])
     // Its owner took the yes back in the POS.
     expect(doc('2392', { homes: [home('h1', false, { lost: true })] }).homes[0]).toMatchObject({ ok: false, lost: true })
   })
@@ -313,6 +316,12 @@ describe('what an AI reads', () => {
     expect(JSON.stringify(card)).not.toMatch(/photo-0001|product\/h1|2990-DO/)
     expect(card.rules.join(' ')).toMatch(/also when for_customers is false.*this one is different.*never the town, the month, a name, an address or an order number/)
     expect(knownOf(d, null, HOME).parts.find(p => p.name === 'Homes')?.list.map(k => k.name)).toEqual(['Home 1, 2A + L · Sand'])
+  })
+  // 2027-01-02 — Loo: "so that ai if want to send to customer … will send this prefer photo first. wont randomly pick to send".
+  it('the homes Marketing pinned stand first on it and say so, and it is told to send those first', () => {
+    const card = aiCard(doc('Annsa', { homes: [home('h1', true), home('h2', true, { pin: true })] }), null, HOME)
+    expect(card.homes.map(h => [h.photo, 'preferred' in h && h.preferred])).toEqual([['h2', true], ['h1', false]])
+    expect(card.rules.join(' ')).toMatch(/marked preferred .*Send those before any other, unless the customer asked for something they do not show/)
   })
   // The review, 2026-12-27: "Launch in March" stood on the card as a name, under its photo and among what was missing.
   it('an item nobody wrote yet is not named to an AI, under its photo neither; whoever writes sees it is missing', () => {

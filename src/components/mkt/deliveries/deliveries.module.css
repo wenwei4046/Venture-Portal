@@ -35,13 +35,18 @@
 .right { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(220px, 292px); gap: 20px; padding: 12px 16px 68px 12px; }
 .view { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
 /* All of it, however it was held: what is printed on a photo stands at its edge. The two buttons stay where they are. */
-.photo { position: relative; flex: 1; min-height: 180px; cursor: zoom-in; }
-.photo > img { position: absolute; inset: 0; display: block; width: auto; max-width: 100%; height: auto; max-height: 100%; margin: auto; border-radius: 18px; }
+.photo { display: grid; place-items: center; flex: 1; min-height: 180px; cursor: zoom-in; container-type: size; }
+/* A finger held opens our list, not the phone's own. */
+.photo, .thumbs { -webkit-touch-callout: none; }
+/* As large as the photo is drawn: what is said of it stands on it. */
+.photo > span { position: relative; display: block; }
+.photo img { display: block; width: auto; max-width: 100cqw; height: auto; max-height: 100cqh; border-radius: 18px; }
 .onWay {
   position: absolute; left: 12px; top: 12px; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 14px; font-size: var(--mv-s); font-weight: 600;
   color: rgb(var(--mv-ink)); background: rgb(var(--mv-white) / .9);
 }
-.onWay > svg { width: 14px; height: 14px; animation: dlTurn 1.4s linear infinite; }
+.onWay > svg { width: 14px; height: 14px; }
+.onWay:not([data-pin]) > svg { animation: dlTurn 1.4s linear infinite; }
 @keyframes dlTurn { to { transform: rotate(360deg); } }
 .strip { display: flex; align-items: center; gap: 12px; flex: none; min-height: 60px; }
 .spot { flex: none; padding-left: 4px; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
@@ -62,6 +67,7 @@
 .press:has(> .change:first-child) { grid-template-columns: auto minmax(0, 1fr); }
 .press > .change { padding: 0 22px; }
 .press > .no:hover:not(:disabled) { background: rgb(var(--mv-black) / .1); }
+.press > .no[aria-pressed='true'] { color: var(--mv-pro); background: color-mix(in srgb, var(--mv-pro) 14%, transparent); }
 .press > .yes { color: rgb(var(--mv-white)); background: var(--mv-pro); }
 .press > .yes:hover { background: color-mix(in srgb, var(--mv-pro) 86%, rgb(var(--mv-black))); }
 
@@ -121,4 +127,4 @@
   .press > .change { padding: 0 18px; }
   .press > .change > svg { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .onWay > svg, .empty > .wait { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .onWay:not([data-pin]) > svg, .empty > .wait { animation: none; } }
