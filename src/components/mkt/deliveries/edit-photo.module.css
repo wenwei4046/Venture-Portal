@@ -1,0 +1,37 @@
+/* A photo being changed by hand (2027-01-01): the whole window, the photo in the middle as large as there is room for, what may be done with it at the foot, under the thumb. */
+
+.edit {
+  position: fixed; inset: 0; z-index: 60; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; color: rgb(var(--mv-white)); background: rgb(var(--mv-dark)); animation: edIn .16s;
+}
+.edit:focus-visible { outline: 0; }
+@keyframes edIn { from { opacity: 0; } }
+.edit button:focus-visible { outline-color: rgb(var(--mv-white)); }
+
+.edit > header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 12px 16px; }
+.edit > header > p { margin: 0; min-height: 20px; text-align: center; color: rgb(var(--mv-white) / .75); }
+.x { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgb(var(--mv-white) / .14); transition: background-color .15s; }
+.x:hover { background: rgb(var(--mv-white) / .26); }
+.x > svg { width: 20px; height: 20px; }
+.done { justify-self: end; height: 44px; padding: 0 22px; border-radius: 22px; font-weight: 600; color: rgb(var(--mv-ink)); background: rgb(var(--mv-white)); transition: background-color .15s, opacity .15s; }
+.done:hover:not(:disabled) { background: rgb(var(--mv-white) / .86); }
+
+/* Drawn on from beside the photo too: what stands at its edge is reached whole. */
+.stage { position: relative; display: grid; place-items: center; min-height: 0; padding: 4px 28px; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
+.stage > canvas { display: block; max-width: 100%; max-height: 100%; min-height: 0; }
+.wait { width: 28px; height: 28px; border: 2.5px solid rgb(var(--mv-white) / .2); border-top-color: rgb(var(--mv-white)); border-radius: 50%; animation: edTurn .9s linear infinite; }
+@keyframes edTurn { to { transform: rotate(360deg); } }
+
+.edit > footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 12px 12px calc(16px + var(--safe-bottom, 0px)); }
+.edit > footer > button {
+  display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 22px; font-weight: 550; background: rgb(var(--mv-white) / .14); transition: background-color .15s, color .15s, opacity .15s;
+}
+.edit > footer > button:hover:not(:disabled) { background: rgb(var(--mv-white) / .26); }
+.edit > footer > button[aria-pressed='true'] { color: rgb(var(--mv-ink)); background: rgb(var(--mv-white)); }
+.edit > footer svg { width: 18px; height: 18px; }
+.edit button:disabled { opacity: .35; cursor: default; }
+@media (max-width: 640px) {
+  .stage { padding: 4px 16px; }
+  .edit > footer { gap: 6px; }
+  .edit > footer > button { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 3px; min-width: 62px; height: 56px; padding: 0 4px; border-radius: 16px; font-size: var(--mv-s); }
+}
+@media (prefers-reduced-motion: reduce) { .edit, .wait { animation: none; } }
