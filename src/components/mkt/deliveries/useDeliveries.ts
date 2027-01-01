@@ -152,12 +152,12 @@ export function useDeliveries(say: Tell, { only, onProduct }: { only?: string; o
     const stop = { now: false }
     const made = again ? null : make(photo)
     const done = send(row, photo, 'use', key, async seen => {
-      if (!made) return pressMktDelivery(photo.id, 'use', key, again ?? null, seen)
+      if (!made) return pressMktDelivery(photo.id, 'use', key, { ...again, edit: photo.edit }, seen)
       const m = await made
       if (stop.now) { if (m.ok) void takeBack(m.home); return null }
       // By then one has gone on to others: which of them it was.
       if (!m.ok) return { ok: false, reason: `${name}, photo ${photosOf(row.d).findIndex(p => p.id === photo.id) + 1}, is not in use: ${m.why}` }
-      const r = await pressMktDelivery(photo.id, 'use', key, { ...m.home, facts }, seen).catch(lost)
+      const r = await pressMktDelivery(photo.id, 'use', key, { ...m.home, facts, edit: photo.edit }, seen).catch(lost)
       if (!r.ok) void takeBack(m.home)
       return r
     }, [`product:${key}`])
