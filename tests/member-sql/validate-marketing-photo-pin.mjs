@@ -1,9 +1,9 @@
-// Local PostgreSQL regression for 20270102030000 (2027-01-02 — Marketing › Product, what Loo asked for after the first photos): taken down, a photo is new again; deleted, it stands
+// Local PostgreSQL regression for 20270102040000 (2027-01-02 — Marketing › Product, what Loo asked for after the first photos): taken down, a photo is new again; deleted, it stands
 // nowhere, and the ERP is not asked for it again; pinned, a home stands first wherever homes are shown. Marketing's migrations run in production's order (marketing-db.mjs), then
 // this one, twice. Every delivery here is made up. No live I/O.
 import { id, marketingDb, STAFF, U, VIEW } from './marketing-db.mjs'
 
-const MIG = '20270102030000_marketing_photo_pin.sql'
+const MIG = '20270102040000_marketing_photo_pin.sql'
 const m = await marketingDb({ before: MIG })
 const { db, q, one, peek, peek1, as, asSystem, check, refuses } = m
 const J = JSON.stringify

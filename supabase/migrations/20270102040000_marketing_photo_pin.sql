@@ -1,4 +1,4 @@
--- 20270102030000_marketing_photo_pin.sql
+-- 20270102040000_marketing_photo_pin.sql
 -- 2027-01-02 — Marketing › Product: what Loo asked for after pressing through the first photos of drivers:
 --   "when press take down, i want it back to the original place, so that can reselect again"       taken down, a photo is NEW again, not among those not used
 --   "for the original space, can press delete right click, then will remove"                       *Delete*: it stands nowhere any more, its files are let go an hour later, and the ERP is not
