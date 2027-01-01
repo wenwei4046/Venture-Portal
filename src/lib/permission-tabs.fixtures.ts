@@ -52,7 +52,7 @@ export const FUNCTIONS: Record<string, { actions: Action[]; scopes: Scope[] }> =
   marketing: { actions: ['view', 'create', 'edit', 'approve', 'manage'], scopes: ['all'] },
   // Marketing's own pool (mig 20261028120000).
   marketing_pool: { actions: ['view', 'export'], scopes: ['all'] },
-  // System Health (mig 20270103010000).
+  // System Health (mig 20270103020000).
   system_health: { actions: ['view'], scopes: ['all'] },
 }
 

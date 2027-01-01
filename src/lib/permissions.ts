@@ -73,7 +73,7 @@ export const PERMISSIONS = [
   'marketing',
   // Marketing's own pool in that view (2026-10-28, mig 20261028120000): Marketing pool · View opens it.
   'marketing_pool',
-  // System Health (2027-01-02, mig 20270103010000): System Health · View opens it.
+  // System Health (2027-01-02, mig 20270103020000): System Health · View opens it.
   'system_health',
 ] as const
 

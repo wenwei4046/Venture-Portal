@@ -1,4 +1,4 @@
-// Local PostgreSQL regression for 20270103010000 (2027-01-02 — System Health, a page for the owner first: "先只开给我"). Production's
+// Local PostgreSQL regression for 20270103020000 (2027-01-02 — System Health, a page for the owner first: "先只开给我"). Production's
 // own permission readers run here (current-caller-production.sql), the tables stand in with production's shape, and the migration
 // runs VERBATIM, twice. Under test: nobody is given the page by a title or by their kind, Ultimate full access and the shared
 // Principal login included; the owner's own tick, as People › Permissions writes it, opens it to that account alone; a template's
@@ -67,7 +67,7 @@ try {
   }
   await q(`INSERT INTO users VALUES ($1, 'principal')`, [SHARED])
 
-  const migration = await text('../../supabase/migrations/20270103010000_system_health_permission.sql')
+  const migration = await text('../../supabase/migrations/20270103020000_system_health_permission.sql')
   await db.exec(migration)
   const rows = async () => Promise.all(['permission_functions', 'permission_defs', 'permission_cell_keys', 'permission_key_actions', 'permission_page_tabs', 'permission_tab_cells', 'role_default_permissions', 'permission_template_grants', 'permission_template_tabs', 'user_permission_cells'].map(t => one(`SELECT coalesce(json_agg(x ORDER BY x::text), '[]') FROM ${t} x`)))
   const once = await rows()
