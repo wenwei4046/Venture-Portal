@@ -132,8 +132,9 @@ BEGIN
 END
 $fn$;
 
--- What nobody needs any more: the file of a photo the ERP took off and nobody uses, of one not used for ninety days, and one that arrived and that no photo names — its
--- receiver stopped half way. R2's own sweep takes the bytes of a row that is gone.
+-- What nobody needs any more: the file of a photo the ERP took off a day ago and nobody uses — put right the same day, nothing has to be sent again —, of one not used for
+-- ninety days, and one that arrived and that no photo names — its receiver stopped half way. R2's own sweep takes the bytes of a row that is gone, once they are a day old: until
+-- then nothing could be put there under that name.
 CREATE OR REPLACE FUNCTION public.mkt_delivery_sweep()
 RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER
@@ -142,7 +143,7 @@ AS $fn$
 BEGIN
   WITH over AS MATERIALIZED (
     SELECT p.photo_id, p.path FROM public.mkt_delivery_photos p
-     WHERE p.path IS NOT NULL AND ((p.off_at IS NOT NULL AND p.stands IS DISTINCT FROM 'use') OR (p.stands = 'no' AND p.pressed_at < now() - interval '90 days'))
+     WHERE p.path IS NOT NULL AND ((p.off_at < now() - interval '1 day' AND p.stands IS DISTINCT FROM 'use') OR (p.stands = 'no' AND p.pressed_at < now() - interval '90 days'))
      LIMIT 500 FOR UPDATE SKIP LOCKED
   ), cut AS (
     UPDATE public.mkt_delivery_photos p SET path = NULL FROM over WHERE p.photo_id = over.photo_id
