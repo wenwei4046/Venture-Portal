@@ -19,7 +19,7 @@ import base from "./base.module.css";
 import s from "./shell.module.css";
 import { firstName, greeting, initials, klToday, longDayLabel, monthName, quarterLabel } from "./format";
 import { greetingName } from "@/lib/person-name";
-import { PRODUCTS_PATH, appHref, productsHref, useRoute, visitPath, type Board, type InsightView, type Route, type Screen } from "./route";
+import { PRODUCTS_PATH, appHref, productsHref, showsFigures, useRoute, visitPath, type Board, type InsightView, type Route, type Screen } from "./route";
 import { usePageScroll, usePageScrollStore } from "./shell/page-scroll";
 import { useVisits } from "./shell/useVisits";
 import { departmentSource } from "./department-source";
@@ -61,6 +61,7 @@ import { useMonthArena } from "./arena/useMonthArena";
 import { ask, createLiveSource, demoSource, settleRead, type RevenueSource, type TrackRead } from "./source";
 import type { MemberWaitingForm } from "@/lib/member/server";
 import { useKeyedRead } from "./useKeyedRead";
+import { useWanted } from "./useWanted";
 import { BottomNav, DeskAside, DeskHeader, MobileHeader, ViewingAsBar, type Me, type ModuleId } from "./shell/Chrome";
 import { ViewSwitchCurtain } from "./shell/ViewSwitchCurtain";
 import { useCrmUnread } from "./shell/useCrmUnread";
@@ -465,7 +466,13 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   const deptSource = useMemo(() => (deptView && membershipId && !fixture && !initialData.demo ? departmentSource(source, membershipId) : null),
     [deptView, membershipId, fixture, initialData.demo, source]);
   const boardSource = deptSource ?? source;
-  const boardReadable = deptSource ? memoryReady : readable;
+  // What is not on the screen is not read (2027-01-02): on the CRM or a quote every return to the app read Today's figures again
+  // behind them, and worked out the month's commission with them. Now each is read as a screen that shows it is opened, over what
+  // the phone kept; `gen`: a pull, or a return, asks again for what is open then.
+  const whose = `${gen}|${membershipId}|${context?.staffId ?? ""}`;
+  const onToday = useWanted(route.screen === "today", whose);
+  const figures = useWanted(showsFigures(route), whose);
+  const boardReadable = (deptSource ? memoryReady : readable) && figures;
 
   // Last month's and this month's bills: which months are closed, which hold bills.
   const [recent, setRecent] = useState<MemberOrderBook | null>(null);
@@ -473,7 +480,7 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   const recentKey = `${membershipId}|${context?.staffId ?? ""}|${prevMonth}|${period}`;
   const recentShown = useRef("");
   useEffect(() => {
-    if (!membershipId || !readable) return;
+    if (!membershipId || !readable || !figures) return;
     let stale = false;
     // Somebody else's or another month's book goes — the phone's copy of this one, if it kept one, stands in;
     // a pull keeps this one up until the new one lands.
@@ -485,7 +492,7 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
       if (r.ok) { setRecent(r.data); setRecentFailed(false); } else if (!again) setRecentFailed(true);
     });
     return () => { stale = true; };
-  }, [membershipId, prevMonth, period, readable, context, source, recentKey, gen, track]);
+  }, [membershipId, prevMonth, period, readable, figures, context, source, recentKey, gen, track]);
   const monthState = useMemo<MonthState>(() => ({ paysFrom: recent?.paysFrom ?? null, closed: recent?.closedMonths ?? [] }), [recent]);
   const working = useMemo(() => {
     if (fixture?.insight) return fixture.insight.month;
@@ -505,12 +512,15 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   const viewStaff = context?.staffId ?? "";
   const todayKey = fixture || data.demo || !membershipId || crmOnly ? "" : `${membershipId}|${deptView ? "*" : viewStaff}|${period}`;
   // Ids, not the `context` object: a refresh rebuilds it, and this runs the engine. A pull reads it again and
-  // keeps the figure on screen until the new one lands. Not on the Product List: Server Actions run one at a
-  // time, and the engine read would hold its saves behind it (2026-10-08) — Today reads it when it opens.
+  // keeps the figure on screen until the new one lands. On Today alone: the engine is the heaviest thing the app
+  // asks for (some 45 requests a sub-department), and Server Actions run one at a time.
   const ownContext = useMemo(() => (viewStaff ? { staffId: viewStaff, subDepartmentId: membershipId } : undefined), [viewStaff, membershipId]);
-  const todayDept = useKeyedRead<DepartmentIncome>(todayKey, !!todayKey && deptView && !onProducts && memoryReady, gen,
+  // My income opens on this month too: the same read, so the month's commission is worked out once for the two pages (2027-01-02).
+  const incMonth = incPeriod ?? period;
+  const onIncome = route.screen === "account" && (route.pf === "income" || route.pf === "incOrders");
+  const todayDept = useKeyedRead<DepartmentIncome>(todayKey, !!todayKey && deptView && onToday && memoryReady, gen,
     () => source.departmentIncome(membershipId, period), track, () => source.peek?.<DepartmentIncome>(ask.departmentIncome(membershipId, period)));
-  const todayOwn = useKeyedRead<MemberIncome>(todayKey, !!todayKey && !deptView && !onProducts && memoryReady, gen,
+  const todayOwn = useKeyedRead<MemberIncome>(todayKey, !!todayKey && !deptView && (onToday || (onIncome && incMonth === period)) && memoryReady, gen,
     () => source.income(membershipId, period, ownContext), track, () => source.peek?.<MemberIncome>(ask.income(membershipId, period, ownContext)));
   const todayIncome = useMemo<{ month?: IncomeMonth; dept?: DepartmentIncome; failed?: boolean } | null>(() => {
     if (!todayKey) return null;
@@ -568,9 +578,13 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
     return candidate.period === prev(1) || candidate.period === prev(2) ? candidate : undefined;
   }, [incomes, period]);
 
-  // Keyed on the month: each refresh rebuilds `settled`, and the same month is not read again.
+  // Keyed on the month: each refresh rebuilds `settled`, and the same month is not read again. Its places are the bell's news:
+  // read while they are news, and — marked read — once the bell is opened (2027-01-02); never the fairs with them.
   const settledPeriod = settled?.period ?? null;
-  const settledArena = useMonthArena({ source, membershipId, context, readable, month: settledPeriod, mark: markViewed, gen, track }).snapshot;
+  const readKey = `rv-results-read-${data.profile.userId}-${settled?.period ?? ""}`;
+  const [readAll, setReadAll] = useStoredBool(readKey, false);
+  const settledWanted = useWanted(memoryReady && (!readAll || nfOpen), `${whose}|${settledPeriod ?? ""}`); // `readAll` is this phone's: known by then
+  const settledArena = useMonthArena({ source, membershipId, context, readable, month: settledWanted ? settledPeriod : null, mark: markViewed, history: false, gen, track }).snapshot;
 
   // A memo to a sub-department shows on its page; one addressed to people (Documentation, 2026-10-11) is the member's own —
   // the Principal sees it only while viewing one of its recipients. Viewing nobody, a Principal whose login a People record
@@ -581,8 +595,6 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   const requests = data.requests;
 
   // ── the bell ──
-  const readKey = `rv-results-read-${data.profile.userId}-${settled?.period ?? ""}`;
-  const [readAll, setReadAll] = useStoredBool(readKey, false);
   const results: SettledResults | null = useMemo(() => {
     if (!settled || !settledArena) return null;
     const rank = (metric: "sales" | "margin") => arenaRankings(settledArena.people, metric).find(r => r.self)?.position ?? null;
@@ -1494,14 +1506,14 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   const team = useMemo(() => replaceable(principal && viewed && membership
     ? { ...membership, people: membership.people.map(p => ({ ...p, self: p.id === viewed.id })) } : membership), [principal, viewed, membership]);
   const hasTeam = team.length > 0;
-  // My income: the current month unless another is picked — live until the close, fixed after.
-  const incMonth = incPeriod ?? period;
+  // My income: the current month unless another is picked — live until the close, fixed after. This month's is Today's read.
   const incKey = `${membershipId}|${context?.staffId ?? ""}|${incMonth}`;
-  const onIncome = route.screen === "account" && (route.pf === "income" || route.pf === "incOrders");
+  const asToday = !!todayKey && incMonth === period;
   const inRecent = incMonth === prevMonth || incMonth === period;
   const incNeed = !fxp && onIncome && !!membershipId && readable;
-  const incomeRead = useKeyedRead<MemberIncome>(incKey, incNeed, gen, () => source.income(membershipId, incMonth, context), track,
+  const pickedIncome = useKeyedRead<MemberIncome>(incKey, incNeed && !asToday, gen, () => source.income(membershipId, incMonth, context), track,
     () => source.peek?.<MemberIncome>(ask.income(membershipId, incMonth, context)));
+  const incomeRead = asToday ? todayOwn : pickedIncome;
   // A month outside the two the app holds reads its own bills for Commission by order.
   const incBookRead = useKeyedRead<MemberOrderBook>(incKey, incNeed && !inRecent, gen, () => source.orderBook(membershipId, incMonth, incMonth, context), track,
     () => source.peek?.<MemberOrderBook>(ask.orderBook(membershipId, incMonth, incMonth, context)));
@@ -1632,6 +1644,16 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
     void Promise.allSettled([...pulled.current.reads]).then(() => { if (!stale) setBooting(false); });
     return () => { stale = true; };
   }, [booting, memoryReady, bootOverKept, gen]);
+
+  // …and for a screen opened later than the app, from the CRM or a quote: its figures are read now, over what was kept.
+  const [opening, setOpening] = useState(false);
+  useEffect(() => {
+    if (!figures || !memoryReady || !source.kept?.()) return;
+    let stale = false;
+    setOpening(true);
+    void Promise.allSettled([...pulled.current.reads]).then(() => { if (!stale) setOpening(false); });
+    return () => { stale = true; };
+  }, [figures, onToday, memoryReady, source]);
 
   // The catalogue in the background, once the open's reads are in — only when the phone has none to show. Once:
   // a pull reads it again only on the Quote, never for a warm (it costs the database ~0.6 s).
@@ -1983,7 +2005,7 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
           onLogo={() => goScreen(home)} onBack={() => goScreen("quote")} onSubDept={openSubDept} onBell={openNotif}
           onProfile={() => goScreen("account")} />
       )}
-      <PullRefresh target={mainRef} enabled={pullable} refreshing={refreshing || bootOverKept} failed={refreshFailed} onRefresh={pullRefresh} />
+      <PullRefresh target={mainRef} enabled={pullable} refreshing={refreshing || bootOverKept || opening} failed={refreshFailed} onRefresh={pullRefresh} />
       <main ref={mainRef} className={`${s.main} ${onProducts || irqOn ? s.mainProducts : ""} ${deskCrm ? s.mainCrm : ""} ${onCrm ? s.mainHeld : ""}`} onScroll={e => pageScroll.to(e.currentTarget.scrollTop)}>
         {page}
       </main>
