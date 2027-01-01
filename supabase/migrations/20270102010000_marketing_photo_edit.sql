@@ -5,13 +5,14 @@
 --   mkt_delivery_photos.edit             NEW   the file it was changed to (bucket marketing, product/<uuid>/edit.jpg): it stands for the photo from then on, on Marketing's pages, and
 --                                              *Use* makes the version customers see out of it. None: the driver's own — which stays as it is, and can be gone back to
 --   mkt_delivery_edit(text,text,text)    NEW   Edit: of one that is not in use
+--   mkt_delivery_leftovers(integer)      NEW   the service role's alone: the files nobody needs any more, which the hourly job takes out of the bucket (Loo, 1 January: not used for
+--                                              ninety days, the whole photo goes)
 --
 -- By statements swapped in the functions those two made:
 --   mkt_delivery_book(text,text,integer)           each photo with its edit
 --   mkt_delivery_press(text,text,text,jsonb,text)  *Use* says which edit its version was made of: another one stands there by now, and it is refused (PT409) — an address somebody has
 --                                                  just covered does not go out from a page that was open before
 --   mkt_lib_unfiled(text)                          the file of an edit is filed: nobody takes it away from under its photo
---   mkt_delivery_sweep()                           it goes with its photo; one that stands for no photo, a day after it came
 -- No row policy is made or changed. Safe to run twice; the app of before goes on working over it. PGlite: tests/member-sql/validate-marketing-photo-edit.mjs.
 
 BEGIN;
@@ -85,22 +86,32 @@ SELECT pg_temp.swap_check('public.mkt_lib_unfiled(text)',
   $q$WHERE dp.path = p_name)$q$,
   $q$WHERE dp.path = p_name OR dp.edit = p_name)$q$);
 
-SELECT pg_temp.swap_check('public.mkt_delivery_sweep()',
-  $q$SELECT p.photo_id, p.path FROM public.mkt_delivery_photos p$q$,
-  $q$SELECT p.photo_id, p.path, p.edit FROM public.mkt_delivery_photos p$q$);
-SELECT pg_temp.swap_check('public.mkt_delivery_sweep()',
-  $q$SET path = NULL FROM over$q$,
-  $q$SET path = NULL, edit = NULL FROM over$q$);
-SELECT pg_temp.swap_check('public.mkt_delivery_sweep()',
-  $q$AND o.name = over.path;$q$,
-  $q$AND o.name IN (over.path, over.edit);
-  -- What a photo was changed to, and is not any more.
-  DELETE FROM public.file_objects o
-   WHERE o.bucket_id = 'marketing' AND o.name ~ '^product/[0-9a-f-]{36}/edit\.jpg$' AND o.created_at < now() - interval '1 day'
-     AND NOT EXISTS (SELECT 1 FROM public.mkt_delivery_photos p WHERE p.edit = o.name);$q$);
+-- The files nobody needs any more: let go by their photos, and named, for the hourly job takes them out of the bucket (src/lib/marketing/delivery-leftovers.ts). Of a photo the
+-- ERP took off a day ago and nobody uses — put right the same day, nothing has to be sent again —, and of one not used for ninety days: the line stays, who pressed and when. And,
+-- a day after it came, a file under delivery/ that no photo names — its receiver stopped half way —, and an edit that stands for none. What the bucket did not take out is named
+-- again the next time.
+CREATE OR REPLACE FUNCTION public.mkt_delivery_leftovers(p_limit integer)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public
+AS $fn$
+BEGIN
+  UPDATE public.mkt_delivery_photos p SET path = NULL, edit = NULL
+   WHERE p.photo_id IN (SELECT x.photo_id FROM public.mkt_delivery_photos x
+                         WHERE x.path IS NOT NULL AND ((x.off_at < now() - interval '1 day' AND x.stands IS DISTINCT FROM 'use') OR (x.stands = 'no' AND x.pressed_at < now() - interval '90 days'))
+                         LIMIT p_limit FOR UPDATE SKIP LOCKED);
+  RETURN coalesce((SELECT jsonb_agg(f.name) FROM (
+    SELECT o.name FROM public.file_objects o
+     WHERE o.bucket_id = 'marketing' AND (o.name LIKE 'delivery/%' OR o.name ~ '^product/[0-9a-f-]{36}/edit\.jpg$') AND o.created_at < now() - interval '1 day'
+       AND NOT EXISTS (SELECT 1 FROM public.mkt_delivery_photos p WHERE p.path = o.name OR p.edit = o.name)
+     ORDER BY o.created_at LIMIT p_limit) f), '[]'::jsonb);
+END
+$fn$;
 
 REVOKE ALL ON FUNCTION public.mkt_delivery_edit(text, text, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.mkt_delivery_leftovers(integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_delivery_edit(text, text, text) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.mkt_delivery_leftovers(integer) TO service_role;
 
 NOTIFY pgrst, 'reload schema';
 

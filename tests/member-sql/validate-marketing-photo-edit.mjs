@@ -8,14 +8,14 @@ const m = await marketingDb({ before: MIG })
 const { db, q, one, peek, peek1, as, asSystem, check, refuses } = m
 const J = JSON.stringify
 
-const CHANGED = ['mkt_delivery_book(text, text, integer)', 'mkt_delivery_press(text, text, text, jsonb, text)', 'mkt_lib_unfiled(text)', 'mkt_delivery_sweep()']
+const CHANGED = ['mkt_delivery_book(text, text, integer)', 'mkt_delivery_press(text, text, text, jsonb, text)', 'mkt_lib_unfiled(text)']
 const sums = () => Promise.all(CHANGED.map(f => peek1(`SELECT md5(replace(prosrc, chr(13), '')) FROM pg_proc WHERE oid = 'public.${f}'::regprocedure`)))
 const was = await sums()
 await m.run(MIG)
 const once = await sums()
 await m.run(MIG)
 check(await sums(), once, 'the same however often it runs')
-check(once.filter((x, i) => x === was[i]), [], 'each of the four changed')
+check(once.filter((x, i) => x === was[i]), [], 'each of the three changed')
 
 // ── The portal round it: the ERP's list stands in, with the columns production has ──────────────────────────────────
 await db.exec(`
@@ -36,8 +36,8 @@ await q(`INSERT INTO public.erp_retail_prices (item_code, model_erp_id, on_sale,
 const P = n => `photo-${String(n).padStart(4, '0')}`
 const raw = n => `delivery/${P(n)}/photo.webp`
 const SOFA = { modelId: KABBIN, modelCode: 'KABBIN', layout: '2A + L', parts: ['2A(LHF)', 'L(RHF)'], seatSize: '28', fabricCode: 'EZ-002', colour: 'Sand', leg: '6"', specials: [] }
-const erp = async (at, photos) => { await as(null, [], 'service_role'); return one(`SELECT public.ingest_erp_delivery_photos($1::jsonb)`, [J({ companyId: 2, snapshotAt: at, deliveries: [{
-  deliveryId: 'do-1', doNo: '2990-DO-TEST-1', state: 'delivered', deliveredOn: '2026-12-31', town: 'Subang Jaya', homeType: 'Condo', photos: photos.map((p, i) => ({ photoId: P(p), n: i + 1, mime: 'image/webp', bytes: 90_000 })), sofas: [SOFA] }] })]) }
+const erp = async (at, photos, state = 'delivered') => { await as(null, [], 'service_role'); return one(`SELECT public.ingest_erp_delivery_photos($1::jsonb)`, [J({ companyId: 2, snapshotAt: at, deliveries: [{
+  deliveryId: 'do-1', doNo: '2990-DO-TEST-1', state, deliveredOn: '2026-12-31', town: 'Subang Jaya', homeType: 'Condo', photos: photos.map((p, i) => ({ photoId: P(p), n: i + 1, mime: 'image/webp', bytes: 90_000 })), sofas: [SOFA] }] })]) }
 const file = async (name, user = null, days = 0) => {
   await asSystem()
   await q(`INSERT INTO public.file_objects (bucket_id, name, owner_id, metadata, created_at) VALUES ('marketing', $1, $2, '{"size": 1234, "mimetype": "image/jpeg"}', now() - make_interval(days => $3))`, [name, user, days])
@@ -99,18 +99,33 @@ await as(U.mei, STAFF)
 await one(`SELECT public.mkt_delivery_press($1, 'no', $2, NULL, 'use')`, [P(2), KABBIN])
 check((await shown('no')).find(x => x[0] === P(2)), [P(2), raw(2), E(1)], 'taken down, it is as it was changed')
 
-// ── What goes ───────────────────────────────────────────────────────────────────────────────────────────────────────
-const edits = async () => (await peek(`SELECT name FROM public.file_objects WHERE name LIKE '%/edit.jpg' ORDER BY name`)).map(r => r.name)
-const sweep = async () => { await asSystem(); await q(`SELECT public.mkt_product_sweep()`) }
-await sweep()
-check(await edits(), [E(1), E(2)], 'one that stands for no photo waits a day')
-await asSystem()
-await q(`UPDATE public.file_objects SET created_at = now() - interval '25 hours' WHERE name LIKE '%/edit.jpg'`)
-await sweep()
-check(await edits(), [E(1)], '…then it goes; one that stands for a photo stays')
-await asSystem()
-await q(`UPDATE public.mkt_delivery_photos SET pressed_at = now() - interval '91 days' WHERE photo_id = $1`, [P(2)])
-await sweep()
-check([await edits(), (await peek(`SELECT path, edit, stands FROM public.mkt_delivery_photos WHERE photo_id = $1`, [P(2)]))[0], (await peek(`SELECT count(*)::int AS n FROM public.file_objects WHERE name = $1`, [raw(2)]))[0].n],
-  [[], { path: null, edit: null, stands: 'no' }, 0], 'not used for ninety days: both files go, the line stays')
+// ── What goes, and when ─────────────────────────────────────────────────────────────────────────────────────────────
+// Photo 1: nobody pressed, as the driver took it. 2: not used, edited. 3: in use.
+const left = async () => { await as(null, [], 'service_role'); return (await one(`SELECT public.mkt_delivery_leftovers(200)`)).sort() }
+const stands = async () => (await peek(`SELECT right(photo_id, 1)::int AS n, path IS NOT NULL AS here, edit IS NOT NULL AS edited, off_at IS NOT NULL AS off, stands FROM public.mkt_delivery_photos ORDER BY 1`))
+  .map(r => `${r.n}${r.here ? ' here' : ''}${r.edited ? ' edited' : ''}${r.off ? ' off' : ''}${r.stands ? ` ${r.stands}` : ''}`)
+const aged = async (what, days) => { await asSystem(); await q(`UPDATE public.${what} ${days}`) }
+await file('library/one/plan.webp', null, 40)
+await file(`delivery/${P(77)}/photo.webp`, null, 2)
+await file(`delivery/${P(78)}/photo.webp`)
+await file(`product/${id(8077)}/home.jpg`, U.mei, 2)
+check([await left(), await stands()], [[`delivery/${P(77)}/photo.webp`], ['1 here', '2 here edited no', '3 here use']], 'a file under delivery/ that no photo names, a day after it came; no other page’s, and an edit that stands for none waits a day')
+await aged('file_objects', `SET created_at = now() - interval '25 hours' WHERE name LIKE '%/edit.jpg' OR name LIKE 'delivery/photo-000%'`)
+check(await left(), [`delivery/${P(77)}/photo.webp`, E(2)], '…then it goes, and is named until the bucket took it out; one that stands for a photo stays')
+await erp('2027-01-01T01:00:00Z', [], 'withdrawn')
+check([(await left()).length, await stands()], [2, ['1 here off', '2 here edited off no', '3 here off use']], 'what the ERP took off just now is there still')
+check([(await erp('2027-01-01T02:00:00Z', [1, 2, 3])).want, await stands()], [[], ['1 here', '2 here edited no', '3 here use']], 'taken back by mistake and put right the same day: not one is asked for again')
+await aged('mkt_delivery_photos', `SET pressed_at = now() - interval '89 days' WHERE stands = 'no'`)
+check((await left()).length, 2, 'not used: kept for ninety days')
+await aged('mkt_delivery_photos', `SET pressed_at = now() - interval '91 days' WHERE stands IS NOT NULL`)
+check([await left(), await stands()], [[raw(2), `delivery/${P(77)}/photo.webp`, E(1), E(2)], ['1 here', '2 no', '3 here use']], 'then both its files go and the line stays: who pressed, and when. One in use is never thrown away')
+check((await erp('2027-01-01T03:00:00Z', [1, 2, 3])).want, [], '…and it is not asked for again')
+await erp('2027-01-01T04:00:00Z', [], 'withdrawn')
+await aged('mkt_delivery_photos', `SET off_at = now() - interval '25 hours'`)
+check([(await left()).includes(raw(1)), (await left()).includes(raw(3)), await stands()], [true, false, ['1 off', '2 off no', '3 here off use']], 'a day after the ERP took it off it goes, but for the one in use')
+check((await erp('2027-01-01T05:00:00Z', [1, 2, 3])).want, [P(1)], 'delivered after all, days later: the one nobody pressed is asked for afresh')
+for (const role of ['anon', 'authenticated']) {
+  await as(role === 'anon' ? null : U.mei, role === 'anon' ? [] : STAFF, role)
+  await refuses(`SELECT public.mkt_delivery_leftovers(200)`, [], /permission denied/, `${role}: nobody’s to call`)
+}
 m.done('marketing photo edit')

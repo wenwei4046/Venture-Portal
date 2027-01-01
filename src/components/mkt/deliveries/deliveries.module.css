@@ -118,5 +118,7 @@
   .facts dd > :is(input, span) { height: 44px; }
   .facts dd > span { line-height: 44px; }
   .press { order: 1; position: sticky; bottom: calc(10px + var(--mv-foot, 0px)); z-index: 1; padding: 6px; border-radius: 24px; background: rgb(var(--mv-sheet) / .86); box-shadow: 0 6px 24px -8px rgb(var(--mv-black) / .35); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  .press > .change { padding: 0 18px; }
+  .press > .change > svg { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .onWay > svg, .empty > .wait { animation: none; } }

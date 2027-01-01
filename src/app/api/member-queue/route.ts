@@ -9,6 +9,7 @@ import { refreshAdStatuses } from '@/lib/member/crm-ad-names-meta'
 import { refreshMessengerBlocked } from '@/lib/messenger/blocked'
 import { keepCustomerMedia } from '@/lib/member/crm-media-keep'
 import { sweepFileObjects } from '@/lib/storage/sweep'
+import { sweepDeliveryPhotos } from '@/lib/marketing/delivery-leftovers'
 import { syncProductPhotos } from '@/lib/marketing/story-copies'
 import { autoSyncConts } from '@/lib/conts/auto-sync'
 
@@ -114,6 +115,10 @@ export async function GET(request: Request) {
     // it was deleted — its photos and its customers' homes with it —, even when nobody writes on another.
     const productBin = await db.rpc('mkt_product_sweep')
     if (productBin.error) console.error('Marketing product sweep failed', productBin.error.code ?? 'unknown')
+    // …and the photos drivers take (mig 20270102010000): what the ERP took back, what was not used for ninety days, an edit that stands for none. Counts only.
+    const deliveryPhotos = await sweepDeliveryPhotos(db)
+    if (!deliveryPhotos) console.error('Delivery photos not looked after')
+    else if (deliveryPhotos.listed) console.info('Delivery photos let go', deliveryPhotos.deleted, 'of', deliveryPhotos.listed)
     // …and the public copies of the photos its published stories show (mig 20261227223000), where a save could not see to it:
     // a photo a tablet shows no more is taken away, one that never arrived is copied again. Counts only.
     const productPhotos = await syncProductPhotos(db, null).catch(() => null)
