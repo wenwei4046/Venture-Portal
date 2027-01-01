@@ -24,6 +24,8 @@ export async function GET(request: Request) {
     service: 'venture-portal',
     feed: 'sales-orders',
     version: 1,
+    // The price list this receiver takes in: 2 = with every price level, fabrics, promotions and fees (contract §15).
+    retailPrices: 2,
     time: new Date().toISOString(),
   })
 }

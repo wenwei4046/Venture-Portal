@@ -15,9 +15,9 @@ vi.mock('next/navigation', async () => (await import('@/test/mkt-address')).navi
 const TODAY = '2026-12-10'
 const outlet = (id: string, name: string, code: string, brand: string, days: Outlet['days']): Outlet => ({ id, name, brand: { code, name: brand }, also: [], days, unsaid: [], unspent: [], late: null })
 const OUTLETS = [
-  // [day, spend, of it for inquiries, inquiries, of them from ads, visits, orders, sales, orders of no amount]
-  outlet('kj', 'Kelana Jaya', 'CAR', 'Carres', [['2026-11-03', 200, 200, 20, 20, 4, 2, 4000, 0], ['2026-12-02', 300, 270, 15, 15, 6, 3, 9000, 0]]),
-  outlet('pj', 'Petaling Jaya', '2990', '2990 Home', [['2026-12-05', 700, 700, 20, 20, 5, 2, 0, 2]]),
+  // [day, spend, of it for inquiries, inquiries, of them from ads, visits, orders, sales, orders of no amount, inquiries from Facebook and Instagram, visits from them, organic visits]
+  outlet('kj', 'Kelana Jaya', 'CAR', 'Carres', [['2026-11-03', 200, 200, 20, 20, 4, 2, 4000, 0, 20, 3, 1], ['2026-12-02', 300, 270, 15, 15, 6, 3, 9000, 0, 15, 6, 0]]),
+  outlet('pj', 'Petaling Jaya', '2990', '2990 Home', [['2026-12-05', 700, 700, 20, 20, 5, 2, 0, 2, 20, 2, 3]]),
   outlet('ct', 'The Conts', 'CONTS', 'The Conts', []),
 ]
 const again = vi.fn(async (_: { posts: boolean; past: boolean }) => undefined)
@@ -45,7 +45,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 describe('from ad to sale', () => {
   it('is all of the outlets, then the one that is opened — Back leads out of it again', async () => {
     await draw()
-    expect(flow().getAllByRole('button').map(b => b.textContent)).toEqual(['SpentRM 1,00011.1% of sales', 'Inquiries35RM 27.71 each', 'Visits1131.4%', 'Orders545.5%', 'SalesRM 9,000RM 1,800 each'])
+    expect(flow().getAllByRole('button').map(b => b.textContent)).toEqual(['SpentRM 1,00011.1% of sales', 'Inquiries35RM 27.71 each', 'Visits118 from ads, 22.9%', 'Orders545.5%', 'SalesRM 9,000RM 1,800 each'])
     expect(chip()).toHaveTextContent('All outletsRM 27.71')
     await press(chip())
     const list = screen.getByRole('dialog', { name: 'Outlet' })
@@ -105,8 +105,8 @@ describe('from ad to sale', () => {
     // Kelana Jaya's RM 270 over its 15, not all of the money over them.
     expect(chip()).toHaveTextContent('RM 18.00')
     // The visits are all there; their rate is of the others alone, and says so where it stands.
-    expect(flow().getAllByRole('button').slice(1, 3).map(b => b.textContent)).toEqual(['Inquiries15without 5 Dec', 'Visits1140.0%, without 5 Dec'])
-    expect(flow().getAllByRole('button')[2].title).toBe('6 visits ÷ 15 inquiries\nwithout 5 Dec')
+    expect(flow().getAllByRole('button').slice(1, 3).map(b => b.textContent)).toEqual(['Inquiries15without 5 Dec', 'Visits118 from ads, 40.0%, without 5 Dec'])
+    expect(flow().getAllByRole('button')[2].title).toBe('6 visits from ads ÷ 15 inquiries from ads\nwithout 5 Dec')
   })
   it('has Meta asked again, for the ads and the outlets’ spend', async () => {
     await draw()
