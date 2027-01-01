@@ -71,7 +71,8 @@ export async function ask(place: Place, env: Env, fetcher: typeof fetch = fetch)
   const ms = () => Date.now() - from
   try {
     const res = await fetcher((place === 'web' ? env.PORTAL_URL : env.SUPABASE_URL) + PATH[place], {
-      headers: place === 'web' ? {} : { apikey: key! },
+      // A name to know it by, in Vercel's and Supabase's logs and in a firewall's rule.
+      headers: { 'User-Agent': 'uptime-watch', ...(place === 'web' ? {} : { apikey: key! }) },
       // A page that sends us elsewhere has not answered.
       redirect: 'manual',
       cache: 'no-store',

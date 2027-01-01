@@ -34,7 +34,7 @@ function sawWords(s: Saw): string {
 }
 
 const partWords = (p: Part, now: number) =>
-  `${p.saw.map((s) => `${stamp(s.at, now)} ${sawWords(s)}`).join('，')}；${p.lastOk === null ? '之前没有正常过' : `最后一次正常 ${stamp(p.lastOk, now)}（${p.lastOkMs} ms）`}`
+  `${p.saw.map((s) => `${stamp(s.at, now)} ${sawWords(s)}`).join('，')}；${p.lastOk === null ? '之前没有正常过' : `停之前最后一次正常 ${stamp(p.lastOk, now)}（${p.lastOkMs} ms）`}${p.endedAt === null ? '' : `；${stamp(p.endedAt, now)} 恢复`}`
 
 /** The evidence, a line a place — and what else was true then. */
 export function evidence(problem: Problem, now: number): { what: string; words: string }[] {

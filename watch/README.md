@@ -20,7 +20,7 @@ Not done yet. Every step below changes something outside this repository: the ow
 4. **Access** (Zero Trust; the free plan covers 50 people, and asks for a card it does not charge):
    - Login method: One-time PIN (Integrations › Identity providers). New organisations do not have it by default.
    - Application 1, self-hosted, `watch.houzsventure.com`, no path: policy *Allow*, the owner's email alone. Session: 1 month.
-   - Application 2, self-hosted, `watch.houzsventure.com/phone`: policy *Bypass*, Everyone. What the phone's app says; the Worker checks it.
+   - Application 2, self-hosted, `watch.houzsventure.com/phone`: policy *Bypass*, Everyone. What the phone's app says; the Worker checks it. Open to the internet, so worth one of the zone's rate-limiting rules (Security): a flood there uses up the account's free requests.
 5. **The secrets** — names here, values never in a file:
 
    | Name | What it is |

@@ -67,8 +67,9 @@ async function signedUp(): Promise<PushSubscription> {
   const reg = await activeWorker()
   const had = await reg.pushManager.getSubscription()
   if (had) {
-    const key = had.options.applicationServerKey
-    if (key && b64url(new Uint8Array(key)) === WATCH_PUSH_KEY) return had
+    // A browser that does not say which key it was keeps its sign-up: made anew at every open, it would be a new address each time.
+    const key = had.options?.applicationServerKey
+    if (!key || b64url(new Uint8Array(key)) === WATCH_PUSH_KEY) return had
     await had.unsubscribe()
   }
   return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromB64url(WATCH_PUSH_KEY) as BufferSource })

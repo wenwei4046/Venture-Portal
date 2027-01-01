@@ -145,6 +145,17 @@ describe('the app opens', () => {
     expect(stale.alerts()!.pushManager.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: fromB64url(KEY) })
   })
 
+  it('a browser that does not say which key a sign-up was made with keeps it', async () => {
+    const p = phone({ permission: 'granted', alerts: KEY })
+    mark()
+    const sub = (await p.alerts()!.pushManager.getSubscription())!
+    Object.assign(sub, { options: { applicationServerKey: null } })
+    watch.mockResolvedValue(Response.json({ state: 'on' }))
+    await watchPhone()
+    expect(sub.unsubscribe).not.toHaveBeenCalled()
+    expect(said()).toMatchObject({ endpoint: sub.endpoint })
+  })
+
   it('a watch that is down changes nothing: the phone stays as it was', async () => {
     const p = phone({ permission: 'granted', alerts: KEY })
     mark()

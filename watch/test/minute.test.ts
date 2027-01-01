@@ -23,7 +23,7 @@ describe('every minute', () => {
     expect(w.calls.map((c) => c.url.href).sort()).toEqual([
       w.env.PORTAL_URL + PATH.web, w.env.SUPABASE_URL + PATH.auth, w.env.SUPABASE_URL + PATH.db,
     ].sort())
-    for (const { init } of w.calls) expect(init).toMatchObject({ redirect: 'manual', signal: expect.any(AbortSignal) as AbortSignal })
+    for (const { init } of w.calls) expect(init).toMatchObject({ redirect: 'manual', signal: expect.any(AbortSignal) as AbortSignal, headers: { 'User-Agent': 'uptime-watch' } })
   })
 
   it('sends the publishable key to Supabase alone', async () => {
@@ -159,6 +159,14 @@ describe('收到', () => {
     expect(w.rang[1]!.message.body).toBe('停了 16 分钟，还没有人按「收到」。')
     await w.minutes(60)
     expect(w.rang).toHaveLength(2)
+  })
+
+  it('the second ring names what is still down, not what has come back', async () => {
+    w.answers.auth = w.answers.db = late
+    await w.minutes(3)
+    w.answers.auth = WELL.auth
+    await w.minutes(15)
+    expect(w.titles()).toEqual(['Venture 登入、资料库停了', '还没好：Venture 资料库'])
   })
 
   it('pressed: no second ring, and still told when it is back', async () => {

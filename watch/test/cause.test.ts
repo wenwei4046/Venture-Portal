@@ -104,8 +104,8 @@ describe('Copy prompt', () => {
 现在：还没好
 
 证据（看守每分钟问一次，只记时间、状态码和错误码）：
-- 登入：10:43 5 秒没有回答；最后一次正常 10:42（132 ms）
-- 资料库：10:43 5 秒没有回答，10:48 HTTP 522；最后一次正常 10:42（132 ms）
+- 登入：10:43 5 秒没有回答；停之前最后一次正常 10:42（132 ms）
+- 资料库：10:43 5 秒没有回答，10:48 HTTP 522；停之前最后一次正常 10:42（132 ms）
 - 网页：没有停
 - 新 build：停之前 2 分钟刚上线（dpl_new）
 - 登入 = GET /auth/v1/health
@@ -131,5 +131,11 @@ describe('Copy prompt', () => {
     const never = problem({ db: [miss('status', 404, 'PGRST202')] })
     never.parts[0]!.lastOk = null
     expect(evidence(never, T0)[0]!.words).toBe('10:43 HTTP 404 PGRST202；之前没有正常过')
+  })
+
+  it('says which place is back already while the rest is not', () => {
+    const half = problem({ auth: [late], db: [late] })
+    half.parts.find((x) => x.place === 'auth')!.endedAt = T0 + 9 * MIN
+    expect(evidence(half, T0 + 20 * MIN).map((e) => e.words.split('；').at(-1))).toEqual(['10:52 恢复', '停之前最后一次正常 10:42（132 ms）', '没有停'])
   })
 })

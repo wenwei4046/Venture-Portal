@@ -83,7 +83,7 @@ describe('a problem on the page', () => {
     for (const words of [
       '<h1>登入、资料库停了</h1>', '<dd>1 Jan 2027 10:44</dd>', '停了 4 分钟', '可能是整台 Supabase 机器停了',
       'Restart project', 'https://supabase.com/dashboard/project/gixpptmfuryskbwkmiwz/settings/general',
-      '资料库：10:44 HTTP 522；最后一次正常 10:43', '网页：没有停', '10:45 停了：iPhone', '>收到<', '>Copy prompt<', 'Venture 停机：登入、资料库',
+      '资料库：10:44 HTTP 522；停之前最后一次正常 10:43', '网页：没有停', '10:45 停了：iPhone', '>收到<', '>Copy prompt<', 'Venture 停机：登入、资料库',
     ]) expect(page).toContain(words)
   })
 

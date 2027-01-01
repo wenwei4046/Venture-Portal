@@ -29,7 +29,9 @@ function wordsOf(kind: NoticeKind, problem: Problem | undefined, env: Env, at: n
   if (kind === 'up') {
     return { title: `Venture ${what}恢复了`, body: `停了 ${lasted(problem, at)}（${stamp(problem.startedAt, at)}–${stamp(problem.endedAt ?? at, at)}）。` }
   }
-  if (kind === 'again') return { title: `还没好：Venture ${what}`, body: `停了 ${lasted(problem, at)}，还没有人按「收到」。` }
+  // By now some of it may be back.
+  const still = names(problem.parts.filter((p) => p.endedAt === null).map((p) => p.place))
+  if (kind === 'again') return { title: `还没好：Venture ${still}`, body: `停了 ${lasted(problem, at)}，还没有人按「收到」。` }
   return { title: `Venture ${what}停了`, body: `${clock(problem.startedAt)} 开始。${causesOf(problem, env).map(causeWords).join('；')}。` }
 }
 
