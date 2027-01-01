@@ -94,7 +94,7 @@ function pricedIn(cat: Catalogue, l: Look): Priced[] {
 interface Figure { value: number; at: number; end: number; text: string }
 const BUDGET = /budget|within|under\b|below|up to|around|less than|max(imum)?\b|以内|以內|以下|之内|之內|预算|預算|不超过|不超過|左右|bajet|bawah|sekitar|tak lebih/i
 /** Every sum of money in a text. “3.9k” is 3,900: it is a price all the same. */
-function moneyIn(text: string): Figure[] {
+export function moneyIn(text: string): Figure[] {
   const out: Figure[] = []
   for (const m of text.matchAll(/(?:(RM|MYR|马币|馬幣|令吉|零吉)\s*)?(\d[\d,]*(?:\.\d+)?)(\s*(?:k\b|千|万|萬))?(\s*(?:RM\b|MYR\b|ringgit|令吉|零吉|马币|馬幣|块|塊|元))?/gi)) {
     const [all, before, n, many, after] = m

@@ -120,6 +120,9 @@ export async function answerTurn(t: TurnIn): Promise<Answered> {
     count(said)
     if (said.stop === 'refusal') return hand('declined')
 
+    // An answer that did not fit its shape: nothing of it is used, and the same is asked again.
+    if (said.stop === 'schema_enforcement_failed') continue
+
     if (said.stop === 'tool_use') {
       // Every call is answered, in one message, as the API wants it: run, or told why not.
       const results = said.content.flatMap((b): Anthropic.Beta.Messages.BetaToolResultBlockParam[] => {
