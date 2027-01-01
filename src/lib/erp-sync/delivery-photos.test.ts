@@ -30,6 +30,8 @@ describe('parseDeliveryPhotos', () => {
       town: '', homeType: '7', deliveredOn: null, photos: [{ photoId: 'photo-0001', n: 0, mime: '', bytes: null }], sofas: [{ seatSize: 'Flat', parts: [], colour: '', modelId: '' }, { seatSize: '24/28' }],
     })
     expect(first({ town: 'x'.repeat(500) }).town).toHaveLength(80)
+    // Delivered, and the ERP does not know when: it is taken, without a day.
+    expect(first({ deliveredAt: null })).toMatchObject({ state: 'delivered', deliveredOn: null, town: 'Subang Jaya' })
   })
   it.each([
     [{}, { companyId: 1 }, "companyId must be 2 (2990's Home)"],
