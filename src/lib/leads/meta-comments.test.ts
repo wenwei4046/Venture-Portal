@@ -61,6 +61,21 @@ describe('sweepAllComments', () => {
     expect((await run('02'))[1].added).toBe(2)
     expect(kept.find(k => k.id === '1002')?.adId).toBe('77')
   })
+  it('asks the database for the ads’ posts once a round, whoever needs them', async () => {
+    const rpc = vi.fn(async (_fn: string) => ({ data: [], error: null }))
+    const brands = [{ fb_page_id: '5550011', ig_account_id: '1781' }, { fb_page_id: '5550012', ig_account_id: '1782' }, { fb_page_id: '5550013', ig_account_id: null }]
+    const from = () => ({ select: () => ({ not: () => ({ is: async () => ({ data: brands, error: null }) }) }) })
+    const f = (async (u: string) => Response.json(String(u).includes('access_token') ? { access_token: 't' } : { data: [] })) as unknown as typeof fetch
+    const round = async () => {
+      rpc.mockClear()
+      // 10:02, so the Instagram accounts want them too.
+      expect(await sweepAllComments({ rpc, from } as unknown as SupabaseClient, 'system-token-once', f, new Date('2027-01-02T10:02:00Z'))).toHaveLength(5)
+      return rpc.mock.calls.map(c => c[0])
+    }
+    expect(await round()).toEqual(['lead_ad_posts'])
+    // The next round asks again: nothing is kept between two.
+    expect(await round()).toEqual(['lead_ad_posts'])
+  })
   it('asks every Page, and one that Meta refuses leaves the others alone', async () => {
     const rpc = vi.fn(async (fn: string) => ({ data: fn === 'lead_ad_posts' ? [{ adId: '77', postUrl: 'https://www.facebook.com/5550002_9' }, { adId: '78', postUrl: 'https://www.facebook.com/5550001_9' }] : 1, error: null }))
     const from = () => ({ select: () => ({ not: () => ({ is: async () => ({ data: [{ fb_page_id: '5550001' }, { fb_page_id: '5550002' }], error: null }) }) }) })
