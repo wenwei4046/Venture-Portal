@@ -33,6 +33,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'account_invite_states',
   // Whether one's own account may connect an AI agent (mig 20261224200000): STABLE.
   'ai_connector_mine',
+  // Who is calling, in one question (mig 20270101230000): STABLE — the five readers it calls are in this list too.
+  'current_caller',
   // Sub-departments per person (mig 20261016180000): STABLE — the caller's reach, a person's window.
   'my_sub_department_reach', 'person_sub_department_reach',
   // Fixed assets (mig 20261124100000): STABLE — the classes, the register, the lines, what was posted.
