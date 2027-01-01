@@ -101,6 +101,8 @@ const ZANOTTI_BANDS: MarginBand[] = [
 ]
 
 const MARGIN_BANDS = [...AKEMI_BANDS, ...ZANOTTI_BANDS]
+/** Dunlopillo on a ladder too (Zanotti's). */
+const WITH_DUNLOP = [...MARGIN_BANDS, ...ZANOTTI_BANDS.map(b => ({ ...b, brandCode: 'DUNLOP' }))]
 
 const SCHEME: CommissionScheme = {
   overrideIncludesKpi: false,
@@ -1412,11 +1414,34 @@ describe('marginIncentiveAcrossBrands — every brand must clear the tier', () =
     expect(r.blockedReason).toMatch(/no cost data for ZANOTTI/)
   })
 
-  it('blocks when a brand has no ladder configured', () => {
-    const r = marginIncentiveAcrossBrands(
-      [brand('AKEMI', 0.45), brand('ERGOTEX', 0.45)], MARGIN_BANDS)
-    expect(r.amount).toBe(0)
-    expect(r.blockedReason).toMatch(/no incentive ladder configured for ERGOTEX/)
+  // 2027-01-01 — Zanotti's margin has not started, and no other brand may feel it (the user: "我不要影响其他 brand 的").
+  describe('a brand with no incentive tier', () => {
+    const NOT_STARTED = MARGIN_BANDS.filter(b => b.brandCode !== 'ZANOTTI' || b.kind === 'reference')
+
+    it('is passed over: the other brand earns what it would alone', () => {
+      for (const akemi of [0.30, 0.36, 0.45]) {
+        const alone = marginIncentiveAcrossBrands([brand('AKEMI', akemi)], NOT_STARTED)
+        for (const zanotti of [0.05, 0.35, 0.60, null]) {
+          expect(marginIncentiveAcrossBrands([brand('ZANOTTI', zanotti), brand('AKEMI', akemi)], NOT_STARTED)).toEqual(alone)
+        }
+      }
+      expect(marginIncentiveAcrossBrands([brand('ZANOTTI', 0.1), brand('AKEMI', 0.45)], NOT_STARTED).amount).toBe(2_500)
+    })
+
+    it('earns nothing on its own, however high, and holds nothing', () => {
+      expect(marginIncentiveAcrossBrands([brand('ZANOTTI', 0.60)], NOT_STARTED))
+        .toEqual({ amount: 0, bandKey: null, bandLabel: null, blockedReason: null })
+    })
+
+    it('a gift of it costs the others nothing', () => {
+      const gift = { brandCode: 'ZANOTTI', revenue: 0, cost: 500, marginPct: null, noSales: true as const }
+      expect(marginIncentiveAcrossBrands([gift, brand('AKEMI', 0.45)], NOT_STARTED).amount).toBe(2_500)
+    })
+
+    it('still blocks on a bill with no brand, and on a started brand with no cost', () => {
+      expect(marginIncentiveAcrossBrands([brand('ZANOTTI', 0.5), { brandCode: null, revenue: 1, cost: 0, marginPct: null }], NOT_STARTED).blockedReason).toMatch(/no brand/)
+      expect(marginIncentiveAcrossBrands([brand('ZANOTTI', 0.5), brand('AKEMI', null)], NOT_STARTED).blockedReason).toMatch(/AKEMI/)
+    })
   })
 
   it('blocks when sales carry no brand at all', () => {
@@ -1735,6 +1760,7 @@ describe('a bill with no sales, in the month', () => {
   // HC-SO-2610-096 (2026-10-30): WEI PIN sold Zanotti that month and gave an Akemi item away on a bill of its own.
   it('reads a brand given away and never sold as below every tier — judged, not held', () => {
     const r = run({
+      marginBands: WITH_DUNLOP,
       orders: [
         order('1', 'rs', [['MATTRESS', 'M1', 1, 10_000, 5_600]], { brandCode: 'AKEMI' }), // 44% alone: Tier 2
         order('2', 'rs', [['ACC', 'DL-PILLOW', 1, 0, 400, 'DUNLOP']], { brandCode: 'DUNLOP' }),
@@ -1749,8 +1775,28 @@ describe('a bill with no sales, in the month', () => {
     expect(r.warnings).toEqual([]) // nothing missing, so nothing holds Apply
   })
 
+  // 2027-01-01 — Zanotti's margin has not started. Everybody else's month must read as if it were not there.
+  it('a brand with no incentive tier costs nobody their incentive, and is cut by nothing', () => {
+    const akemi = order('1', 'rs', [['MATTRESS', 'M1', 1, 10_000, 5_600]], { brandCode: 'AKEMI' }) // 44%: Tier 2
+    const zanotti = order('2', 'rs', [['SOFA', 'Z1', 1, 4_000, 3_900]], { brandCode: 'ZANOTTI' }) // 2.5%
+    const scheme = { ...SCHEME, enableMarginPenalty: true, enableMarginIncentive: true, marginPenaltyFrom: null }
+    const notStarted = MARGIN_BANDS.filter(b => b.brandCode !== 'ZANOTTI' || b.kind === 'reference')
+    const alone = find(run({ scheme, marginBands: notStarted, orders: [akemi] }).statements, 'rs')
+    const r = run({ scheme, marginBands: notStarted, orders: [akemi, zanotti] })
+    const both = find(r.statements, 'rs')
+    expect(alone.marginIncentive).toBe(2_500)
+    expect(both.marginIncentive).toBe(2_500)
+    expect(both.productRevenue).toBe(14_000) // the Zanotti bill counts whole
+    expect(r.warnings).toEqual([])
+    expect(both.marginByBrand).toContainEqual({ brandCode: 'ZANOTTI', revenue: 4_000, cost: 3_900, marginPct: 0.025, noTiers: true })
+    const line = both.lines.find(l => l.component === 'margin_incentive')!
+    expect([line.basisAmount, line.rate]).toEqual([10_000, 0.44])
+    expect(line.note).not.toMatch(/ZANOTTI/)
+  })
+
   it('does not call a brand "no sales" while a gift of it still waits for a cost', () => {
     const r = run({
+      marginBands: WITH_DUNLOP,
       orders: [
         order('1', 'rs', [['MATTRESS', 'M1', 1, 10_000, 5_600]], { brandCode: 'AKEMI' }),
         order('2', 'rs', [['ACC', 'DL-PILLOW', 1, 0, 400, 'DUNLOP']], { brandCode: 'DUNLOP' }),

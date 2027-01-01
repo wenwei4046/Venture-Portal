@@ -419,6 +419,8 @@ function footSub(person: ArenaPerson | undefined, tiers: readonly ArenaTier[], p
   // A month of a brand on its own scheme: sold, and on no ladder — never "Below Tier 1".
   if (arenaOwnOnly(person)) return OWN_SCHEME_PILL;
   const inc = arenaIncentive(person, tiers);
+  // Every brand they sold has no incentive tier (Zanotti, 2027-01-01): nothing to be below.
+  if (tiers.length && !inc.brands.length && person.sales > 0) return "No margin incentive for these brands";
   // A brand given away and never sold clears no tier (2026-10-30), so it is in the intersection too.
   const costed = inc.brands.filter(b => b.marginPct !== null || b.noSales);
   let keys = new Set(costed[0]?.cleared ?? []);
@@ -430,7 +432,6 @@ function footSub(person: ArenaPerson | undefined, tiers: readonly ArenaTier[], p
     return reached ? `${reached} reached · ${held}` : `Cost pending · ${held}`;
   }
   if (inc.blocked?.reason === "no_brand") return reached ? `${reached} reached · held by a bill with no brand` : "Held by a bill with no brand";
-  if (inc.blocked?.reason === "no_ladder") return `No margin ladder for ${brandLabel(inc.blocked.brand, names)}`;
   const given = inc.brands.find(b => b.noSales);
   if (given) return `No tier · ${brandLabel(given.brand, names)} has no sales`;
   if (inc.earned.length) return `${inc.earned[0].label} reached`;

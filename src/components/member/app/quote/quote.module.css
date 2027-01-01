@@ -96,6 +96,7 @@
 .kpiAmt { font-weight: 650; font-variant-numeric: tabular-nums; }
 .payLine { display: flex; justify-content: space-between; gap: 10px; font-size: calc(15px * var(--rv-type)); font-weight: 700; }
 .payAmt { font-variant-numeric: tabular-nums; }
+.payNote { margin: 0; font-size: calc(12.5px * var(--rv-type)); line-height: 1.4; color: var(--rv-ink); }
 .keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .key { height: 52px; border: 0; border-radius: 14px; background: var(--rv-neutral-bg); color: var(--rv-ink); font-size: calc(22px * var(--rv-type)); font-weight: 500; display: grid; place-items: center; }
 .inHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2px; }

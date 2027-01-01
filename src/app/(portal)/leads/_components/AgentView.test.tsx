@@ -3,11 +3,23 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentMore } from '@/lib/leads/agent'
 import type { Persona } from '@/lib/leads/ai'
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
+const router = vi.hoisted(() => ({ refresh: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => router }))
 const act = vi.hoisted(() => ({ saveAgent: vi.fn(async (): Promise<{ ok: true; data: null } | { ok: false; reason: string }> => ({ ok: true, data: null })) }))
-vi.mock('@/lib/leads/actions', () => ({ ...act, addAgentLink: vi.fn(), openDataFile: vi.fn(), saveAgentPersona: vi.fn(async () => ({ ok: true, data: null })), setDataFileUntil: vi.fn(), tryAgent: vi.fn() }))
+vi.mock('@/lib/leads/actions', () => ({ ...act, addAgentLink: vi.fn(), openDataFile: vi.fn(), saveAgentPersona: vi.fn(async () => ({ ok: true, data: null })), setDataFileUntil: vi.fn(), tryAgent: vi.fn(async () => ({ ok: true, data: { reply: 'From the files', used: [], handoff: false, note: '' } })) }))
+const turns = vi.hoisted(() => ({ tryTurn: vi.fn(), readVersion: vi.fn(), tickGap: vi.fn() }))
+vi.mock('@/lib/leads/turn-actions', () => turns)
 
+const tool = vi.hoisted(() => ({ tryTool: vi.fn() }))
+vi.mock('@/lib/leads/tool-actions', () => tool)
+
+import { LIST_2990 } from '@/test/lead-catalogue'
+import { catalogueOf } from '@/lib/leads/lookups/catalogue'
+import { TOOLS, type Source, type ToolId } from '@/lib/leads/lookups/list'
+import { look, readsOf } from '@/lib/leads/lookups/tools'
+import type { Tried } from '@/lib/leads/turn-actions'
 import AgentView from './AgentView'
+import type { Book } from './RepliesPanes'
 
 const persona = (brandId: string, brandName: string) => ({ brandId, brandName, agentName: '', personality: '', tone: 'warm', goal: 'Get the number', dos: '', donts: '', examples: '', mode: 'copilot' }) as unknown as Persona
 const more = (settings: unknown, over = {}) => ({ settings, answers: [], playbook: [], knowledge: [], memory: [], fileQs: [], suggestions: [], ...over }) as unknown as AgentMore
@@ -78,5 +90,193 @@ describe('AI Agent › a new lesson', () => {
     const box = screen.getByLabelText('New lessons') as HTMLSelectElement
     expect([...box.options].map(o => o.text)).toEqual(['Ask me first', 'Don’t collect'])
     expect(box.value).toBe('ask')
+  })
+})
+
+describe('AI Agent › Tools', () => {
+  const cat = catalogueOf(LIST_2990)!
+  const reads = Object.fromEntries(TOOLS.map(t => [t.id, readsOf(cat, t.id)])) as Record<ToolId, Source[]>
+  const open = (settings: unknown = {}, over: { canManage?: boolean; reads?: typeof reads | null } = {}) => {
+    render(<AgentView personas={[persona('b1', '2990s'), persona('b2', 'Carres')]} more={{ b1: more(settings), b2: more({}) }} files={[]} folders={[]} foldersReady info={null} history={[]}
+      today="2027-01-02" connected ready canManage={over.canManage ?? true} toolReads={{ b1: over.reads === undefined ? reads : over.reads }} initialTab="tools" />)
+  }
+  it('says where a tool reads and when that changed, on the office’s clock', () => {
+    open()
+    expect(screen.getByText('9 products sold, 1 no longer').parentElement?.textContent).toBe('2990 POS, Modular9 products sold, 1 no longerChanged 1 Jan, 04:26')
+    fireEvent.click(screen.getByRole('button', { name: 'Campaigns' }))
+    expect(screen.getByText('None open to customers')).toBeTruthy()
+  })
+  it('one is switched off for this brand alone, and saved with the rest of the page', async () => {
+    open()
+    expect(screen.getByRole('tab', { name: /Tools/ }).textContent).toBe('Tools6')
+    fireEvent.click(screen.getByRole('button', { name: 'Promotions' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Promotions for 2990s' }))
+    expect([screen.getByRole('tab', { name: /Tools/ }).textContent, screen.getByRole('button', { name: /^Promotions/ }).textContent]).toEqual(['Tools5', 'PromotionsOff'])
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(act.saveAgent).toHaveBeenCalledTimes(1))
+    const [brand, sent] = act.saveAgent.mock.calls[0] as unknown as [string, { settings: { toolsOff: string[] } }]
+    expect([brand, sent.settings.toolsOff]).toEqual(['b1', ['get_promotions']])
+    fireEvent.click(screen.getByRole('button', { name: '2990s' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Carres' }))
+    expect(screen.getByRole('tab', { name: /Tools/ }).textContent).toBe('Tools6')
+  })
+  it('looks it up by hand: what was asked goes whole, and what comes back is shown as the AI reads it', async () => {
+    tool.tryTool.mockResolvedValueOnce({ ok: true, data: { answer: look(cat, 'search_products', { kind: 'sofa', seats: 3, shape: 'L-shape' }), ms: 12 } })
+    open({ infoOff: ['k2'] })
+    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'sofa' } })
+    fireEvent.change(screen.getByLabelText('Seats'), { target: { value: '3 pax' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Look it up' }))
+    const sheet = await screen.findByRole('region', { name: 'What it answers' })
+    expect(tool.tryTool.mock.calls[0]).toEqual(['b1', 'search_products', { words: '', kind: 'sofa', seats: 3, shape: 'any', size: 'any', covered: '', budget: 0 }, ['k2']])
+    expect(within(sheet).getByText('Found')).toBeTruthy()
+    expect(within(sheet).getAllByRole('row')[1].textContent).toBe('MERANTI (7101)sofaRM2,900L-shape for 3 (2-seater and a chaise), seat 24″, ordinary fabricseat 24″, seat 30″')
+    expect(within(sheet).getByText('12 ms')).toBeTruthy()
+  })
+  it('what is missing is said; a refusal is said in its own words', async () => {
+    tool.tryTool.mockResolvedValueOnce({ ok: true, data: { answer: look(cat, 'get_product', { product: 'JATI' }), ms: 0 } }).mockResolvedValueOnce({ ok: false, reason: 'The products could not be read. Please try again.' })
+    open()
+    fireEvent.click(screen.getByRole('button', { name: 'One product' }))
+    fireEvent.change(screen.getByLabelText('Product'), { target: { value: 'JATI' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Look it up' }))
+    expect(await screen.findByText('Price: JATI (7200)')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Look it up' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('The products could not be read. Please try again.')
+    expect(screen.queryByRole('region', { name: 'What it answers' })).toBeNull()
+  })
+  it('without Manage, or where it could not be read, nothing is switched and nothing is asked', () => {
+    open({}, { canManage: false })
+    expect([(screen.getByRole('switch', { name: 'Find a product for 2990s' }) as HTMLButtonElement).disabled, (screen.getByRole('button', { name: 'Look it up' }) as HTMLButtonElement).disabled]).toEqual([true, true])
+    cleanup()
+    open({}, { reads: null })
+    expect([screen.getByText(/could not be opened/).textContent, (screen.getByRole('button', { name: 'Look it up' }) as HTMLButtonElement).disabled]).toEqual(['What it reads could not be opened. It needs Lead View · Create or Manage.', true])
+  })
+})
+
+// ── Answering with the look-ups (2027-01-02, PR 4) ───────────────────────────
+
+const spend = { day: 0.42, month: 3.5, learn: 0, max: { day: 20, month: 600, learn: 150 }, stop: null }
+const book = (o: Partial<Book['lists']> = {}, sp: Partial<Book['spend']> = {}): Book => ({ spend: { ...spend, ...sp }, lists: { gaps: [], versions: [], ends: {}, ...o } })
+const page = (settings: unknown = {}, b: Book | null = book(), over = {}) => render(
+  <AgentView personas={[persona('b1', '2990s')]} more={{ b1: more(settings, over) }} files={[]} folders={[]} foldersReady info={null} history={[]} today="2027-01-02" connected ready canManage toolReads={{ b1: null }} books={{ b1: b }} initialTab="tools" />)
+const cat2990 = catalogueOf(LIST_2990)!
+const tried = (o: Partial<Tried> = {}): Tried => ({
+  reply: 'The MERANTI L-shape for 3 is RM2,900.', buttons: ['Weekday', 'Weekend'], media: [], handed: null, note: '', stopped: [], traced: [{ rm: 2900, from: 'MERANTI, 24″' }], used: [], missing: [], asked: 2, model: 'claude-opus-5-5', ms: 8123, words: '', cost: 0.0412,
+  looks: [{ tool: 'get_product', input: { product: 'MERANTI', layout: 'L-shape', size: '', fabric: '' }, answer: look(cat2990, 'get_product', { product: 'MERANTI', layout: 'L-shape' }), ms: 1 }],
+  tokens: { fresh: 1400, kept5: 0, kept60: 0, read: 5200, out: 320 }, reads: 2, spend: { ...spend, day: 0.46 }, versions: { rules: 4, lessons: 1, tools: 2, model: 1 }, saved: true, kept: true, ...o,
+})
+const say = (text: string) => { fireEvent.click(screen.getByRole('button', { name: 'Test' })); fireEvent.change(screen.getByLabelText('Ask as a customer'), { target: { value: text } }); fireEvent.click(screen.getByRole('button', { name: 'Send' })) }
+const chat = () => within(screen.getByRole('region', { name: 'Test' }))
+
+describe('AI Agent › Test, with the look-ups', () => {
+  it('sends the page as it stands, and shows the reply, its buttons, its cost and today’s', async () => {
+    turns.tryTurn.mockResolvedValue({ ok: true, data: tried() })
+    page({ toneNote: 'Warm' }, book(), { answers: [{ id: 'a1', question: 'Q', answer: 'A' }] })
+    say('Meranti L?')
+    expect(await chat().findByText('The MERANTI L-shape for 3 is RM2,900.')).toBeTruthy()
+    const [brand, said, sent] = turns.tryTurn.mock.calls[0]
+    expect([brand, said, sent.settings.toneNote, sent.answers.length, Object.keys(sent)]).toEqual(['b1', [{ who: 'customer', text: 'Meranti L?' }], 'Warm', 1, ['settings', 'answers', 'playbook', 'memory']])
+    expect([chat().getByText(/US\$0\.041/).textContent, chat().getByText(/used today/).textContent]).toEqual(['Why this reply · US$0.041 · 8.1 s', 'US$0.46 of US$20.00 used today'])
+    fireEvent.click(chat().getByRole('button', { name: 'Weekend' }))
+    await waitFor(() => expect(turns.tryTurn).toHaveBeenCalledTimes(2))
+    expect(turns.tryTurn.mock.calls[1][1].map((t: { text: string }) => t.text)).toEqual(['Meranti L?', 'The MERANTI L-shape for 3 is RM2,900.', 'Weekend'])
+    await waitFor(() => expect(chat().getAllByRole('button', { name: 'Weekend' }).map(b => (b as HTMLButtonElement).disabled)).toEqual([true, false]))
+    // What it left behind is read when its page is opened, once.
+    expect(router.refresh).not.toHaveBeenCalled()
+    for (const name of ['Spending', 'Versions']) fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}`) }))
+    expect(router.refresh).toHaveBeenCalledTimes(1)
+  })
+  it('says why: what was looked up, where the price stands, what was stopped, what it took', async () => {
+    turns.tryTurn.mockResolvedValue({ ok: true, data: tried({ stopped: [{ reply: 'It is RM2,990.', faults: [{ check: 'price', why: 'RM2,990 is in none of this turn’s look-ups' }] }], missing: [{ what: 'width and length', about: 'MERANTI' }], used: ['Any instalment?'] }) })
+    page()
+    say('Meranti L?')
+    fireEvent.click(await chat().findByRole('button', { name: 'Why this reply' }))
+    const w = within(screen.getByRole('dialog'))
+    for (const t of ['MERANTI, L-shape', 'RM2,900', 'MERANTI, 24″', 'It is RM2,990.', 'RM2,990 is in none of this turn’s look-ups', 'Width and length: MERANTI', 'Any instalment?', 'Rules version 4 · Lessons version 1 · Look-ups version 2 · Model version 1']) expect([t, w.getAllByText((_, el) => el?.textContent?.includes(t) ?? false).length > 0]).toEqual([t, true])
+    expect(w.getByText(/Claude asked 2 times/).textContent).toBe('US$0.041 · 8.1 s · Claude asked 2 times (claude-opus-5-5) · 2 database reads')
+    fireEvent.click(w.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+  it('says when a person takes over, and what Claude’s side said', async () => {
+    turns.tryTurn.mockResolvedValue({ ok: true, data: tried({ reply: 'Let me get a colleague.', handed: 'down', buttons: [], looks: [], traced: [], words: '529 overloaded', versions: {}, saved: false, kept: false }) })
+    page()
+    say('hi')
+    expect(await chat().findByText('To a person. Claude did not answer.')).toBeTruthy()
+    fireEvent.click(chat().getByRole('button', { name: 'Why this reply' }))
+    expect(screen.getByText('A person takes over: Claude did not answer. (529 overloaded)')).toBeTruthy()
+    expect(screen.getByText('With changes on the page that are not saved yet. This reply could not be added to the records.')).toBeTruthy()
+  })
+  it('a refusal and a broken line are said in the chat, and the next message still goes', async () => {
+    turns.tryTurn.mockResolvedValueOnce({ ok: false, reason: 'The brand could not be read. Please try again.' }).mockRejectedValueOnce(new Error('net'))
+    page()
+    say('hi')
+    expect(await chat().findByText('The brand could not be read. Please try again.')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Ask as a customer'), { target: { value: 'again' } }); fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(await chat().findByText('The Test chat could not answer. Please try again.')).toBeTruthy()
+  })
+  it('switched off, it answers from the files as before', async () => {
+    page({ lookUp: false })
+    say('hi')
+    expect(await chat().findByText('From the files')).toBeTruthy()
+    expect([turns.tryTurn.mock.calls.length, chat().queryByText(/used today/)]).toEqual([0, null])
+  })
+})
+
+describe('AI Agent › Tools › Replies', () => {
+  const pane = (name: string) => fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}`) }))
+  it('lists what is checked and when a person takes over, with the switch and how the last month ended', async () => {
+    page({}, book({ ends: { '': 40, haggling: 3, check: 2 } }))
+    pane('Checks')
+    for (const t of ['Prices', 'The customer asks whether it is an AI', 'Today’s spending limit is reached', '45 replies, 5 to a person.']) expect(screen.getByText(t)).toBeTruthy()
+    fireEvent.click(screen.getByRole('switch', { name: 'Answer with the look-ups' }))
+    expect(screen.getByRole('button', { name: /^Checks/ }).textContent).toBe('ChecksOff')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(act.saveAgent).toHaveBeenCalledTimes(1))
+    expect((act.saveAgent.mock.calls[0] as unknown as [string, { settings: { lookUp: boolean } }])[1].settings.lookUp).toBe(false)
+  })
+  it('shows what was spent of each limit; a limit is typed freely and saved with the page', async () => {
+    page({}, book({}, { day: 20, stop: 'day' }))
+    expect(screen.getByRole('button', { name: /^Spending/ }).textContent).toBe('SpendingStopped')
+    pane('Spending')
+    const box = screen.getByLabelText('Limit: Customers’ messages, today') as HTMLInputElement
+    expect([screen.getByText('US$20.00'), box.value]).toEqual([expect.anything(), '20'])
+    fireEvent.focus(box); fireEvent.change(box, { target: { value: '' } })
+    expect(box.value).toBe('')
+    fireEvent.change(box, { target: { value: '35 dollars' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(act.saveAgent).toHaveBeenCalledTimes(1))
+    expect((act.saveAgent.mock.calls[0] as unknown as [string, { settings: { spend: object } }])[1].settings.spend).toEqual({ day: 35, month: 600, learn: 150 })
+  })
+  it('lists what is missing for whoever can fill it in, and ticks a line', async () => {
+    turns.tickGap.mockResolvedValueOnce({ ok: true, data: null }).mockResolvedValueOnce({ ok: false, reason: 'The line was not changed. Please try again.' })
+    const at = '2027-01-01T14:50:00Z'
+    page({}, book({ gaps: [{ id: 5, what: 'price', about: 'BOONG', times: 7, firstAt: at, lastAt: at }, { id: 6, what: 'width and length', about: 'MERANTI', times: 1, firstAt: at, lastAt: at }] }))
+    expect(screen.getByRole('button', { name: /^Missing info/ }).textContent).toBe('Missing info2')
+    pane('Missing info')
+    expect(screen.getAllByRole('row').slice(1).map(r => within(r).getAllByRole('cell').slice(0, 5).map(c => c.textContent))).toEqual([['Price', 'BOONG', '7', '1 Jan, 22:50', 'POS'], ['Width and length', 'MERANTI', '1', '1 Jan, 22:50', 'Marketing']])
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Price: BOONG' }))
+    await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Price: BOONG' }) as HTMLInputElement).checked).toBe(true))
+    expect([turns.tickGap.mock.calls[0], screen.getAllByRole('row').length]).toEqual([['b1', 5, true], 3])
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Width and length: MERANTI' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('The line was not changed. Please try again.')
+  })
+  it('brings an old version back to the page, to be read and saved', async () => {
+    const at = '2027-01-01T14:50:00Z', row = (id: number, part: 'rules' | 'model', no: number) => ({ id, part, no, at, by: 'Siti', turns: 12, handed: 2, stopped: 1 })
+    turns.readVersion.mockResolvedValue({ ok: true, data: { part: 'rules', no: 3, body: { persona: {}, settings: { toneNote: 'As it was' }, answers: [{ id: 'old', question: 'Q', answer: 'A' }], playbook: [], memory: [] } } })
+    page({ toneNote: 'Now', internalName: 'Nino' }, book({ versions: [row(9, 'rules', 4), row(8, 'rules', 3), row(7, 'model', 1)] }))
+    pane('Versions')
+    expect(screen.getByText('Version 4').parentElement?.textContent).toBe('Version 41 Jan, 22:50 · Siti · the newest12 replies · 2 to a person · 1 stopped by the checkBring back')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Bring back' })[1])
+    expect((await screen.findByRole('status')).textContent).toContain('Rules version 3 is on the page now')
+    expect(turns.readVersion.mock.calls[0]).toEqual(['b1', 8])
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(act.saveAgent).toHaveBeenCalledTimes(1))
+    const sent = (act.saveAgent.mock.calls[0] as unknown as [string, { settings: { toneNote: string; internalName: string }; answers: Array<{ id: string }> }])[1]
+    expect([sent.settings.toneNote, sent.settings.internalName, sent.answers[0].id.startsWith('new-')]).toEqual(['As it was', 'Nino', true])
+    fireEvent.click(screen.getByRole('button', { name: 'Model' }))
+    expect([screen.getByText('Version 1'), screen.queryByRole('button', { name: 'Bring back' })]).toEqual([expect.anything(), null])
+  })
+  it('says so where it could not be read', () => {
+    page({}, null)
+    for (const name of ['Missing info', 'Versions']) { pane(name); expect(screen.getByText(/could not be opened/)).toBeTruthy() }
   })
 })

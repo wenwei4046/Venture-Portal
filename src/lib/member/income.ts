@@ -142,7 +142,7 @@ export interface IncomeMonth {
    * away and never sold, its cost known (2026-10-30): no margin, and no cost pending either.
    */
   bandKey: string | null;
-  brands: { code: string; marginPct: number | null; noSales?: true }[];
+  brands: { code: string; marginPct: number | null; noSales?: true; /** No incentive tier (2027-01-01): outside the month's margin incentive. */ noTiers?: true }[];
   bills: IncomeBill[];
   overrides: IncomeOverride[];
   payLines: IncomePayLine[];
@@ -237,7 +237,7 @@ export function liveIncome(person: WorkbenchPerson | null, extra: Pick<IncomeMon
     countedSales: st?.productRevenue ?? 0,
     bandKey: st?.marginBandKey ?? null,
     brands: (st?.marginByBrand ?? []).flatMap(b => (b.brandCode
-      ? [{ code: b.brandCode, marginPct: b.marginPct, ...(b.noSales ? { noSales: true as const } : {}) }] : [])),
+      ? [{ code: b.brandCode, marginPct: b.marginPct, ...(b.noSales ? { noSales: true as const } : {}), ...(b.noTiers ? { noTiers: true as const } : {}) }] : [])),
     bills: rows.map(bill),
     overrides: (person?.overridingRows ?? []).map(override),
     notice: null,
@@ -333,7 +333,7 @@ export function closedIncome(close: {
     bandKey: st?.margin_band_key ?? null,
     // A close keeps each brand's revenue and cost: a cost and no revenue is a brand given away, never sold.
     brands: (st?.brand_margins ?? []).map(b => ({ code: b.brand_code, marginPct: b.margin_pct,
-      ...(b.margin_pct === null && b.revenue <= 0 && b.cost > 0 ? { noSales: true as const } : {}) })),
+      ...(b.margin_pct === null && b.revenue <= 0 && b.cost > 0 ? { noSales: true as const } : {}), ...(b.no_tiers ? { noTiers: true as const } : {}) })),
     bills,
     overrides,
     notice: null,
