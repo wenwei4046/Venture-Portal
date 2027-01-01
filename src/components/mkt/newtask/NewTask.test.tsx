@@ -82,6 +82,8 @@ async function keys(...list: string[]) {
 // The window comes when it is asked for: here it is there already.
 beforeAll(async () => { await import('./NewTaskWindow') }, 60_000)
 beforeEach(() => {
+  // The sample sheet's own day, Thursday 24 Dec 2026: a due day gone by on the real clock is left to the database (taskInput).
+  vi.setSystemTime(new Date('2026-12-24T12:00:00+08:00'))
   who++
   nav.path = '/marketing/projects'
   sheet = sampleNewTask()

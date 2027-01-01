@@ -184,7 +184,10 @@ const sweep = async (d, hhmm = '09:00') => { await as(null, [], 'service_role');
 const notices = pid => peek(`SELECT u.name AS to, n.kind, n.title, n.body, n.ref_kind AS ref, n.data ->> 'type' AS type
   FROM public.app_notifications n JOIN public.users u ON u.id = n.user_id WHERE n.ref_id = $1 ORDER BY u.name, n.title`, [pid])
 const told = pid => peek1(`SELECT told_until::text FROM public.mkt_ads WHERE project_id = $1`, [pid])
-const range = (a, b) => peek1(`SELECT CASE WHEN extract(month FROM $1::date) <> extract(month FROM $2::date)
+// As mkt_ads_due says it: both years over a new year, else one month or two.
+const range = (a, b) => peek1(`SELECT CASE WHEN extract(year FROM $1::date) <> extract(year FROM $2::date)
+  THEN to_char($1::date, 'FMDD Mon YYYY') || ' – ' || to_char($2::date, 'FMDD Mon YYYY')
+  WHEN extract(month FROM $1::date) <> extract(month FROM $2::date)
   THEN to_char($1::date, 'FMDD Mon') || ' – ' || to_char($2::date, 'FMDD Mon') ELSE to_char($1::date, 'FMDD') || ' – ' || to_char($2::date, 'FMDD Mon') END`, [a, b])
 
 // Raya ads: Ali's, set up by Mei — every 2 weeks from four weeks back: #1 and #2 over, #2 the newest.
