@@ -1,14 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { RealtimeChannel } from "@supabase/supabase-js";
-import { createClient } from "@/lib/supabase/client";
 import type { Notices } from "@/lib/push/notices";
 import { settleRead, type RevenueSource, type TrackRead } from "../source";
+import { listenToOwn, type OwnNews } from "./own-channel";
 import { LIVE_SETTLE_MS } from "./useCrmUnread";
 
-/** Which of the bell's three moved — the database names it (mig 20261014223000). */
-export type BellNews = "notice" | "memo" | "request";
+/** Which of the bell's three moved — the database names it (mig 20261014223000). The fourth, `crm`, is the CRM's number's. */
+export type BellNews = Exclude<OwnNews, "crm">;
 
 /** Back in the app after this long away, the memos and requests are read again too. */
 export const AWAY_MS = 60_000;
@@ -73,18 +72,7 @@ export function useLiveBell({ enabled, account, initial, source, gen, track, onS
       clearTimeout(timer);
       timer = setTimeout(run, LIVE_SETTLE_MS);
     };
-    const db = createClient();
-    let channel: RealtimeChannel | null = null;
-    let gone = false;
-    // A private channel joins with the session's own token: Realtime asks realtime.messages' policy who may listen.
-    void db.realtime.setAuth().catch(() => undefined).then(() => {
-      if (gone) return;
-      channel = db.channel(`bell:${account}`, { config: { private: true } })
-        .on("broadcast", { event: "notice" }, () => soon("notice"))
-        .on("broadcast", { event: "memo" }, () => soon("memo"))
-        .on("broadcast", { event: "request" }, () => soon("request"))
-        .subscribe();
-    });
+    const leave = listenToOwn(account, { hear: news => { if (news !== "crm") soon(news); } });
     // Back in the app: whatever came while it slept.
     let hiddenAt: number | null = null;
     const back = () => {
@@ -96,10 +84,9 @@ export function useLiveBell({ enabled, account, initial, source, gen, track, onS
     };
     document.addEventListener("visibilitychange", back);
     return () => {
-      gone = true;
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", back);
-      if (channel) void db.removeChannel(channel);
+      leave();
     };
   }, [on, account, read]);
 
