@@ -27,8 +27,8 @@ export interface Promotion { id: string; name: string; type: 'pwp' | 'promo' | '
 export interface Extra { label: string; withCorner: boolean; divan: boolean; rm: number }
 export interface Options {
   sizes: string[]; fabrics: string[]; pieces: string[]; specials: string[]; divan: string[]; thick: number | null
-  /** May be ordered without an arm at each end; has cushions it cannot be ordered without. */
-  armsOptional: boolean; needs: string[]
+  /** May be ordered without an arm at each end; in two seat sizes at once; has cushions it cannot be ordered without. */
+  armsOptional: boolean; mixed: boolean; needs: string[]
 }
 export interface Product {
   key: string; name: string; code: string | null; kind: string
@@ -80,7 +80,7 @@ const aboutOf = (v: unknown): About[] => rowsOf(v).map(x => ({
 
 const optionsOf = (o: Row): Options => ({
   sizes: strings(o.sizes), fabrics: strings(o.fabrics), pieces: strings(o.compartments).map(normalizeCompartmentCode), specials: strings(o.specials), divan: strings(o.divan_heights),
-  thick: num(o.mattress_thickness_cm), armsOptional: o.arms_optional === true, needs: strings(o.sofa_accessories_needed),
+  thick: num(o.mattress_thickness_cm), armsOptional: o.arms_optional === true, mixed: o.mixed_seat_sizes === true, needs: strings(o.sofa_accessories_needed),
 })
 
 /** As the database answers it. A part that cannot be read is not there: nothing is made up for it. */

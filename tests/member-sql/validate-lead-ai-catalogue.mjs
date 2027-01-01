@@ -74,7 +74,7 @@ await card(7205, C.offer, [B.home], 'From RM490')
 await q(`INSERT INTO public.erp_product_models (erp_id, model_code, name, category, active, allowed_options, removed_at) VALUES
   ('${K.sofa}', '7101', 'Meranti', 'SOFA', true, $1, NULL), ('${K.old}', 'Kapur', 'Kapur', 'SOFA', false, '{}', NULL), ('${K.bed}', 'rusa', ' RUSA ', 'BEDFRAME', true, '{"sizes": ["K"]}', NULL),
   ('${K.gone}', 'Lama', 'Lama', 'SOFA', true, '{}', now()), ('${K.service}', 'SVC', 'Carried up', 'SERVICE', true, '{}', NULL)`,
-[J({ sizes: ['24'], fabrics: ['PS-01'], compartments: ['2A(LHF)', 'L(RHF)'], specials: ['Latex Seat'], leg_heights: ['4"'], arms_optional: true })])
+[J({ sizes: ['24'], fabrics: ['PS-01'], compartments: ['2A(LHF)', 'L(RHF)'], specials: ['Latex Seat'], leg_heights: ['4"'], arms_optional: true, mixed_seat_sizes: true })])
 let clock = Date.parse('2027-01-01T01:00:00Z')
 const LIST = {
   companyId: 2,
@@ -112,7 +112,7 @@ for (const b of [id(7999), B.gone]) await refuses(`SELECT public.lead_ai_catalog
 const a = await ask()
 check([a.brand, a.list, a.list_rows], [{ id: B.home, name: '2990s' }, '2990', null], 'whose it is')
 check(a.pos.models.map(x => [x.code, x.name, x.kind, x.on]), [['7101', 'Meranti', 'SOFA', true], ['Kapur', 'Kapur', 'SOFA', false], ['Lama', 'Lama', 'SOFA', false], ['rusa', 'RUSA', 'BEDFRAME', true]], 'every model, the stopped ones said so, no service')
-check(a.pos.models[0].o, { sizes: ['24'], fabrics: ['PS-01'], compartments: ['2A(LHF)', 'L(RHF)'], specials: ['Latex Seat'], arms_optional: true }, 'of its options the ones a price or a question needs')
+check(a.pos.models[0].o, { sizes: ['24'], fabrics: ['PS-01'], compartments: ['2A(LHF)', 'L(RHF)'], specials: ['Latex Seat'], arms_optional: true, mixed_seat_sizes: true }, 'of its options the ones a price or a question needs')
 check(a.pos.skus.map(x => [x.c, x.l]), [['7101-2A(LHF)', [{ h: '24', p: 1700, t: 'PRICE_2' }, { h: '24', p: 2100, t: 'PRICE_3' }]], ['RUSA-(K)', [{ p: 1300, t: 'PRICE_2', w: 900 }]]], 'what is on sale with a price, at every level')
 check(a.pos.sets.map(x => [x.b, x.l, x.o, x.i]), [['7101', { PRICE_2: { 24: 2900 } }, 1, []]], 'the sets')
 check(a.pos.fabrics.map(x => x.code), ['PS-01'], 'a fabric switched off is not there')

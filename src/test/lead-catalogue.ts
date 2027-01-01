@@ -22,7 +22,7 @@ export const LIST_2990 = {
       { id: 'm-kapur', code: '7055', name: 'Kapur', kind: 'SOFA', on: false, o: sofa(['24'], ['1A(LHF)', '1A(RHF)', '2A(LHF)', '2A(RHF)', 'L(LHF)', 'L(RHF)'], []) },
       { id: 'm-kapur-chair', code: 'KPR CHAIR', name: 'KAPUR LOUNGE CHAIR', kind: 'ACCESSORY', on: true, o: {} },
       { id: 'm-jati', code: '7200', name: 'JATI', kind: 'SOFA', on: true, o: sofa(['24'], ['2S'], ['PS-01']) },
-      { id: 'm-cengal', code: '7300', name: 'CENGAL', kind: 'SOFA', on: true, o: sofa(['32', '36'], ['1B(LHF)', '1B(RHF)', 'L(LHF)', 'L(RHF)'], ['PS-01'], { sofa_accessories_needed: ['back'] }) },
+      { id: 'm-cengal', code: '7300', name: 'CENGAL', kind: 'SOFA', on: true, o: sofa(['32', '36'], ['1B(LHF)', '1B(RHF)', 'L(LHF)', 'L(RHF)'], ['PS-01'], { sofa_accessories_needed: ['back'], mixed_seat_sizes: true }) },
       { id: 'm-firm', code: 'TENUN-FIRM', name: 'TENUN-FIRM', kind: 'MATTRESS', on: true, o: { sizes: ['K', 'Q'], mattress_thickness_cm: 28 } },
       { id: 'm-soft', code: 'TENUN-SOFT', name: 'TENUN-SOFT', kind: 'MATTRESS', on: true, o: { sizes: ['K', 'Q'] } },
       { id: 'm-rusa', code: 'rusa', name: 'RUSA', kind: 'BEDFRAME', on: true, o: { sizes: ['Q', 'K'], fabrics: ['RF-01'], divan_heights: ['8"', '10“'], specials: ['HB Cover'] } },

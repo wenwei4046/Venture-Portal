@@ -87,8 +87,8 @@ let ids = 0
 /** What its pieces come to at a level, without the fabric's add-on. */
 export function sofaPrice(p: Product, codes: string[], size: string, level: PriceLevel, set: SofaSet | null = null): Quote {
   if (size.includes('_')) {
-    // Two seat sizes in one sofa: sold as that set alone.
-    const rm = set?.prices[level]?.[size]
+    // Two seat sizes in one sofa: sold as that set alone, and only where Modular lets this product mix them.
+    const rm = p.options.mixed ? set?.prices[level]?.[size] : undefined
     return rm ? { rm } : { no: 'price' }
   }
   const cells = codes.every(c => findModule(c)) ? standing(codes, size) : null

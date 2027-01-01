@@ -77,7 +77,7 @@ BEGIN
                                  'on', m.active AND m.removed_at IS NULL, 'o', jsonb_strip_nulls(jsonb_build_object(
                                    'sizes', m.allowed_options -> 'sizes', 'fabrics', m.allowed_options -> 'fabrics', 'compartments', m.allowed_options -> 'compartments', 'specials', m.allowed_options -> 'specials',
                                    'divan_heights', m.allowed_options -> 'divan_heights', 'mattress_thickness_cm', m.allowed_options -> 'mattress_thickness_cm',
-                                   'arms_optional', m.allowed_options -> 'arms_optional', 'sofa_accessories_needed', m.allowed_options -> 'sofa_accessories_needed'))) ORDER BY m.model_code, m.erp_id)
+                                   'arms_optional', m.allowed_options -> 'arms_optional', 'mixed_seat_sizes', m.allowed_options -> 'mixed_seat_sizes', 'sofa_accessories_needed', m.allowed_options -> 'sofa_accessories_needed'))) ORDER BY m.model_code, m.erp_id)
                                 FROM public.erp_product_models m WHERE m.erp_company_id = 2 AND m.category IS DISTINCT FROM 'SERVICE'), '[]'::jsonb),
           'skus', coalesce((SELECT jsonb_agg(jsonb_build_object('c', r.item_code, 'm', r.model_erp_id, 'n', r.name, 's', r.size_label, 'l', r.level_prices) ORDER BY r.item_code)
                               FROM public.erp_retail_prices r WHERE r.company_id = 2 AND r.on_sale AND r.category <> 'SERVICE' AND r.level_prices <> '[]'::jsonb), '[]'::jsonb),

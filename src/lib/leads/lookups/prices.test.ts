@@ -49,6 +49,12 @@ describe('what a sofa costs, as the POS works it out', () => {
     const p = of('CENGAL'), [only, ...more] = layoutsOf(cat, p)
     expect([more, only.name, piecesWords(only.codes), sofaPrice(p, only.codes, '36_32', 'PRICE_2', only.set), sofaPrice(p, only.codes, '32', 'PRICE_2')]).toEqual([[], 'L-shape for 2 (1-seater and a chaise), with its cushions', '1B + L', { rm: 3000 }, { no: 'cushions' }])
   })
+  it('two seat sizes in one sofa are sold only where Modular lets them be mixed', () => {
+    const off = structuredClone(LIST_2990)
+    Object.assign(off.pos.models.find(m => m.code === '7300')!.o, { mixed_seat_sizes: false })
+    const c = catalogueOf(off)!
+    expect([layoutsOf(c, of('CENGAL', c)), fromPrice(c, of('CENGAL', c))]).toEqual([[], null])
+  })
   it('two figures for one sofa are none: its name as a set, and the same pieces put together', () => {
     const two = structuredClone(LIST_2990)
     two.pos.sets.push({ id: 's-odd', b: '7101', m: [['1A(LHF)'], ['2NA'], ['L(RHF)']], f: '2026-12-01', o: 0, i: [], l: { PRICE_2: { 24: 3300 } } } as never)
