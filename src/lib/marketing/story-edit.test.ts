@@ -40,9 +40,12 @@ describe('what is sent', () => {
     const held = doc({ live: true, series: 's1', shown: { by: 'pos', series: 's1', story: true, held: true } })
     expect(productPatch(productFields(held), { ...productFields(held), said: said('s1') })).toEqual({ live: 's1' })
   })
+  it('of one that is not published they have its homes alone: the words of a draft move nothing there', () => {
+    expect([{ items: [] }, { rows: [] }, { photos: [] }, { homes: [] }, { homesOn: false }, { live: true }].map(p => moves(p, false))).toEqual([false, false, false, true, true, true])
+  })
   it('while something a tablet shows is not kept, the tablets have what stood there before', () => {
-    expect([{ items: [] }, { rows: [] }, { homesOn: false }, { live: '' }, { telling: '' }].map(moves)).toEqual([true, true, true, true, true])
-    expect([{}, { series: 's1' }, { off: [] }, { name: 'x', on: true }].map(moves)).toEqual([false, false, false, false])
+    expect([{ items: [] }, { rows: [] }, { homesOn: false }, { live: '' }, { telling: '' }].map(p => moves(p, true))).toEqual([true, true, true, true, true])
+    expect([{}, { series: 's1' }, { off: [] }, { name: 'x', on: true }].map(p => moves(p, true))).toEqual([false, false, false, false])
   })
   it('a photo as the database keeps it: never the address it is drawn from, nor who sent it', () => {
     const was = fields()

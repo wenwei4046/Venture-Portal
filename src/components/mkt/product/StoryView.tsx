@@ -128,7 +128,10 @@ export default function StoryView({ d, series, brand, phone, sec, onPick, change
             <section className={s.block} data-sec="homes">
               <h2 className={s.serif}>In real homes</h2>
               <div className={s.shots}>
-                {homes.map(h => <figure key={h.id}><div><Media shot={h} alt={homeWords(h)} /></div><figcaption>{homeWords(h)}{h.say.trim() ? <span>{h.say}</span> : null}</figcaption></figure>)}
+                {homes.map(h => {
+                  const [sofa, place] = homeWords(h, true)
+                  return <figure key={h.id}><div><Media shot={h} alt={sofa} /></div><figcaption>{sofa}{place ? <span>{place}</span> : null}{h.say.trim() ? <span>{h.say}</span> : null}</figcaption></figure>
+                })}
               </div>
             </section>
           ) : null}

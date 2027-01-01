@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { sampleProduct, sampleShop, SERIES_IDS, type Row } from '@/test/mkt-sample-products'
 import {
-  aiCard, arrange, askOf, BRANDS, brandOf, factsOf, faceOf, filled, homesOf, isOf, kindName, kindsOf, knownOf, laid, leadOf, lookOf, meantBy, otherPrice, priceFigure, priceWords, productFromRow, productHref,
+  aiCard, arrange, askOf, BRANDS, brandOf, factsOf, faceOf, filled, homesOf, homeWords, isOf, kindName, kindsOf, knownOf, laid, leadOf, lookOf, meantBy, otherPrice, priceFigure, priceWords, productFromRow, productHref,
   rowOf, rowsSeen, seriesPrice, shopFromRow, shortSeries, shownNow, specsOf, tabletWords, tileOf, titleSize, toldIn, toldOf, twoOf, waits, wordFor, type ProductDoc, type Series, type Shown,
 } from './stories'
 
@@ -125,6 +125,17 @@ describe('series and prices', () => {
   })
 })
 
+describe('the words of a home', () => {
+  const of = (more: Row) => doc('2392', { homes: [home('h1', true, more)] }).homes[0]
+  it('its sofa, and where it stands since when; on a link anybody may open, condo or landed alone', () => {
+    const h = of({ facts: { layout: '2A + L', colour: 'Sand', homeType: 'Condo', town: 'Subang Jaya', deliveredMonth: '2026-09' } })
+    expect([homeWords(h), homeWords(h, true)]).toEqual([['2A + L · Sand', 'Condo, Subang Jaya · Sep 2026'], ['2A + L · Sand', 'Condo']])
+  })
+  it('one of before says what its area and layout say; one of which nothing is known is a home', () => {
+    expect([homeWords(of({})), homeWords(of({}), true), homeWords(of({ area: '', lay: '' }))]).toEqual([['L-shape', 'Kajang'], ['L-shape', ''], ['A customer’s home', '']])
+  })
+})
+
 describe('on the POS’s tablets', () => {
   const id = (no: number) => series(no).id
   const care = [{ id: 'care', name: 'Care', v: 'Wipe it' }]
@@ -142,6 +153,14 @@ describe('on the POS’s tablets', () => {
     expect([said({ items: [item('about', { t: ' ' })], rows: [{ id: 'x', name: '', v: 'nameless' }] }), said({ items: [], rows: [] })]).toEqual([null, null])
     // Nothing reads Carres's.
     expect(tabletWords(doc('B1201F', { items: [item('about')] }, 'carres'), [], when)).toBeNull()
+  })
+  it('not published, they have at most the homes it stands in: said, beside what Publish would bring', () => {
+    const at = (is: string, change: Row = {}) => words({ live: false, shown: null, items: [], rows: [], tablet: { is, at: '2027-01-01T15:07:00', quiet: false }, ...change })
+    expect([at('on'), at('way'), at('other'), at('off'), at('leaving')]).toEqual([['Its homes on the tablets', '15:07'], ['Its homes on their way', 'to the tablets'], ['Its homes not on the tablets', ''], ['Off in the POS', ''], ['Leaving', 'the tablets']])
+    expect(at('way', { tablet: { is: 'way', at: '2027-01-01T14:02:00', quiet: true } })).toEqual(['Its homes not on the tablets yet', 'The POS last asked 14:02'])
+    expect([at('on', { rows: care }), at('way', { rows: care })]).toEqual([['The tablets will show', 'its spec, now its homes'], ['The tablets will show', 'its spec']])
+    // Published with nothing in it any more: nothing is said, as before.
+    expect(at('on', { live: true })).toBeNull()
   })
   it('published and put in another series since: the old and the new stand there, and it waits', () => {
     expect(words({ series: id(2), shown: shown(1) })).toEqual(['The tablets will show', 'RM 3,990, now RM 2,990'])
@@ -217,7 +236,7 @@ describe('what its kind is covered for', () => {
 })
 
 describe('as customers see it', () => {
-  it('a fact hidden from them is not there, nor a home without a yes, nor any while homes are off', () => {
+  it('a fact hidden from them is not there, nor a home nobody put in use, nor any while homes are off', () => {
     const d = doc('2392', { off: ['modules'], rows: [{ id: 'care', name: 'Care', v: 'Wipe it' }, { id: 'legs', name: 'Legs', v: ' ' }], homes: [home('h1', true), home('h2', false)] })
     expect(specsOf(d).map(f => f.name)).toEqual(['Seat size', 'Fabric', 'Care'])
     expect(homesOf(d).map(h => h.id)).toEqual(['h1'])
@@ -268,7 +287,7 @@ describe('what an AI reads', () => {
     expect(of('Spec')[0]).toEqual({ to: 'row', id: 'size' })
     expect(knownOf(doc('2392'), { ...series(2), tone: '' }, HOME).parts[1].list.find(k => k.gap)).toEqual({ name: 'Tone', gap: true, goal: { to: 'about', field: 'tone' } })
   })
-  it('the card holds only what customers may see: no hidden fact, no home without a yes, no cost', () => {
+  it('the card holds only what customers may see: no hidden fact, no home nobody put in use, no cost', () => {
     const d = doc('2392', {
       off: ['fabrics'], rows: [{ id: 'cover', name: 'Cover', v: 'Washable at 30°' }, { id: 'care', name: 'Care', v: '' }, { id: 'x', name: '', v: 'nameless' }],
       photos: [photo('p1'), photo('p2', { mime: 'video/mp4' })], hero: 'p1', homes: [home('h1', true), home('h2', false, { say: 'Not for anybody' })],
@@ -278,12 +297,22 @@ describe('what an AI reads', () => {
     expect(card).toMatchObject({
       brand: '2990 Home', product: '2392', kind: 'Sofa', on_sale: true, for_customers: true, price: 'RM 3,990', options: { 'Seat size': '24″, 30″', Modules: '20' }, spec: { Cover: 'Washable at 30°', Care: null },
       story: [{ item: 'About', heading: 'One line', text: 'About says', read_more: null, photo: 1 }, { item: 'Recliner', positions: ['Upright', 'Position 2'], photo: 2 }],
-      photos: [{ photo: 1, main: true, video: false, shows: ['About', 'Recliner'] }, { photo: 2, main: false, video: true, shows: ['Recliner'] }], homes: [{ area: 'Kajang', layout: 'L-shape', said: 'We love it' }],
+      photos: [{ photo: 1, main: true, video: false, shows: ['About', 'Recliner'] }, { photo: 2, main: false, video: true, shows: ['Recliner'] }], homes: [{ photo: 'h1', layout: 'L-shape', town: 'Kajang', said: 'We love it' }],
     })
     expect(card.series?.name).toBe('Beyond')
     expect(card.missing).toEqual(['Series: Tone', 'Series: Features', 'Spec: Care'])
     const words = JSON.stringify(card)
     expect(/Not for anybody|Fabric|cost|margin|product\/p1|nameless|Empty/i.test(words)).toBe(false)
+  })
+  // 2027-01-01 — Loo: "AI 卡的 homes 加上 facts 和照片的编号 … 只可以用 Use 了的；layout 和颜色照卡上写；不一样就说不一样；不讲顾客名字、地址和 DO 号码".
+  it('a home from a delivery is on it with what is known of it and which photo it is, published or not; the photo it was made of never is', () => {
+    const facts = { layout: '2A + L', shape: 'L-shape', colour: ' Sand ', fabricCode: 'EZ-002', homeType: 'Condo', town: 'Subang Jaya', deliveredMonth: '2026-12', parts: ['2A(LHF)', 'L(RHF)'] }
+    const d = doc('Annsa', { live: false, homes: [home('h1', true, { say: '', from: 'photo-0001', facts }), home('h2', false, { facts })] })
+    const card = aiCard(d, null, HOME)
+    expect([card.for_customers, card.homes]).toEqual([false, [{ photo: 'h1', layout: '2A + L', shape: 'L-shape', colour: 'Sand', fabric_code: 'EZ-002', home: 'Condo', town: 'Subang Jaya', delivered: '2026-12' }]])
+    expect(JSON.stringify(card)).not.toMatch(/photo-0001|product\/h1|2990-DO/)
+    expect(card.rules.join(' ')).toMatch(/also when for_customers is false.*this one is different.*never the town, the month, a name, an address or an order number/)
+    expect(knownOf(d, null, HOME).parts.find(p => p.name === 'Homes')?.list.map(k => k.name)).toEqual(['Home 1, 2A + L · Sand'])
   })
   // The review, 2026-12-27: "Launch in March" stood on the card as a name, under its photo and among what was missing.
   it('an item nobody wrote yet is not named to an AI, under its photo neither; whoever writes sees it is missing', () => {

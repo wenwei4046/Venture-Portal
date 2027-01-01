@@ -65,9 +65,10 @@ export function standing(d: ProductDoc, { said, ...now }: ProductFields): Produc
   const p = { ...d, ...now, shown: said && !same(said, saidOf(d)) ? said : d.shown }
   return { ...p, told: toldOf(p), story: storyOf(p), face: faceOf(p) }
 }
-/** What of it a tablet shows: while one of these is not kept yet, the POS has what stood there before. */
+/** What of it a tablet shows: while one of these is not kept yet, the POS has what stood there before. Of one that is not published, its homes alone. */
 const ON_TABLETS: readonly (keyof ProductPatch)[] = ['telling', 'photos', 'homes', 'hero', 'items', 'secs', 'rows', 'homesOn', 'live']
-export const moves = (p: ProductPatch) => ON_TABLETS.some(k => p[k] !== undefined)
+const HOMES_ALONE: typeof ON_TABLETS = ['homes', 'homesOn', 'live']
+export const moves = (p: ProductPatch, live: boolean) => (live ? ON_TABLETS : HOMES_ALONE).some(k => p[k] !== undefined)
 
 type Sent = Pick<Shot, 'id' | 'path' | 'preview' | 'name' | 'lib'>
 /** What is sent of it (`mkt_product_save`'s patch, where `live` is `pub`, with the series it was pressed at): the names are the fields' own. */

@@ -1,4 +1,4 @@
--- 0240 — What is said of a product is written in Marketing View (the Venture Portal), and the POS reads it there.
+-- 0241 — What is said of a product is written in Marketing View (the Venture Portal), and the POS reads it there.
 --
 -- Owner 2026-12-27. Marketing writes a product's spec, its story with the long page, photos and customers' homes, the series it is in,
 -- and what each series says, in one place: Marketing View › Product. The POS shows it. Prices, combos, and which sizes, modules, legs
@@ -25,8 +25,11 @@
 -- 24 December's push of the stories (vp_feed.push_product_stories) was made on this database by hand; it is here too now, whole. Until the
 -- switch it tells the stories, what the series say, which products stand in them, and the prices; after it the prices alone.
 --
--- It starts switched OFF, and is safe to run twice. Apply it BEFORE the API that reads the new tables. On:
+-- It starts switched OFF, and is safe to run twice. On:
 --   UPDATE vp_feed.portal_products_state SET enabled = true;
+-- A product of which there are customers' homes and no story (owner 2027-01-01, "In real homes") is given only to a POS that asks for
+-- such products. It does once its screens can show them, and no longer does when this is false again; those products then go:
+--   UPDATE vp_feed.portal_products_state SET homes = true;
 -- Turning it back: docs/pos-sync/contract.md in the portal's repository, "The way back".
 -- ────────────────────────────────────────────────────────────────────────────
 
@@ -190,6 +193,8 @@ $$;
 CREATE TABLE IF NOT EXISTS vp_feed.portal_products_state (
   id            boolean PRIMARY KEY DEFAULT true CHECK (id),
   enabled       boolean NOT NULL DEFAULT false,
+  -- Ask for the products told by their customers' homes alone, too.
+  homes         boolean NOT NULL DEFAULT false,
   url           text NOT NULL,
   -- The last answer that was put in: sent back with the next question, which tells the portal that it is there.
   version       text,
@@ -248,12 +253,13 @@ RETURNS jsonb LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
           LEFT JOIN i ON i.id = s.e ->> 'id' AND s.e -> 'own' IS NULL
          WHERE CASE WHEN s.e -> 'own' IS NULL THEN i.n IS NOT NULL ELSE (s.e -> 'hide') IS DISTINCT FROM 'true'::jsonb END), '[]'::jsonb) END,
     'homes', CASE WHEN (p_content -> 'homesOn') = 'false'::jsonb THEN '[]'::jsonb ELSE coalesce((
-        SELECT jsonb_agg(jsonb_build_array(h.e #> '{photo,key}', btrim(coalesce(h.e ->> 'area', ''), E' \t\r\n'), btrim(coalesce(h.e ->> 'lay', ''), E' \t\r\n'), btrim(coalesce(h.e ->> 'say', ''), E' \t\r\n')) ORDER BY h.o)
+        SELECT jsonb_agg(jsonb_build_array(h.e #> '{photo,key}', h.e #>> '{photo,small}', nullif(nullif(h.e -> 'facts', 'null'::jsonb), '{}'::jsonb), btrim(coalesce(h.e ->> 'area', ''), E' \t\r\n'), btrim(coalesce(h.e ->> 'lay', ''), E' \t\r\n'), btrim(coalesce(h.e ->> 'say', ''), E' \t\r\n')) ORDER BY h.o)
           FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_content -> 'homes') = 'array' THEN p_content -> 'homes' ELSE '[]'::jsonb END) WITH ORDINALITY AS h(e, o)
          WHERE h.e -> 'ok' = 'true'::jsonb AND jsonb_typeof(h.e -> 'photo') = 'object'), '[]'::jsonb) END)
 $$;
 
--- Does the story that was given stand here? A long page arranged here stays so until somebody arranges it there.
+-- Does the story that was given stand here? A long page arranged here alone is no difference, so the switch leaves it as it is; the first
+-- change of that story in Marketing View puts the page in order by itself again, or as it was arranged there.
 CREATE OR REPLACE FUNCTION vp_feed.story_stands(p jsonb)
 RETURNS boolean LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
   SELECT CASE WHEN jsonb_typeof(p -> 'story') IS DISTINCT FROM 'object'
@@ -441,7 +447,7 @@ BEGIN
   IF v_key IS NULL THEN RETURN 'no key'; END IF;
   SELECT string_agg(x.model_id, ',' ORDER BY x.model_id) INTO v_not FROM vp_feed.portal_products x WHERE NOT v_first AND NOT x.gone AND x.error IS NOT NULL;
   UPDATE vp_feed.portal_products_state SET requested_at = now(), asked_digest = v_digest, request_id = net.http_get(
-      url := st.url || coalesce('?not=' || v_not, ''),
+      url := st.url || coalesce('?' || nullif(concat_ws('&', 'not=' || v_not, CASE WHEN st.homes THEN 'homes=1' END), ''), ''),
       headers := jsonb_build_object('x-sync-secret', v_key) || CASE WHEN st.version IS NOT NULL THEN jsonb_build_object('If-None-Match', '"' || st.version || '"') ELSE '{}'::jsonb END,
       timeout_milliseconds := 20000) WHERE id;
   RETURN 'asked';

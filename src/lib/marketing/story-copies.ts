@@ -6,14 +6,15 @@ import type { FileBucketApi } from '@/lib/storage/server'
  * The public copies of a published story's photos (2026-12-27 — the 2990 POS reads its stories from here, docs/pos-sync/contract.md;
  * mig 20261227223000). A tablet cannot sign in, so what a story shows customers is copied into the public bucket
  * `product-stories`, under names that tell nothing, and taken away again once it is shown no more. WHICH is the database's to say
- * (`mkt_product_copies`: never a draft's, never a home's without its owner's yes), and its policies take nothing else into that
+ * (`mkt_product_copies`: never a draft's, never a home's nobody put in use), and its policies take nothing else into that
  * bucket nor out of it: this module only does what it is handed. Asked after a save, under the writer's own session, and every
  * hour for whatever was left (api/member-queue).
  */
 
 const PUBLIC = 'product-stories'
-/** Taken away, a photo is gone from everywhere within minutes: whoever it was given to may keep it this long, no longer. */
-const KEEP = 'public, max-age=300'
+/** Whoever a photo was given to may keep it this long: taken down, it is gone from everywhere within two minutes (Loo, 2027-01-01), for the POS
+ * hears of it within half a one. */
+const KEEP = 'public, max-age=60'
 /** So many at once, and so many a run: the rest goes with the next. */
 const AT_ONCE = 4
 const A_RUN = 200
@@ -54,7 +55,7 @@ export async function syncProductPhotos(db: SupabaseClient, key: string | null):
   if (there || away) {
     const told = await ask(made)
     if (told.error) console.error('[product photos] not noted', told.error.code ?? 'unknown')
-    // Not wanted any more by the time it was there — a home whose owner took the yes back meanwhile: it goes again at once.
+    // Not wanted any more by the time it was there — a home taken down meanwhile: it goes again at once.
     const late = planOf(told.data).drop.filter(name => made.includes(name))
     if (late.length) {
       const off = await files(db, PUBLIC).remove(late)

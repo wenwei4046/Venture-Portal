@@ -1,4 +1,5 @@
-import { sofaWords, type DeliveredSofa } from '@/lib/marketing/deliveries'
+import type { DeliveredSofa } from '@/lib/marketing/deliveries'
+import { sofaWords } from '@/lib/marketing/stories'
 import type { DropList } from '../frame/Drop'
 
 /** Which of a delivery's sofas a photo shows: asked where it brought two of one model that are not the same. */
