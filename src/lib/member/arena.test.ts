@@ -113,9 +113,12 @@ describe("Arena margin incentive", () => {
     expect(result.blocked).toEqual({ reason:"no_brand" });
   });
 
-  it("blocks a brand the scheme never gave a ladder", () => {
-    expect(arenaIncentive(seller({ AKEMI: at(.60), ERGOTEX: at(.60) }), LADDER).blocked)
-      .toEqual({ reason:"no_ladder", brand:"ERGOTEX" });
+  // 2027-01-01: Zanotti's margin has not started — the engine's rule.
+  it("passes over a brand with no incentive tier, costed or not, and judges the others alone", () => {
+    const alone = arenaIncentive(seller({ AKEMI: at(.60) }), LADDER);
+    expect(arenaIncentive(seller({ AKEMI: at(.60), ERGOTEX: at(.10) }), LADDER)).toEqual(alone);
+    expect(arenaIncentive(seller({ AKEMI: at(.60), ERGOTEX: blind() }), LADDER)).toEqual(alone);
+    expect(arenaIncentive(seller({ ERGOTEX: at(.60) }), LADDER)).toEqual({ brands:[], blocked:null, earned:[], amount:0 });
   });
 
   it("says how far the next rung is, per brand", () => {

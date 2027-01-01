@@ -74,7 +74,7 @@ test runner (so you don't forget it) without breaking CI. Examples:
 
 ## CI
 
-`.github/workflows/test.yml` runs on every push + PR against `main` — four jobs
+`.github/workflows/test.yml` runs on every push + PR against `main` — five jobs
 side by side (2026-10-06; one job in a row took ~10.5 min, side by side the wait is
 the slowest job, ~5 min):
 

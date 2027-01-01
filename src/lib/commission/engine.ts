@@ -531,15 +531,23 @@ function brandHasIncentiveBands(brandCode: string, bands: MarginBand[]): boolean
  * brand's own monthly margin clears, and the amounts stack up that
  * intersection — RM1,000 at Tier 1, a further RM1,500 at Tier 2.
  *
- * Anything that makes a brand unjudgeable (no cost data, no ladder configured,
- * no brand on the order at all) blocks the whole incentive and says why, rather
- * than quietly paying on the brands that happen to be judgeable.
+ * Anything that makes a brand unjudgeable (no cost data, no brand on the order
+ * at all) blocks the whole incentive and says why, rather than quietly paying
+ * on the brands that happen to be judgeable.
+ *
+ * A brand the scheme gives NO incentive tier has not started (2027-01-01 — the
+ * user, of Zanotti: "margin tier 还没开始，incentive 也没有开始", "我不要影响其他
+ * brand 的"): it is passed over — its margin, a missing cost, a gift of it —
+ * and the others are judged alone. Nothing but such brands earns nothing.
+ * (Until then a brand with no ladder blocked everybody who sold it.)
  */
 export function marginIncentiveAcrossBrands(
-  brands: BrandMargin[],
+  sold: BrandMargin[],
   bands: MarginBand[],
 ): IncentiveResult {
   const none: IncentiveResult = { amount: 0, bandKey: null, bandLabel: null, blockedReason: null }
+  // A bill with no brand stays: nobody can say which ladder it is on.
+  const brands = sold.filter(b => !b.brandCode || brandHasIncentiveBands(b.brandCode, bands))
   if (brands.length === 0) return none
 
   const unbranded = brands.find(b => !b.brandCode)
@@ -552,10 +560,6 @@ export function marginIncentiveAcrossBrands(
   const noMargin = brands.find(b => b.marginPct === null)
   if (noMargin) {
     return { ...none, blockedReason: `no cost data for ${noMargin.brandCode}` }
-  }
-  const noLadder = brands.find(b => !brandHasIncentiveBands(b.brandCode!, bands))
-  if (noLadder) {
-    return { ...none, blockedReason: `no incentive ladder configured for ${noLadder.brandCode}` }
   }
 
   // Intersect what each brand clears: a tier counts only if EVERY brand got there.
@@ -1737,6 +1741,7 @@ export function computeCommissionRun(input: EngineInput): EngineResult {
       cost: t.cost,
       marginPct: marginPctOf(t),
       ...(t.complete && t.revenue <= 0 && t.cost > 0 ? { noSales: true as const } : {}),
+      ...(brandHasIncentiveBands(brandCode, input.marginBands) ? {} : { noTiers: true as const }),
     }))
     if (d.missingBrand) {
       brands.push({ brandCode: null, revenue: 0, cost: 0, marginPct: null })
@@ -1760,15 +1765,18 @@ export function computeCommissionRun(input: EngineInput): EngineResult {
       bandKey = inc.bandKey
       if (inc.blockedReason) incentiveBlocked.set(d.staffId, inc.blockedReason)
       if (inc.amount > 0) {
+        // Earned on the brands that have tiers, so said of them alone (2027-01-01).
+        const judged = brands.filter(b => !b.noTiers)
+        const judgedRevenue = sum(judged.map(b => b.revenue))
         d.lines.push({
           component: 'margin_incentive',
-          basisAmount: totalRevenue,
-          rate: overall,
+          basisAmount: judgedRevenue,
+          rate: marginPctOf({ revenue: judgedRevenue, cost: sum(judged.map(b => b.cost)), complete: judged.every(b => b.marginPct !== null) }),
           qty: null,
           amount: inc.amount,
           note:
             `${inc.bandLabel} · cleared by every brand · ` +
-            brands
+            judged
               .map(b => `${b.brandCode} ${b.marginPct === null ? '?' : round2(b.marginPct * 100) + '%'}`)
               .join(', '),
         })

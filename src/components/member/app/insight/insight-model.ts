@@ -245,12 +245,15 @@ function salesCard(sales: number, target: number | null, fallbackSub: string, wh
   return { right: "Counted sales", rightAccent: false, amount: rm(sales), bar: null, sub: fallbackSub };
 }
 
+/** On the incentive: a brand with a tier to reach, or a bill with no brand. One with none has not started (2027-01-01). */
+const onIncentive = (s: BrandStat) => s.code === "UNCLASSIFIED" || s.ladder.incentives.length > 0;
+
 /**
  * What every brand's costed bills reach together — the run's rule: every brand must clear a tier. A brand given away
  * and never sold clears none (2026-10-30).
  */
 function tierReached(stats: readonly BrandStat[]): LadderRow | null {
-  const costed = stats.filter(s => s.code !== "UNCLASSIFIED" && (s.margin !== null || s.noSales));
+  const costed = stats.filter(s => s.code !== "UNCLASSIFIED" && onIncentive(s) && (s.margin !== null || s.noSales));
   if (!costed.length) return null;
   let common: LadderRow[] | null = null;
   for (const s of costed) {
@@ -283,7 +286,7 @@ export function marginStanding(book: MemberOrderBook | null, bands: readonly Mem
   return {
     margin: bookMargin(book),
     tier: tierReached(stats),
-    held: stats.some(s => s.blind > 0 || s.code === "UNCLASSIFIED"),
+    held: stats.some(s => onIncentive(s) && (s.blind > 0 || s.code === "UNCLASSIFIED")),
     blind: stats.reduce((n, s) => n + s.blind, 0),
     lowest,
     ownOnly: ownOnlyBook(book),
@@ -293,7 +296,7 @@ export function marginStanding(book: MemberOrderBook | null, bands: readonly Mem
 function heldNotice(stats: readonly BrandStat[]): { title: string; body: string } | null {
   const tier = tierReached(stats);
   if (!tier) return null;
-  const holders = stats.filter(s => s.code !== "UNCLASSIFIED" && s.blind > 0);
+  const holders = stats.filter(s => s.code !== "UNCLASSIFIED" && onIncentive(s) && s.blind > 0);
   const unbranded = stats.find(s => s.code === "UNCLASSIFIED");
   if (!holders.length && !unbranded) return null;
   const blind = holders.reduce((n, s) => n + s.blind, 0);

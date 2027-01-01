@@ -91,9 +91,11 @@ export const config = {
     // /api/conts/* is The Conts ERP's server, with the key both sides hold (src/app/api/conts/skus).
     // /api/mcp/* is the AI connector: an agent with its person's own key, checked by
     // the route, and /.well-known/* tells it where to sign in.
+    // /api/health/* is asked every minute by the watch outside Venture (watch/), which has no session: sent to /login it
+    // would call the portal down.
     // The installable-app files are public too: the browser fetches the
     // manifest without cookies, and the service worker and its offline page
     // must load when nobody is signed in.
-    '/((?!api/erp/|api/conts/|api/pos/|api/leadgen/|api/whatsapp/|api/messenger/|api/mcp/|.well-known/|_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|offline.html|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!api/erp/|api/conts/|api/pos/|api/leadgen/|api/whatsapp/|api/messenger/|api/mcp/|api/health/|.well-known/|_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|watch-sw.js|offline.html|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }
