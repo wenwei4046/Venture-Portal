@@ -58,6 +58,7 @@ export const longDay = (day: string) => `${Number(day.slice(8, 10))} ${MON[Numbe
 export interface LogVisit {
   id: string; visitOn: string; name: string; phone: string; brand: string; source: LogSource; repeat: boolean; products: string; remarks: string
   priceOffered: number | null; status: VisitStatus; purchaseOn: string | null; orderNo: string; items: string; addOns: string; /** Who served, by name. */ by: string; sales: number | null; extra: Extra; /** Why, a status each, the one it has first; what was pressed as it is kept. */ whys: VisitWhy[]
+  /** Where each recording lies and what an AI heard in it: told to the managers' table, never to the link. */ voices?: Partial<Record<VisitStatus, { path: string; heard?: string }>>
 }
 /** Bought, in ringgit: their own today, then this month's, their own and their whole showroom's. */
 export interface LogSales { today: number; mine: number; shop: number; /** This month's, theirs and the showroom's. */ orders: Pair; visits: Pair; brands: BrandSales[]; /** The same a day, 90 days back: what was bought, by brand; who came. */ days: DaySales[]; came: (Pair & { on: string })[] }
@@ -103,7 +104,7 @@ export function teamFromRow(row: unknown): LogTeam {
 }
 /** An ad that runs for the showroom, and how many asked by it this month. Never what it costs. */
 export interface LogAd { id: string; name: string; photo: string | null; asked: number }
-export interface LogHome { today: string; /** The first day a visit may be logged of. */ from: string; me: string; meId: string; staff: { id: string; name: string }[]; shop: string; sales: LogSales; fields: LogFieldDef[]; /** Why, a field a status; none: not asked. */ whys: LogFieldDef[]; sections: LogSection[]; /** What the form offers as brands. */ brands: string[]; products: LogProduct[]; visits: LogVisit[] }
+export interface LogHome { today: string; /** The first day a visit may be logged of. */ from: string; me: string; meId: string; staff: { id: string; name: string }[]; shop: string; sales: LogSales; fields: LogFieldDef[]; /** Why, a field a status; none: not asked. */ whys: LogFieldDef[]; /** It may be said aloud. */ voice: boolean; sections: LogSection[]; /** What the form offers as brands. */ brands: string[]; products: LogProduct[]; visits: LogVisit[] }
 export interface LogProduct { /** What a visit keeps. */ name: string; /** Marketing › Product's name of it; one typed for the showroom has none. */ label?: string; /** One of the showroom's own categories. */ category: string }
 /** Of the salespeople's list: somebody who is not on it. */
 export const isOther = (name: string | undefined) => (name ?? '').trim().toLowerCase() === 'other'
@@ -182,12 +183,12 @@ export function visitFromRow(row: unknown): LogVisit {
   return {
     id: str(r.id), visitOn: str(r.visitOn), name: str(r.name), phone: str(r.phone), brand: str(r.brand), source: str(r.source) as LogSource, repeat: r.repeat === true, products: str(r.products),
     remarks: str(r.remarks), priceOffered: num(r.priceOffered), status: str(r.status) as VisitStatus, purchaseOn: str(r.purchaseOn) || null, orderNo: str(r.orderNo),
-    items: str(r.items), addOns: str(r.addOns), by: str(r.by), sales: num(r.sales), extra: obj(r.extra) as Extra, whys: list(r.whys) as VisitWhy[],
+    items: str(r.items), addOns: str(r.addOns), by: str(r.by), sales: num(r.sales), extra: obj(r.extra) as Extra, whys: list(r.whys) as VisitWhy[], ...(r.voices ? { voices: obj(r.voices) as LogVisit['voices'] } : {}),
   }
 }
 export function homeFromRow(row: unknown): LogHome {
   const r = obj(row), fields = list(r.fields) as LogFieldDef[]
-  return { fields, whys: list(r.whys) as LogFieldDef[], sections: list(r.sections) as LogSection[], today: str(r.today), from: str(r.from), me: str(r.me), meId: str(r.meId), staff: list(r.staff).map(obj).map(p => ({ id: str(p.id), name: str(p.name) })), shop: str(r.shop), sales: { today: num(obj(r.sales).today) ?? 0, mine: num(obj(r.sales).mine) ?? 0, shop: num(obj(r.sales).shop) ?? 0, orders: pair(obj(r.sales).orders), visits: pair(obj(r.sales).visits), brands: list(obj(r.sales).brands).map(obj).map(b => ({ brand: str(b.brand), today: num(b.today) ?? 0, mine: num(b.mine) ?? 0, shop: num(b.shop) ?? 0 })), days: list(obj(r.sales).days).map(obj).map(d => ({ on: str(d.on), brand: str(d.brand), ...pair(d), mineOrders: num(d.mineOrders) ?? 0, shopOrders: num(d.shopOrders) ?? 0 })), came: list(obj(r.sales).came).map(obj).map(d => ({ on: str(d.on), ...pair(d) })) }, brands: optionsOf(fields, 'brand').filter(o => !o.off).map(o => o.v), products: list(r.products).map(obj).map(p => ({ name: str(p.name), ...(p.label ? { label: str(p.label) } : {}), category: str(p.category) })), visits: list(r.visits).map(visitFromRow) }
+  return { fields, whys: list(r.whys) as LogFieldDef[], voice: r.voice === true, sections: list(r.sections) as LogSection[], today: str(r.today), from: str(r.from), me: str(r.me), meId: str(r.meId), staff: list(r.staff).map(obj).map(p => ({ id: str(p.id), name: str(p.name) })), shop: str(r.shop), sales: { today: num(obj(r.sales).today) ?? 0, mine: num(obj(r.sales).mine) ?? 0, shop: num(obj(r.sales).shop) ?? 0, orders: pair(obj(r.sales).orders), visits: pair(obj(r.sales).visits), brands: list(obj(r.sales).brands).map(obj).map(b => ({ brand: str(b.brand), today: num(b.today) ?? 0, mine: num(b.mine) ?? 0, shop: num(b.shop) ?? 0 })), days: list(obj(r.sales).days).map(obj).map(d => ({ on: str(d.on), brand: str(d.brand), ...pair(d), mineOrders: num(d.mineOrders) ?? 0, shopOrders: num(d.shopOrders) ?? 0 })), came: list(obj(r.sales).came).map(obj).map(d => ({ on: str(d.on), ...pair(d) })) }, brands: optionsOf(fields, 'brand').filter(o => !o.off).map(o => o.v), products: list(r.products).map(obj).map(p => ({ name: str(p.name), ...(p.label ? { label: str(p.label) } : {}), category: str(p.category) })), visits: list(r.visits).map(visitFromRow) }
 }
 /** The newest visit first; one saved again takes its place. */
 export const withVisit = (visits: readonly LogVisit[], v: LogVisit): LogVisit[] => [v, ...visits.filter(x => x.id !== v.id)].sort((a, b) => b.visitOn.localeCompare(a.visitOn))
