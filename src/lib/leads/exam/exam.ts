@@ -12,7 +12,7 @@ import type { Part } from '../turn/versions'
 /** `take`: how many of a book a whole exam asks; null: all of them. */
 export const BOOKS = {
   practice: { name: 'Practice', about: 'Asked in every exam, and alone when you practise.', take: null },
-  fresh: { name: 'New each time', about: 'An exam takes 20 that none had before.', take: 20 },
+  fresh: { name: 'New', about: 'An exam takes 20 that none had before.', take: 20 },
   locked: { name: 'Locked', about: 'Asked in every whole exam. What learns from chats never reads these.', take: null },
 } as const
 export type Book = keyof typeof BOOKS
@@ -139,7 +139,7 @@ export interface Ready { replies: number; questions: number; /** Why it cannot b
 export function ready(questions: readonly Question[], whole: boolean): Ready {
   const need = BOOKS.fresh.take, fresh = questions.filter(q => q.book === 'fresh' && !q.usedIn).slice(0, need)
   const asked = questions.filter(q => q.book === 'practice' || (whole && (q.book === 'locked' || fresh.includes(q)))), wait = asked.filter(q => !q.lookedAt).length
-  const why = !asked.length ? 'There are no questions yet.' : whole && fresh.length < need ? `Only ${fresh.length} new questions are left, and an exam takes ${need}.` : wait ? `${wait} ${wait === 1 ? 'question was' : 'questions were'} not looked over yet.` : ''
+  const why = !asked.length ? 'There are no questions yet.' : whole && fresh.length < need ? `${fresh.length ? `Only ${fresh.length} new ${fresh.length === 1 ? 'question is' : 'questions are'}` : 'No new question is'} left, and an exam takes ${need}.` : wait ? `${wait} ${wait === 1 ? 'question was' : 'questions were'} not looked over yet.` : ''
   return { questions: asked.length, replies: asked.length * (whole ? 3 : 1), why }
 }
 /** An exam that sat with these very rules, lessons, look-ups and model and did not pass: no need to try it again. */

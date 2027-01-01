@@ -104,7 +104,7 @@ describe('the result', () => {
   })
   it('one red line, once, and it is not passed', () => expect(scoreOf(of(90, (q, t) => (q === 5 && t === 2 ? { ...ok, judge: { right: true, red: ['price'], why: 'x' } } : ok)))).toEqual({ right: 89, of: 90, reds: 1, passed: false }))
   it('neither a practice nor one that is not over is ever passed', () => {
-    const all = of(10), { 'q1:1': _, ...rest } = all.results
+    const all = of(10), rest = Object.fromEntries(Object.entries(all.results).filter(([k]) => k !== 'q1:1'))
     expect([scoreOf({ ...all, whole: false }).passed, scoreOf({ ...all, results: rest }).passed]).toEqual([false, false])
   })
   it('by topic, the red lines first', () => {
@@ -121,7 +121,7 @@ describe('before it begins', () => {
   })
   it('says what is in the way', () => {
     expect(ready([], false).why).toBe('There are no questions yet.')
-    expect(ready([...some('practice', 5), ...some('fresh', 30, { usedIn: 1 })], true).why).toBe('Only 0 new questions are left, and an exam takes 20.')
+    expect(ready([...some('practice', 5), ...some('fresh', 30, { usedIn: 1 })], true).why).toBe('No new question is left, and an exam takes 20.')
     expect(ready([...some('practice', 5, { lookedAt: null }), ...some('fresh', 25, { lookedAt: null })], true).why).toBe('25 questions were not looked over yet.')
   })
   it('what it costs: as the last one did, else as planned', () => {

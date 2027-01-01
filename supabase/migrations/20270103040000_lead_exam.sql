@@ -232,7 +232,7 @@ BEGIN
       v_n := least(50, greatest(1, coalesce((s ->> 'fresh')::integer, 20)));
       SELECT array_agg(x.id) INTO v_new FROM (SELECT q.id FROM public.lead_exam_questions q WHERE q.brand_id = p_brand AND q.deleted_at IS NULL AND q.book = 'fresh' AND q.used_in IS NULL ORDER BY q.no LIMIT v_n) x;
       IF coalesce(array_length(v_new, 1), 0) < v_n THEN
-        RAISE EXCEPTION 'Only % new questions are left, and an exam takes %. Add some first.', coalesce(array_length(v_new, 1), 0), v_n USING ERRCODE = '22023';
+        RAISE EXCEPTION '% new questions are left, and an exam takes %. Add some first.', coalesce(array_length(v_new, 1), 0), v_n USING ERRCODE = '22023';
       END IF;
     END IF;
     SELECT jsonb_agg(q.id ORDER BY q.no) INTO v_ids FROM public.lead_exam_questions q

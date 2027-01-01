@@ -102,8 +102,8 @@ check((await read({ question: Q.p2 })).photos.length, 2, 'its photos stay where 
 const START = { whole: true, fresh: 2, model: 'claude-opus-5-5', effort: 'low', changed: ' Nothing yet ' }
 await refuses(() => run({ start: START }), /^error: 5 of its questions were not looked over yet|5 of its questions were not looked over yet/, 'not while a question waits to be looked over')
 await put({ looked: Object.values(Q), on: true })
-await refuses(() => run({ start: { ...START, fresh: 4 } }), /Only 3 new questions are left, and an exam takes 4/, 'not with too few new ones')
-await refuses(() => run({ start: START }, B.carres), /Only 0 new questions/, 'a brand without questions has no exam')
+await refuses(() => run({ start: { ...START, fresh: 4 } }), /3 new questions are left, and an exam takes 4/, 'not with too few new ones')
+await refuses(() => run({ start: START }, B.carres), /0 new questions are left/, 'a brand without questions has no exam')
 await refuses(() => run({ start: { ...START, whole: false } }, B.carres), /There are no questions yet/, 'nor a practice')
 let e = (await run({ start: START })).exam
 check([e.no, e.state, e.whole, e.times, e.replies, e.done, e.changed, e.startedBy, 'asked' in e], [1, 'running', true, 3, 15, 0, 'Nothing yet', 'Siti', false], 'all of practice, two new ones, all of the locked: five questions, three times each')
