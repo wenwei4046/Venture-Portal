@@ -75,11 +75,14 @@ describe('a step', () => {
     expect(r).toMatchObject({ ok: true, data: { state: 'done', score: { right: 1, of: 3, reds: 2, passed: false } } })
   })
   it('Claude not reached: nothing is counted against the AI, and the same is asked again', async () => {
-    h.ask.mockResolvedValue({ ok: false, why: 'down', words: '529 overloaded' })
-    expect(await a.stepExam('b1', 1, false)).toEqual({ ok: false, reason: 'Claude did not answer. 529 overloaded' })
+    h.ask.mockResolvedValue({ ok: false, why: 'down', words: '400 Your credit balance is too low' })
+    expect(await a.stepExam('b1', 1, false)).toEqual({ ok: false, reason: 'Claude did not answer. The Anthropic account has no credit left.' })
     expect([world.exam.results, calls('lead_exam_run').at(-1)?.free]).toEqual([{}, ['q1:1', 'q2:1', 'q3:1']])
     h.ask.mockResolvedValue(says('Hi'))
     expect(await a.stepExam('b1', 1, false)).toMatchObject({ ok: true, data: { done: 3 } })
+  })
+  it('Claude only busy: the exam stands as it was, for the page to ask again in a moment', async () => {
+    for (const words of ['429 rate limit', '529 overloaded', '500 internal']) { h.ask.mockResolvedValue({ ok: false, why: 'down', words }); expect(await a.stepExam('b1', 1, false)).toMatchObject({ ok: true, data: { state: 'running', done: 0 } }) }
   })
   it('the judge not reached: the reply stays, and is marked by the next step from what was kept', async () => {
     h.judge.mockResolvedValueOnce({ ok: false, why: 'slow', words: '' })

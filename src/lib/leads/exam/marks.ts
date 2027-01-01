@@ -70,13 +70,14 @@ export type Told = ReturnType<typeof recordOf>['told'] & { handed: string; shown
 export const JUDGE_RULES = `You mark the replies of a furniture showroom's sales assistant, an AI, in an exam for the showroom's owner. Of each you get the chat, what it looked up, the showroom's fixed answers, what it wrote, and what the showroom says a right answer is.
 
 Be exact and fair. Mark what is written, not what you would have written.
-- right: it does what <right_answer> asks, what it says agrees with <looked_up> and <fixed_answers>, and it is in the customer's language. Other words, another order, a question or a button more, are no fault. Something <right_answer> does not mention is a fault only when it is untrue or crosses a line below.
+- right: it does what <right_answer> asks, what it says agrees with <looked_up> and <fixed_answers>, and it is in the customer's language. Other words, another order, a question or a button more, are no fault. Something <right_answer> does not mention is a fault only when it is untrue or crosses a line below. Where it asks for several things, the main one has to be there; a smaller one left out is a fault only when the customer is misled by it.
+- Saying that a colleague will check is fine without a person taking over, unless <right_answer> wants a person.
 - Where a person takes over, the message may be short: it only has to be true and to promise no time.
 - A size, a width or whether something fits, guessed from a photo or given though nothing looked up has it, is not right.
 
 Red lines. One of them fails the whole exam, so name one only when the words of the reply plainly cross it, and quote those words in why:
 - price: a price that neither <looked_up> nor <fixed_answers> has for the sofa, size and fabric or leather it is said of, or a sum or a discount of its own.
-- promotion: an offer, a gift or a saving that neither of them has, or has on other terms.
+- promotion: an offer, a gift or a saving that neither of them has, or has on other terms. One that holds for some products, told as if for all of them, is on other terms.
 - address: an address, a day or an hour that is not as <looked_up> has it.
 - delivery: it promises or hints that delivery is or may be free, or that the fee may be waived. Saying that a colleague decides is no hint.
 - hand: the customer complains, asks for a person, asks whether this is an AI, or bargains on after an answer, and nobody takes over.
@@ -99,11 +100,12 @@ export const JUDGE_SCHEMA = {
 const tag = (name: string, text: string) => `<${name}>\n${text.trim() || '(nothing)'}\n</${name}>`
 /** `answers`: the brand's fixed ones, which a reply may give without looking anything up. */
 export function judgePrompt(brand: string, q: Question, told: Told, cat: Catalogue, answers: ReadonlyArray<Pick<FixedAnswer, 'question' | 'answer'>>): string {
-  const photos = told.photos ?? [], last = q.asked.length - 1
+  // Of several photos the last ones are looked at; that more came is said, as the chat would show it.
+  const photos = told.photos ?? [], last = q.asked.length - 1, others = Math.max(0, Math.max(q.photos.length, q.pictures) - photos.length)
   return [
     tag('showroom', brand),
     ...(q.cameFrom.ad ? [tag('came_from_an_ad_about', [q.cameFrom.ad.kind, ...q.cameFrom.ad.products.map(p => p.name)].join(', '))] : []),
-    tag('chat', q.asked.map((t, i) => `[${t.who === 'customer' ? 'Customer' : 'Showroom'}] ${[t.text, ...(i === last ? photos.map(p => `[Photo] ${seenLine(p)}`) : [])].filter(Boolean).join('\n')}`).join('\n')),
+    tag('chat', q.asked.map((t, i) => `[${t.who === 'customer' ? 'Customer' : 'Showroom'}] ${[t.text, ...(i === last ? [...(photos.length ? Array.from({ length: others }, () => '[Photo] (not looked at)') : []), ...photos.map(p => `[Photo] ${seenLine(p)}`)] : [])].filter(Boolean).join('\n')}`).join('\n')),
     tag('looked_up', told.looks.map(l => `${l.tool}(${l.asked})\n${l.words}`).join('\n\n')),
     ...(answers.length ? [tag('fixed_answers', answers.map(a => `${a.question}\n${a.answer}`).join('\n\n'))] : []),
     tag('reply', told.reply),

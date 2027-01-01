@@ -116,6 +116,9 @@ export async function startExam(brandId: string, { whole: all, model, effort, ch
 const AT_ONCE = 8
 /** After this the marking waits for the next step: the page's own time is a minute. */
 const MARK_BY = 40_000, ENDS = 55_000
+const BUSY = /^(?:429|5\d\d)\b|^It took too long/
+/** What the API said, in words for the page. */
+const downWords = (w: string) => (/credit balance/i.test(w) ? 'The Anthropic account has no credit left.' : /^401/.test(w) ? 'The API key is not accepted.' : /^40[34]/.test(w) ? 'This account may not use that model.' : w)
 const wordsIn = (s: Said & { ok: true }) => s.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).at(-1) ?? ''
 
 export async function stepExam(brandId: string, id: number, first: boolean): Promise<LeadOutcome<ExamNow>> {
@@ -152,7 +155,7 @@ export async function stepExam(brandId: string, id: number, first: boolean): Pro
     const turns = [...q.asked.slice(0, -1), ...all.slice(pictures.length).map(() => ({ who: 'customer' as const, text: '[Photo]' })), q.asked.at(-1)!]
     const a = await answerTurn({ cat: world.cat, rules, customer: null, ad: world.ad, turns, photos: pictures.length ? { count: pictures.length, see: lookAt(persona.brandName, pictures, brain) } : null, spent: null, ask })
     // Claude could not be reached: that is no answer of the AI's, and it is asked again.
-    if (a.handed === 'down') { down = a.words; return null }
+    if (a.handed === 'down') { down = a.words || 'It took too long.'; return null }
     const record = recordOf(a, 1, true, true), k = await keep(c, brandId, { turn: record, versions: sent })
     if (k.ok) for (const v of sent) { const nr = k.versions[v.part]; if (nr) versions[v.part] = { no: nr, hash: v.hash } }
     const m = await mark(q, { ...record.told, handed: record.handed })
@@ -161,7 +164,8 @@ export async function stepExam(brandId: string, id: number, first: boolean): Pro
   const kept = done.filter(x => x !== null), keys = new Set(kept.map(x => x[0]))
   const r = await run(c, brandId, { exam: id, keep: Object.fromEntries(kept), free: todo.map(x => x.key).filter(k => !keys.has(k)), versions, whole: true })
   if (r.error) return no(r.error)
-  if (!kept.length) return { ok: false, reason: `Claude did not answer. ${down}`.trim() }
+  // Too many at once, or Claude busy: the page waits a little and asks again. Anything else somebody has to see to.
+  if (!kept.length && !BUSY.test(down)) return { ok: false, reason: `Claude did not answer. ${downWords(down)}`.trim() }
   return r.data.exam.state === 'running' && r.data.exam.done >= r.data.exam.replies ? end(c, brandId, r.data.exam, 'done') : { ok: true, data: r.data.exam }
 }
 

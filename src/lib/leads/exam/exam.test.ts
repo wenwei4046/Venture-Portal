@@ -65,6 +65,8 @@ describe('the judge', () => {
     const record = recordOf(a, 1, true, true), p = judgePrompt('2990s', q, { ...record.told, handed: record.handed }, cat, [{ question: 'Sabah?', answer: 'Not to East Malaysia.' }])
     for (const t of ['[Customer] hi', '[Showroom] Hello', '[Customer] this one?\n[Photo] Our own advert', 'get_store_info(about: showrooms)', '1, Jalan Contoh', 'photo: MERANTI, its back', 'Nobody takes over', 'Says which sofa.\nPrice today. MERANTI, 2A + L, PASAR: RM2,900, RM3,100', '<came_from_an_ad_about>\nsofa', '<fixed_answers>\nSabah?\nNot to East Malaysia.']) expect([t, p.includes(t)]).toEqual([t, true])
     expect(record.kind).toBe('exam')
+    // Three came and one was looked at: the judge is told that the others were not.
+    expect(judgePrompt('2990s', { ...q, pictures: 3 }, { ...record.told, handed: '' }, cat, [])).toContain('this one?\n[Photo] (not looked at)\n[Photo] (not looked at)\n[Photo] Our own advert')
     // A real chat's record keeps no address; only an exam's does.
     expect(JSON.stringify(recordOf(a, 1, true))).not.toContain('Jalan Contoh')
   })

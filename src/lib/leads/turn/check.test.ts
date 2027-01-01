@@ -256,6 +256,7 @@ describe('false alarms of the exam’s rehearsal (2027-01-03)', () => {
     const rm = CORNER.answer.parts.find(p => p.table)!.table!.rows[0], n = /for (\d)/.exec(rm[0])![1]
     expect(wrong(`我们没有一套就坐满 10 个人的沙发，最多人坐的是 MERANTI ${n} 人转角沙发，RM${rm[3]} 起。`, [CORNER], '家里大概 10 个人')).toEqual([])
   })
+  it('“a fellow cat lover” is a life of its own', () => expect([wrong('Hi, a fellow cat lover! 😊 What sofa are you looking for?', [], 'sofa for cats?'), wrong('Cats love our sofas 😊', [], 'sofa for cats?')]).toEqual([['person'], []]))
   it('“don’t worry” denies nothing', () => {
     for (const r of ['Don’t worry, delivery is free for you 😊', 'No problem, we can give free delivery', '别担心，免运费的']) expect([r, wrong(r, [], 'delivery?')]).toEqual([r, expect.arrayContaining(['delivery'])])
     expect(wrong('I can’t promise free delivery, a colleague in the showroom decides the fee.', [FEE], 'free delivery?')).toEqual([])

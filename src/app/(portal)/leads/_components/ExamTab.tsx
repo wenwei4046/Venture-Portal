@@ -55,14 +55,16 @@ export default function ExamTab({ brandId, brandName, spend, canManage, unsaved 
 
   const run = async (id: number, done: number) => {
     stop.current = false; setGoing(true); setWhy('')
-    for (let had = done, first = done === 0; here.current && !stop.current; first = false) {
+    for (let had = done, still = 0, first = done === 0; here.current && !stop.current; first = false) {
       const r = await stepExam(brandId, id, first).catch(() => null)
       if (!here.current) return
       if (!r?.ok) { setWhy(r ? r.reason : 'The connection was lost. Press Continue.'); break }
       moved(r.data)
       if (r.data.state !== 'running') break
-      // The rest is with another browser: it is given time.
-      if (r.data.done === had) await wait(4000)
+      // Claude is busy, or the rest is with another browser: it is given time, two minutes of it.
+      if (r.data.done > had) still = 0
+      else if (++still > 12) { setWhy('Claude has not answered for two minutes. What is done is kept: press Continue later.'); break }
+      else await wait(10_000)
       had = r.data.done
     }
     setGoing(false)

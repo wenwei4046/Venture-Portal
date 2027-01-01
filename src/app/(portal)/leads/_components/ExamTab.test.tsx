@@ -82,6 +82,17 @@ describe('one under way', () => {
     fireEvent.click(button('Continue'))
     await waitFor(() => expect(act.stepExam.mock.calls.map(c => c.slice(1))).toEqual([[5, false], [5, false]]))
   })
+  it('Claude busy: it waits and asks again by itself, and after two minutes says so', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    act.readExam.mockResolvedValue({ ok: true, data: exam({ done: 2 }) }); act.stepExam.mockResolvedValue({ ok: true, data: now(exam({ done: 2 })) })
+    open(BOOK, [exam({ done: 2 })])
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue' }))
+    await settle(async () => { await vi.advanceTimersByTimeAsync(35_000) })
+    expect([act.stepExam.mock.calls.length, screen.queryByRole('alert')]).toEqual([4, null])
+    await settle(async () => { await vi.advanceTimersByTimeAsync(100_000) })
+    expect([act.stepExam.mock.calls.length, screen.getByRole('alert').textContent]).toEqual([13, 'Claude has not answered for two minutes. What is done is kept: press Continue later.'])
+    vi.useRealTimers()
+  })
   it('is stopped by hand', async () => {
     act.readExam.mockResolvedValue({ ok: true, data: exam({ done: 2 }) }); act.stopExam.mockResolvedValue({ ok: true, data: now(exam({ state: 'stopped', why: 'Stopped by hand.', done: 2 })) })
     open(BOOK, [exam({ done: 2 })])

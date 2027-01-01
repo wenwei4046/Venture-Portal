@@ -300,7 +300,7 @@ const VOUCHER = /\b(vouchers?|baucar|coupons?)\b|代金券|优惠券|優惠券|�
 
 const A_PERSON = new RegExp([
   String.raw`\b(i'?m|i\s+am|this\s+is)\s+(an?\s+|the\s+)?(real\s+|actual\s+|live\s+)?(human|person|salesperson|salesman|saleswoman|sales\s+(rep\w*|consultant|executive|advisor)|staff\s+member)\b`, String.raw`\bnot\s+an?\s+(bot|robot|machine|ai)\b`, String.raw`\bi'?m\s+real\b`,
-  String.raw`\bmy\s+name\s+is\b`, String.raw`\b(I|i)\s+(also\s+|personally\s+)?(own|use|bought|sleep\s+on|sat\s+on|slept\s+on|tried)\s+(this|the|one|it|that)\b`, String.raw`\bmy\s+(own\s+)?(home|house|family|wife|husband|kids?)\b`, String.raw`\b(i'?ve|i\s+have)\s+(been\s+)?(selling|sold|worked|working)\b`,
+  String.raw`\bmy\s+name\s+is\b`, String.raw`\bfellow\s+(\w+\s+)?(lovers?|owners?|parents?|mums?|moms?|dads?|fans?)\b`, String.raw`\b(I|i)\s+(also\s+|personally\s+)?(own|use|bought|sleep\s+on|sat\s+on|slept\s+on|tried)\s+(this|the|one|it|that)\b`, String.raw`\bmy\s+(own\s+)?(home|house|family|wife|husband|kids?)\b`, String.raw`\b(i'?ve|i\s+have)\s+(been\s+)?(selling|sold|worked|working)\b`,
   String.raw`我(就)?是(真人|人工|真的人|销售员?|銷售員?|店员|店員|门市的?(人|销售|店员)|門市的?(人|銷售|店員))`, String.raw`(我)?不是(机器人|機器人|ai\b|人工智能)`, String.raw`我叫|我的名字|我姓`, String.raw`我(自己|家里?|家裡?|本人)(也|都)?(有|用|买|買|睡|坐)`, String.raw`我(也)?(坐|睡|用|试|試)过|我(也)?(坐|睡|用|試)過`,
   String.raw`\bsaya\s+(ialah\s+|adalah\s+)?(manusia|orang\s+(betul|sebenar)|jurujual|bukan\s+(bot|robot|ai))\b`, String.raw`\bnama\s+saya\b`, String.raw`\bsaya\s+(sendiri|pun)\s+(guna|pakai|ada|beli|tidur)\b`,
 ].join('|'), 'i')
