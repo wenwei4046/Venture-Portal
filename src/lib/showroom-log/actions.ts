@@ -44,7 +44,7 @@ export async function logSave(code: string, id: string, form: LogForm, fields: L
 
 /** That it was not kept the page says itself. */
 const NOT_KEPT = { ok: false, reason: '' } as const
-/** Why, said aloud (mig 20270101210000): its visit is saved already. Where the page puts the file — one place, for that file alone, good for minutes and
+/** Why, said aloud (mig 20270102180000): its visit is saved already. Where the page puts the file — one place, for that file alone, good for minutes and
  *  read back by nobody here; or, sent a second time, the visit that has it. */
 export async function logVoiceAsk(code: string, visit: string, status: string, take: { type: string; size: number; seconds: number }): Promise<LogDone<{ put: { path: string; url: string; headers: Record<string, string> } } | { visit: LogVisit }>> {
   if (!isLogCode(code)) return CLOSED

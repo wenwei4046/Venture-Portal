@@ -10,7 +10,7 @@ import type { LogVisit } from '@/lib/showroom-log/model'
 import { VOICE_SECONDS } from '@/lib/showroom-log/voice'
 import s from './log.module.css'
 
-// Why, said aloud (2027-01-01, mig 20270101210000): recorded as the CRM records (shared/voice.ts), heard here until it is saved, and sent after its visit.
+// Why, said aloud (2027-01-01, mig 20270102180000): recorded as the CRM records (shared/voice.ts), heard here until it is saved, and sent after its visit.
 
 /** Said and not sent yet: it is in this page alone. */
 export interface Take { file: File; seconds: number; url: string }

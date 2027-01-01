@@ -86,7 +86,7 @@ await db.exec("CREATE FUNCTION public.current_tabs() RETURNS jsonb LANGUAGE sql 
 await db.exec(/CREATE OR REPLACE FUNCTION public\.tab_box_closed_in\([\s\S]*?\n\$fn\$;/.exec(await file('20261011220000_tabs_in_the_database.sql'))[0])
 const saveIs = async () => (await q("SELECT md5(prosrc) m FROM pg_proc WHERE oid = 'showroom_log_save(text,text,uuid,jsonb)'::regprocedure"))[0].m
 const saveWas = await saveIs()
-const VOICE = '20270101210000_showroom_voice.sql'
+const VOICE = '20270102180000_showroom_voice.sql'
 await db.exec(await file(VOICE))
 await db.exec(await file(VOICE))
 check(await saveIs(), saveWas, 'a recording goes after the visit: saving one is what it was')
@@ -335,7 +335,7 @@ check(admin.shops[0].staff.filter(x => x.active).map(x => x.name), ['Dexon', 'Hu
   await set('PJ', 'why_not_buying', { label: pj.label, options: pj.options, must: true })
 }
 
-// ── Why, in their own voice (20270101210000 — the owner: "最多 60 秒"; "Save 之后 link 上只显示「有录音」，不可以播，也不给地址"; "Visit 删了，录音也要删") ──
+// ── Why, in their own voice (20270102180000 — the owner: "最多 60 秒"; "Save 之后 link 上只显示「有录音」，不可以播，也不给地址"; "Visit 删了，录音也要删") ──
 {
   const J2 = (await signIn(person('James'))).token, E2 = (await signIn(person('Elvis'))).token
   const put = (n, o = {}, why) => guest('SELECT showroom_log_save($1, $2, $3, $4)', [link.code, J2, id(n), JSON.stringify({ ...base, phone: `01777${n}`, ...o, why: why ?? { picks: [o.status === 'close_sales' ? '优惠' : '价钱'], said: '' } })])

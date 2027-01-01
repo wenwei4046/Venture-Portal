@@ -1,4 +1,4 @@
-// Why, said aloud on a showroom's link (2027-01-01, mig 20270101210000): a minute at most, one a reason, sent once the visit is saved. The database and the
+// Why, said aloud on a showroom's link (2027-01-01, mig 20270102180000): a minute at most, one a reason, sent once the visit is saved. The database and the
 // bucket hold the same rules. Pure, tested in voice.test.ts.
 
 export const VOICE_BUCKET = 'showroom-voice'

@@ -413,7 +413,7 @@ The watch outside Venture calls it every minute with the publishable key
 `tests/member-sql/validate-health-ping.mjs`.
 
 **…AND THE SHOWROOMS' LINK PUTS A RECORDING (2027-01-01, mig
-`20270101210000`).** Three more by name, for the showrooms' visit link (its
+`20270102180000`).** Three more by name, for the showrooms' visit link (its
 others: mig `20261231090000`): `showroom_log_voice_ask`, `showroom_log_voice_kept`
 (the code and the token, as a save) and `showroom_voice_awaited`, the question of
 the storage policy `showroom_voice_put` — is this a name the link was just given?

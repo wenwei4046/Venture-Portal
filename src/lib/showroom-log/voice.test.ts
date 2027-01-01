@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// Why, said aloud: what is sound, and what the link's two calls let through (2027-01-01, mig 20270101210000 — the owner: "没有登入的人拿不到任何录音"; "限制 file 的
+// Why, said aloud: what is sound, and what the link's two calls let through (2027-01-01, mig 20270102180000 — the owner: "没有登入的人拿不到任何录音"; "限制 file 的
 // 大小和种类"). Whose visit it is, how many an hour and who listens are the database's: tests/member-sql/validate-showroom-visit-link.mjs.
 const db = vi.hoisted(() => ({ rpc: vi.fn(), prepareUpload: vi.fn(), r2Get: vi.fn() }))
 vi.mock('./session', () => ({ logToken: async () => 'tok' }))
