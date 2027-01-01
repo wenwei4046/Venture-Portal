@@ -30,14 +30,16 @@ const MONEY: readonly PageRoute[] = ['/marketing/performance', '/marketing/perfo
 /**
  * Whom the database answers as it does the one who asks: everybody of Marketing with the same pages of money open. Whoever holds
  * anything of the CRM's or Lead View's may be told more (`report_scope`: who sold an order, what was in their showroom's), and
- * whoever has none of these pages is not known by them: what was read for them stays theirs. Null, asked each time: an AI's
+ * whoever has none of these pages is not known by them: what was read for them stays theirs — as it does for somebody of whom
+ * the database did not say what they may do, who may hold the CRM for all anybody knows. Null, asked each time: an AI's
  * question — its pages may be fewer than the answer is made for — and whoever views as somebody, whom the database answers as
  * themselves.
  */
 async function alike(): Promise<string | null> {
   const user = await getUser()
   if (!user || user.viewingAs || agentSession()) return null
-  if (Object.keys(user.actions ?? {}).some(a => /^(crm|leads)\./.test(a))) return user.id
+  const holds = Object.keys(user.actions ?? {})
+  if (!holds.length || holds.some(a => /^(crm|leads)\./.test(a))) return user.id
   return MONEY.filter(p => opensPage(user.tabs, p)).join(' ') || user.id
 }
 
