@@ -643,7 +643,7 @@ await pos.exec(`
 `)
 const side = async name => (await readFile(new URL('../../docs/pos-sync/2990s-side/' + name, import.meta.url), 'utf8')).replace(/\r\n/g, '\n')
 await pos.exec(await side('01_product_stories_push.sql'))
-const NEW = '0240_products_from_marketing_view.sql'
+const NEW = '0241_products_from_marketing_view.sql'
 
 // AS THE TWO ARE TODAY (27 December): the POS has one story, the 2392's, in Beyond; its other products stand in no series; nobody wrote a word of
 // 2990's here. The POS's words of its series are ours but for the look of an apostrophe.
@@ -780,6 +780,28 @@ for (const key of [K.sofa, K.aria]) {
   const here = storyOf(await ask(), key), there = await live(key)
   check([fits(here), await peek1('SELECT public.mkt_product_plain($1::jsonb) = $2::jsonb', [JSON.stringify(here), JSON.stringify(received(there.content))])], [true, true], 'in a shape the POS takes, and the same story on both sides')
 }
+// A customer's home (1 January 2027): what is said of its sofa is a part of it, and so is its small picture. Undone again below.
+await pq('BEGIN')
+const HOME = '99999999-0000-4000-8000-000000000001', SMALL = img(8202).key
+const homeOf = (facts, small) => ({ id: 'h9', no: 1, photo: { key: img(8201).key, kind: 'image', ...(small ? { small } : {}) }, area: 'Muar', lay: '2A + L', say: '', ok: true, ...(facts ? { facts } : {}) })
+let stamp = 0
+const givenHome = async h => {
+  await pq('SELECT vp_feed.apply_portal_products($1::jsonb)', [JSON.stringify({ products: [{ modelId: HOME, modelName: 'KABBIN', category: 'Sofa', series: null, spec: [], stamp: String(++stamp),
+    story: { hero: null, items: [], sections: null, homesOn: true, homes: [h] } }] })])
+  const row = await live(HOME)
+  return [row.content.homes[0].facts ?? null, row.content.homes[0].photo.small ?? null, await p1('SELECT error FROM vp_feed.portal_products WHERE model_id = $1', [HOME]), row.content.items.length]
+}
+check(await givenHome(homeOf({ layout: '2A + L', colour: 'Navy' })), [{ layout: '2A + L', colour: 'Navy' }, null, null, 0], 'a product with a customer’s home and no story goes in, with what is said of its sofa')
+check(await givenHome(homeOf({ layout: '2A + L', colour: 'Rosewood' })), [{ layout: '2A + L', colour: 'Rosewood' }, null, null, 0], 'its colour alone put right: it reaches the POS')
+check(await givenHome(homeOf({ layout: '2A + L', colour: 'Rosewood' }, SMALL)), [{ layout: '2A + L', colour: 'Rosewood' }, SMALL, null, 0], 'its small picture alone: too')
+check(await givenHome(homeOf(null)), [null, null, null, 0], 'and neither any more')
+const asking = async set => { await pq('DELETE FROM net.asked'); await pq(`UPDATE vp_feed.portal_products_state SET request_id = NULL, failed_at = NULL, ${set}`); await pq('SELECT vp_feed.pull_portal_products()'); return new URL((await pq('SELECT url FROM net.asked'))[0].url).search }
+check([await asking('homes = false'), await asking('homes = true')], ['', '?homes=1'], 'the POS asks for such products once it is switched on there, and not before')
+await pq("UPDATE vp_feed.portal_products SET error = 'not yet' WHERE model_id = $1", [HOME])
+await pq("UPDATE vp_feed.portal_products SET product = product - 'modelName' WHERE model_id = $1", [HOME])
+check(await asking('homes = true'), `?not=${HOME}&homes=1`, 'beside the ones it could not put in')
+await pq('ROLLBACK')
+
 await now(K.sofa, { items: [{ ...(await read(K.sofa)).items[0], t: 'From Selat, told here' }, ...(await read(K.sofa)).items.slice(1)], homes: [] })
 await now(K.sofa, { series: ATE })
 await later()
