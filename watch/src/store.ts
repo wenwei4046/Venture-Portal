@@ -38,7 +38,6 @@ interface IncidentRow {
   opened_at: number
   ended_at: number | null
   closed_at: number | null
-  seen_at: number | null
   build: string | null
   build_at: number | null
 }
@@ -53,24 +52,22 @@ interface PartRow {
 }
 
 /**
- * The open problems, the latest closed ones, or these — newest first.
+ * The open problems, or the latest closed ones — newest first.
  *
  * CROSS JOIN, here and in the other queries of every minute, is SQLite's way to be told which table comes first: the few rows still
  * open, and what belongs to them by key. Left to itself it reads through the whole record (test/free-plan.test.ts).
  */
-export async function readProblems(db: D1Database, which: 'open' | 'closed' | readonly number[], limit = 50): Promise<Problem[]> {
-  const ids = typeof which === 'string' ? [] : which
-  const where = which === 'open' ? 'closed_at IS NULL' : which === 'closed' ? 'closed_at IS NOT NULL' : `id IN (${ids.map(() => '?').join()})`
-  const some = `SELECT * FROM incidents WHERE ${where} ORDER BY id DESC LIMIT ?`
-  const [incidents, parts] = await db.batch([
-    db.prepare(some).bind(...ids, limit),
-    db.prepare(`SELECT p.* FROM (${some}) i CROSS JOIN incident_places p ON p.incident_id = i.id ORDER BY p.started_at, p.place`).bind(...ids, limit),
-  ])
+export async function readProblems(db: D1Database, which: 'open' | 'closed', limit = 50): Promise<Problem[]> {
+  const some = `SELECT * FROM incidents WHERE closed_at IS ${which === 'open' ? 'NULL' : 'NOT NULL'} ORDER BY id DESC LIMIT ?`
+  const of = (table: string, order: string) =>
+    db.prepare(`SELECT x.* FROM (${some}) i CROSS JOIN ${table} x ON x.incident_id = i.id ORDER BY ${order}`).bind(limit)
+  const [incidents, parts, notices] = await db.batch([db.prepare(some).bind(limit), of('incident_places', 'x.started_at, x.place'), of('notices', 'x.id')])
   return (incidents!.results as unknown as IncidentRow[]).map((i) => ({
-    id: i.id, startedAt: i.started_at, openedAt: i.opened_at, endedAt: i.ended_at, closedAt: i.closed_at, seenAt: i.seen_at, build: i.build, buildAt: i.build_at,
+    id: i.id, startedAt: i.started_at, openedAt: i.opened_at, endedAt: i.ended_at, closedAt: i.closed_at, build: i.build, buildAt: i.build_at,
     parts: (parts!.results as unknown as PartRow[]).filter((p) => p.incident_id === i.id).map((p): Part => ({
       place: p.place, startedAt: p.started_at, endedAt: p.ended_at, saw: JSON.parse(p.saw) as Saw[], lastOk: p.last_ok, lastOkMs: p.last_ok_ms,
     })),
+    notices: (notices!.results as unknown as NoticeRow[]).filter((n) => n.incident_id === i.id),
   }))
 }
 
@@ -80,11 +77,17 @@ export interface NoticeRow {
   incident_id: number | null
   phone_id: number | null
   kind: NoticeKind
+  title: string
+  body: string
   made_at: number
   sent_at: number | null
   done_at: number | null
   seen_at: number | null
 }
+
+/** 收到, for one notice — pressed on the phone or on the page. What that means for its problem: problem.ts › isSeen. */
+export const markSeen = (db: D1Database, notice: number, at: number) =>
+  db.prepare('UPDATE notices SET seen_at = coalesce(seen_at, ?) WHERE id = ?').bind(at, notice).run()
 
 export interface SendRow {
   notice_id: number
@@ -107,6 +110,7 @@ export interface PhoneRow {
   asked_at: number
   accepted_at: number | null
   heard_at: number
+  /** Its push service no longer knows this address. */
   gone_at: number | null
 }
 

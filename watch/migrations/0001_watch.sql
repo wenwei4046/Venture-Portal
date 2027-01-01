@@ -19,12 +19,11 @@ CREATE TABLE places (
 
 -- A problem: from the first missed answer to the third good one. What stops within ten minutes of its start belongs to it.
 CREATE TABLE incidents (
-  id         INTEGER PRIMARY KEY,
+  id         INTEGER PRIMARY KEY,        -- the minute it was opened in: no more than one is
   started_at INTEGER NOT NULL,           -- the first missed answer
   opened_at  INTEGER NOT NULL,           -- the second: it counts as down
   ended_at   INTEGER,                    -- the first of the good answers it ended with
   closed_at  INTEGER,                    -- the third: it counts as back
-  seen_at    INTEGER,                    -- somebody pressed 收到
   build      TEXT,                       -- the portal's build when it started,
   build_at   INTEGER                     -- and since when that one had been live
 );
@@ -41,19 +40,22 @@ CREATE TABLE incident_places (
   PRIMARY KEY (incident_id, place)
 );
 
--- What was said, and that it was said once: one row per problem and kind, whatever happens.
+-- What the phones were told, in the words of that minute.
 CREATE TABLE notices (
   id          INTEGER PRIMARY KEY,
   incident_id INTEGER REFERENCES incidents (id),
   phone_id    INTEGER,                   -- a test's: that phone alone
   kind        TEXT NOT NULL CHECK (kind IN ('down', 'again', 'up', 'test')),
+  title       TEXT NOT NULL,
+  body        TEXT NOT NULL,
   made_at     INTEGER NOT NULL,
   sent_at     INTEGER,                   -- the first phone took it
   done_at     INTEGER,                   -- nothing more to send
-  seen_at     INTEGER,
-  UNIQUE (incident_id, kind)
+  seen_at     INTEGER,                   -- somebody pressed 收到 on it
+  UNIQUE (incident_id, made_at)          -- one word a minute about one problem
 );
 CREATE INDEX notices_due ON notices (id) WHERE done_at IS NULL;
+CREATE INDEX notices_tests ON notices (phone_id, id) WHERE kind = 'test';
 
 CREATE TABLE sends (
   notice_id INTEGER NOT NULL REFERENCES notices (id),
@@ -69,7 +71,8 @@ CREATE TABLE sends (
 
 -- The owner's phones. One that asked is sent nothing until it is accepted on /status, behind Cloudflare Access.
 CREATE TABLE phones (
-  id          INTEGER PRIMARY KEY,
+  -- Never given twice: 是我的 on a page left open must not take in whoever asked next.
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
   name        TEXT NOT NULL,             -- the kind of device (phone.ts › DEVICES), never a person
   key_hash    TEXT NOT NULL UNIQUE,      -- SHA-256 of the key the phone made for itself
   endpoint    TEXT NOT NULL,
@@ -78,11 +81,13 @@ CREATE TABLE phones (
   asked_at    INTEGER NOT NULL,
   accepted_at INTEGER,
   heard_at    INTEGER NOT NULL,          -- when it last said it is still itself
-  gone_at     INTEGER                    -- its push service no longer knows it
+  gone_at     INTEGER                    -- its push service no longer knows this address
 );
 
--- One row a minute, two weeks of them. The key is the cron's own minute, so a minute delivered twice is worked once.
+-- One row a minute, two weeks of them: the key is the cron's own minute, so one delivered twice is worked once.
 CREATE TABLE runs (
   minute  INTEGER PRIMARY KEY,
-  answers TEXT                           -- NULL: the run never got as far as its answers
+  until   INTEGER,                       -- it has its turn until then, by the clock; NULL: it has finished
+  answers TEXT                           -- NULL: it never got as far as its answers
 ) WITHOUT ROWID;
+CREATE INDEX runs_going ON runs (until) WHERE until IS NOT NULL;

@@ -5,7 +5,7 @@ import { PATH, type Place } from './places'
 /** How long a place has to answer, its body included. Asked once: a second try a second later would only hide a hiccup. */
 export const TIMEOUT = 5_000
 
-/** `key`: the watch's own key is missing, or is the service role's — the place was not asked at all. */
+/** `key`: the watch's own key is missing, or is not the public one — the place was not asked at all. */
 export type Why = 'timeout' | 'unreachable' | 'status' | 'body' | 'key'
 export type Miss = { ok: false; ms: number; why: Why; status?: number; code?: string }
 export type Answer = { ok: true; ms: number; build?: string } | Miss
@@ -13,12 +13,15 @@ export type Answer = { ok: true; ms: number; build?: string } | Miss
 const BUILD = /^[\w-]{1,64}$/
 const CODE = /^\w{3,60}$/
 
-/** The service role passes every row policy and has no business here. One put in by mistake is never sent anywhere. */
-export function isServiceKey(key: string): boolean {
-  if (key.startsWith('sb_secret_')) return true
+/**
+ * The key every browser already holds, in its new shape or its old one (a token whose role is `anon`). The service role passes
+ * every row policy and has no business here: whatever is not plainly the public key is never sent anywhere.
+ */
+export function isPublicKey(key: string): boolean {
+  if (key.startsWith('sb_publishable_')) return true
   try {
     const claims: unknown = JSON.parse(new TextDecoder().decode(fromB64url(key.split('.')[1] ?? '')))
-    return (claims as { role?: unknown }).role === 'service_role'
+    return (claims as { role?: unknown }).role === 'anon'
   } catch {
     return false
   }
@@ -65,14 +68,14 @@ function codeOf(res: Response, text: string): string | undefined {
 
 /** Ask one place, once. Never throws: no answer is an answer too. */
 export async function ask(place: Place, env: Env, fetcher: typeof fetch = fetch): Promise<Answer> {
-  const key = env.SUPABASE_ANON_KEY
-  if (place !== 'web' && (!key || isServiceKey(key))) return { ok: false, ms: 0, why: 'key' }
+  const key = env.SUPABASE_ANON_KEY?.trim() ?? ''
+  if (place !== 'web' && !isPublicKey(key)) return { ok: false, ms: 0, why: 'key' }
   const from = Date.now()
   const ms = () => Date.now() - from
   try {
     const res = await fetcher((place === 'web' ? env.PORTAL_URL : env.SUPABASE_URL) + PATH[place], {
       // A name to know it by, in Vercel's and Supabase's logs and in a firewall's rule.
-      headers: { 'User-Agent': 'uptime-watch', ...(place === 'web' ? {} : { apikey: key! }) },
+      headers: { 'User-Agent': 'uptime-watch', ...(place === 'web' ? {} : { apikey: key }) },
       // A page that sends us elsewhere has not answered.
       redirect: 'manual',
       cache: 'no-store',

@@ -131,13 +131,14 @@ export type SendOutcome = { ok: true } | { ok: false; gone: boolean; status: num
 /**
  * Send one message to one device. `gone` — the subscription is no more (404 / 410): forget it.
  * `urgency` (RFC 8030 §5.3): `high` reaches a phone asleep at once — a customer waiting on a chat; the rest is `normal`.
+ * `topic` (§5.4; at most 32 of `A-Za-z0-9-_`): one still waiting for a phone that is off gives way to the next of its topic.
  */
 export async function sendPush(
   sub: Subscription,
   message: PushMessage,
   keys: { publicKey: string; privateKey: string },
   subject: string,
-  opts: { ttlSeconds?: number; now?: number; fetcher?: typeof fetch; urgency?: 'normal' | 'high' } = {},
+  opts: { ttlSeconds?: number; now?: number; fetcher?: typeof fetch; urgency?: 'normal' | 'high'; topic?: string } = {},
 ): Promise<SendOutcome> {
   const body = await encrypt(enc.encode(JSON.stringify(message)), sub)
   const res = await (opts.fetcher ?? fetch)(sub.endpoint, {
@@ -148,6 +149,7 @@ export async function sendPush(
       'Content-Type': 'application/octet-stream',
       TTL: String(opts.ttlSeconds ?? 24 * 3600),
       Urgency: opts.urgency ?? 'normal',
+      ...(opts.topic ? { Topic: opts.topic } : {}),
     },
     body: body as BodyInit,
   })

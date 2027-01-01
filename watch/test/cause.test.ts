@@ -2,13 +2,13 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { causesOf, causeWords } from '../src/cause'
 import type { Place } from '../src/places'
-import type { Problem, Saw } from '../src/problem'
+import { beside, type Problem, type Saw } from '../src/problem'
 import { clock, day, evidence, promptOf, span, stamp } from '../src/words'
 import { MIN, T0 } from './world'
 
 const miss = (why: Saw['why'], status?: number, code?: string): Saw => ({ at: T0, why, ...(status ? { status } : {}), ...(code ? { code } : {}) })
 const problem = (parts: Partial<Record<Place, Saw[]>>, more: Partial<Problem> = {}): Problem => ({
-  id: 1, startedAt: T0, openedAt: T0 + MIN, endedAt: null, closedAt: null, seenAt: null, build: 'dpl_old', buildAt: null,
+  id: 1, startedAt: T0, openedAt: T0 + MIN, endedAt: null, closedAt: null, build: 'dpl_old', buildAt: null, notices: [],
   parts: Object.entries(parts).map(([place, saw]) => ({ place: place as Place, startedAt: T0, endedAt: null, saw, lastOk: T0 - MIN, lastOkMs: 132 })),
   ...more,
 })
@@ -37,7 +37,7 @@ describe('the cause', () => {
       [problem({ web: [miss('status', 403, 'FIREWALL_challenge')] }), 'Vercel Firewall 挡住了看守，人可能还进得去'],
       [problem({ web: [miss('status', 307)] }), '可能是有人打开了 middleware，把 /api/health/live 转走了'],
       [problem({ web: [miss('status', 404)] }), '现在的 build 里没有 /api/health/live'],
-      [problem({ web: [miss('status', 500, 'FUNCTION_INVOCATION_FAILED')] }), '可能是 portal 的 server 出错（code 或 env）'],
+      [problem({ web: [miss('status', 500, 'FUNCTION_INVOCATION_FAILED')] }), '可能是 portal 的 server 出错（code 或 env），或刚上线的 build 坏了'],
       [problem({ web: [miss('status', 530, '1016')] }), '可能是 houzsventure.com 的 DNS 或 domain 出了问题'],
       [problem({ web: [late] }), '可能是 Vercel 停了或很慢'],
     ]
@@ -56,8 +56,38 @@ describe('the cause', () => {
   it('blames a new build only when one went live within the half hour before', () => {
     const broke = (buildAt: number | null) => words(problem({ web: [miss('status', 500)] }, { buildAt }))
     expect(broke(T0 - 2 * MIN)).toEqual(['可能是新的 build 坏了'])
-    expect(broke(T0 - 31 * MIN)).toEqual(['可能是 portal 的 server 出错（code 或 env）'])
-    expect(broke(null)).toEqual(['可能是 portal 的 server 出错（code 或 env）'])
+    for (const buildAt of [T0 - 31 * MIN, null]) expect(broke(buildAt)).toEqual(['可能是 portal 的 server 出错（code 或 env），或刚上线的 build 坏了'])
+  })
+
+  // A build broken from its first minute never answers, so the watch never hears its name.
+  it('a build that never answered once: Vercel’s own list is where to look', () => {
+    expect(steps(problem({ web: [miss('status', 500)] }))).toBe('Vercel → venture-portal → Deployments：停之前刚有新的上线，就按 Instant Rollback')
+  })
+})
+
+describe('two problems at once', () => {
+  const db = problem({ db: [late] }, { id: 1 })
+  const later = T0 + 20 * MIN
+  const auth = problem({}, { id: 2, startedAt: later, parts: [{ place: 'auth', startedAt: later, endedAt: null, saw: [{ at: later, why: 'status', status: 522 }], lastOk: later - MIN, lastOkMs: 90 }] })
+  const all = [auth, db]
+
+  it('the sign-in and the database silent together, be it in two: the whole machine', () => {
+    expect(causesOf(auth, env, beside(auth, all)).map(causeWords)).toEqual(['可能是整台 Supabase 机器停了，像 12 Dec 2026 那次'])
+    expect(causesOf(auth, env).map(causeWords)).toEqual(['可能是 Supabase Auth 自己停了'])
+  })
+
+  it('but a reason the other has of its own is not this one’s', () => {
+    const missing = problem({ db: [miss('status', 404, 'PGRST202')] }, { id: 1 })
+    expect(causesOf(auth, env, beside(auth, [auth, missing])).map(causeWords)).toEqual(['可能是 Supabase Auth 自己停了'])
+  })
+
+  it('beside one is what was down while it went on, and nothing from before or after', () => {
+    const over = { ...db, endedAt: T0 + 9 * MIN, parts: db.parts.map((p) => ({ ...p, endedAt: T0 + 9 * MIN })) }
+    expect(beside(auth, [auth, over])).toEqual([])
+    expect(beside(over, [auth, over])).toEqual([])
+    expect(beside(auth, all)).toEqual(db.parts)
+    // Nor what it had itself.
+    expect(beside(auth, [auth, problem({ auth: [late] }, { id: 3 })])).toEqual([])
   })
 })
 

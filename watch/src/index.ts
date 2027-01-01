@@ -4,6 +4,8 @@ import { minute } from './minute'
 import { statusPage } from './page'
 import { phone } from './phone'
 import { deliver } from './push'
+import { markSeen, WAITS } from './store'
+import { TEST_WORDS } from './words'
 
 /**
  * The watch that stands outside Venture (.claude/rules/portal-wide/watch.md). Once a minute it asks the portal, Supabase Auth and
@@ -20,17 +22,19 @@ async function act(request: Request, env: Env, path: string, at: number): Promis
   if (!Number.isSafeInteger(id) || id <= 0) return new Response(null, { status: 400 })
   const db = env.DB
   const test = async () => {
-    const made = await db.prepare(`INSERT INTO notices (phone_id, kind, made_at) SELECT id, 'test', ? FROM phones WHERE id = ? AND accepted_at IS NOT NULL RETURNING id`).bind(at, id).first<number>('id')
+    const made = await db.prepare(`INSERT INTO notices (phone_id, kind, title, body, made_at) SELECT id, 'test', ?, ?, ? FROM phones WHERE id = ? AND accepted_at IS NOT NULL RETURNING id`)
+      .bind(TEST_WORDS.title, TEST_WORDS.body, at, id).first<number>('id')
     if (made !== null) await deliver(env, at, fetch, made)
   }
   const doing = path === '/status/seen' ? 'seen' : path === '/status/phone' ? form.get('do') : null
   if (doing === 'seen') {
-    await db.prepare('UPDATE incidents SET seen_at = coalesce(seen_at, ?) WHERE id = ?').bind(at, id).run()
+    await markSeen(db, id, at)
   } else if (doing === 'accept') {
     await db.batch([
-      db.prepare('UPDATE phones SET accepted_at = coalesce(accepted_at, ?) WHERE id = ?').bind(at, id),
+      // While it still waits, as the page shows it: one that asked longer ago asks again.
+      db.prepare('UPDATE phones SET accepted_at = ?1 WHERE id = ?2 AND accepted_at IS NULL AND asked_at >= ?3').bind(at, id, at - WAITS),
       // The same phone under a key it has since lost: it would ring twice.
-      db.prepare('DELETE FROM phones WHERE id <> ?1 AND endpoint = (SELECT endpoint FROM phones WHERE id = ?1)').bind(id),
+      db.prepare('DELETE FROM phones WHERE id <> ?1 AND endpoint = (SELECT endpoint FROM phones WHERE id = ?1 AND accepted_at IS NOT NULL)').bind(id),
     ])
     await test()
   } else if (doing === 'test') {

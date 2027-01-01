@@ -1,6 +1,6 @@
 import { causeWords, newBuildBefore, type Cause } from './cause'
-import { NAME, PATH, PLACES, names } from './places'
-import { placesOf, type Part, type Problem, type Saw } from './problem'
+import { NAME, PATH, PLACES, names, type Place } from './places'
+import { placesOf, stillDown, type Part, type Problem, type Saw } from './problem'
 
 // The office's clock (UTC+8, no daylight saving): the Worker's own is UTC. A month is three letters, as the portal writes it.
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -25,6 +25,48 @@ export function span(ms: number): string {
   return [d && `${d} 天`, h && `${h} 小时`, !d && m && `${m} 分钟`].filter(Boolean).join(' ')
 }
 
+/** How long it has been, or was. */
+export const lasted = (problem: Problem, now: number) => span((problem.endedAt ?? now) - problem.startedAt)
+
+// ── What the phone is told ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface Words {
+  title: string
+  body: string
+}
+/** A place that has just stopped: since when, and whether it had been down in this problem before. */
+export interface Fall {
+  place: Place
+  since: number
+  again: boolean
+}
+
+/** Above, all of the problem that is down now — it takes the last notice's place on the phone. Below, what is new, and why. */
+export function downWords(problem: Problem, falls: readonly Fall[], causes: readonly Cause[]): Words {
+  const news = problem.notices.length
+    ? falls.map((f) => `${NAME[f.place]} ${clock(f.since)} ${f.again ? '又' : '也'}停了`).join('，')
+    : `${clock(problem.startedAt)} 开始`
+  return { title: `Venture ${names(stillDown(problem))}停了`, body: `${news}。${causes.map(causeWords).join('；')}。` }
+}
+
+export const againWords = (problem: Problem, at: number): Words => ({
+  title: `还没好：Venture ${names(stillDown(problem))}`,
+  body: `${stamp(problem.startedAt, at)} 停到现在，还没有人按「收到」。`,
+})
+
+/** A place of this problem that has since stopped in another is not back; and what else is still down is said too. */
+export function upWords(problem: Problem, open: readonly Problem[], at: number): Words {
+  const down = open.flatMap(stillDown)
+  return {
+    title: `Venture ${names(placesOf(problem).filter((p) => !down.includes(p)))}恢复了`,
+    body: `停了 ${lasted(problem, at)}（${stamp(problem.startedAt, at)}–${stamp(problem.endedAt ?? at, at)}）。${down.length ? `${names(down)}还停着。` : ''}`,
+  }
+}
+
+export const TEST_WORDS: Words = { title: 'Venture 看守 · 测试', body: '这支手机收得到停机通知。' }
+
+// ── What the page and the prompt say ─────────────────────────────────────────────────────────────────────────────────────────
+
 function sawWords(s: Saw): string {
   if (s.why === 'timeout') return '5 秒没有回答'
   if (s.why === 'unreachable') return '连不上'
@@ -36,22 +78,22 @@ function sawWords(s: Saw): string {
 const partWords = (p: Part, now: number) =>
   `${p.saw.map((s) => `${stamp(s.at, now)} ${sawWords(s)}`).join('，')}；${p.lastOk === null ? '之前没有正常过' : `停之前最后一次正常 ${stamp(p.lastOk, now)}（${p.lastOkMs} ms）`}${p.endedAt === null ? '' : `；${stamp(p.endedAt, now)} 恢复`}`
 
-/** The evidence, a line a place — and what else was true then. */
-export function evidence(problem: Problem, now: number): { what: string; words: string }[] {
+/** The evidence, a line a place: its own, what was down beside it in another problem (`also`), and what was not. */
+export function evidence(problem: Problem, now: number, also: readonly Part[] = []): { what: string; words: string }[] {
   const stopped = placesOf(problem)
+  const others = PLACES.flatMap((place) => also.filter((p) => p.place === place).slice(-1))
+  const well = PLACES.filter((p) => !stopped.includes(p) && !others.some((o) => o.place === p))
   return [
     ...PLACES.filter((p) => stopped.includes(p)).map((p) => ({ what: NAME[p], words: partWords(problem.parts.find((x) => x.place === p)!, now) })),
-    ...(stopped.length < PLACES.length ? [{ what: names(PLACES.filter((p) => !stopped.includes(p))), words: '没有停' }] : []),
+    ...others.map((o) => ({ what: NAME[o.place], words: `另外停了，${stamp(o.startedAt, now)}${o.endedAt === null ? ' 到现在' : `–${stamp(o.endedAt, now)}`}` })),
+    ...(well.length ? [{ what: names(well), words: '没有停' }] : []),
     ...(newBuildBefore(problem) ? [{ what: '新 build', words: `停之前 ${span(problem.startedAt - problem.buildAt!)}刚上线（${problem.build}）` }] : []),
   ]
 }
 
-/** How long it has been, or was. */
-export const lasted = (problem: Problem, now: number) => span((problem.endedAt ?? now) - problem.startedAt)
-
 /** What Copy prompt copies: for the terminal, where Claude Code opens the repo. */
-export function promptOf(problem: Problem, causes: Cause[], now: number): string {
-  const facts = evidence(problem, now).map((e) => `- ${e.what}：${e.words}`)
+export function promptOf(problem: Problem, causes: readonly Cause[], now: number, also: readonly Part[] = []): string {
+  const facts = evidence(problem, now, also).map((e) => `- ${e.what}：${e.words}`)
   const asked = placesOf(problem).map((p) => `- ${NAME[p]} = GET ${PATH[p]}`)
   return [
     `Venture 停机：${names(placesOf(problem))}`,

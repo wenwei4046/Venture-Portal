@@ -27,6 +27,7 @@ interface Mark {
   code?: string
 }
 const UNREACHED = 'The watch could not be reached. Please try again.'
+const DEAD = 'Alerts cannot reach this phone. Please try again.'
 
 function mark(): Mark | null {
   try {
@@ -45,9 +46,11 @@ async function registered(): Promise<ServiceWorkerRegistration | null> {
   return reg && new URL(reg.scope).pathname === WATCH_SCOPE ? reg : null
 }
 
-/** The worker, active: a phone can be signed up only then. Registering it again also fetches a newer one. */
+/** The worker, active: a phone can be signed up only then. */
 async function activeWorker(): Promise<ServiceWorkerRegistration> {
   const reg = await navigator.serviceWorker.register('/watch-sw.js', { scope: WATCH_SCOPE })
+  // Registered already, a browser hands it back without looking for a newer one; no page lives under its scope to make it look.
+  void reg.update().catch(() => undefined)
   const coming = reg.active ? null : reg.installing ?? reg.waiting
   if (coming && coming.state !== 'activated') {
     await new Promise<void>((done, fail) => {
@@ -79,12 +82,20 @@ async function signedUp(): Promise<PushSubscription> {
 const tell = (path: 'hello' | 'off', body: object) =>
   fetch(`${WATCH_URL}/phone/${path}`, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(8000) })
 
-/** `ask`: somebody pressed — a phone the watch does not know may wait to be accepted. Without it, it is told it is off. */
-async function hello(key: string, sub: PushSubscription, ask: boolean): Promise<WatchPhone> {
+/**
+ * `ask`: somebody pressed — a phone the watch does not know may wait to be accepted. Without it, it is told it is off.
+ * `renewed`: its address has just been made anew, because the push service had dropped the last one (the browser does not say so).
+ */
+async function hello(key: string, sub: PushSubscription, ask: boolean, renewed = false): Promise<WatchPhone> {
   const { keys } = sub.toJSON()
   const res = await tell('hello', { key, name: device(), endpoint: sub.endpoint, p256dh: keys?.p256dh, auth: keys?.auth, ask })
   if (!res.ok) throw new Error(`The watch answered ${res.status}`)
-  const { state, code } = (await res.json()) as { state: 'on' | 'waiting' | 'off'; code?: string }
+  const { state, code } = (await res.json()) as { state: 'on' | 'waiting' | 'off' | 'renew'; code?: string }
+  if (state === 'renew') {
+    if (renewed) return { state: 'off', reason: DEAD }
+    await sub.unsubscribe()
+    return hello(key, await signedUp(), ask, true)
+  }
   if (state === 'off') {
     await forget()
     return { state }

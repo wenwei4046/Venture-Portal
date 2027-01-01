@@ -1,5 +1,6 @@
 import type { Why } from './check'
 import type { Place } from './places'
+import type { NoticeRow } from './store'
 
 /** What a place answered instead of the right thing, and the minute it first did. */
 export interface Saw {
@@ -25,10 +26,29 @@ export interface Problem {
   openedAt: number
   endedAt: number | null
   closedAt: number | null
-  seenAt: number | null
   build: string | null
   buildAt: number | null
   parts: Part[]
+  /** What the phones were told of it, oldest first. */
+  notices: NoticeRow[]
 }
 
 export const placesOf = (problem: Problem): Place[] => problem.parts.map((p) => p.place)
+export const stillDown = (problem: Problem): Place[] => problem.parts.filter((p) => p.endedAt === null).map((p) => p.place)
+
+/** The last time the phone rang because something had stopped. */
+export const lastRing = (problem: Problem): NoticeRow | undefined => problem.notices.filter((n) => n.kind === 'down').at(-1)
+
+/** 收到 answers for what had stopped by then. What stops afterwards rings again, and waits for a 收到 of its own. */
+export function isSeen(problem: Problem): boolean {
+  const ring = lastRing(problem)
+  return ring !== undefined && problem.notices.some((n) => n.id >= ring.id && n.seen_at !== null)
+}
+
+/** What else was down while this problem went on, in problems of their own. */
+export function beside(problem: Problem, all: readonly Problem[]): Part[] {
+  const mine = placesOf(problem)
+  return all.filter((o) => o.id !== problem.id).flatMap((o) => o.parts)
+    .filter((p) => !mine.includes(p.place) && p.startedAt < (problem.endedAt ?? Infinity) && (p.endedAt ?? Infinity) > problem.startedAt)
+    .sort((a, b) => a.startedAt - b.startedAt)
+}

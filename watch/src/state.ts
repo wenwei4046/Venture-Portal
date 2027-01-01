@@ -9,6 +9,8 @@ export const OKS_TO_UP = 3
 export const REMIND_AFTER = 15 * 60_000
 /** What stops within this long of a problem's start is the same problem: a database's machine takes the sign-in with it. */
 export const SAME_PROBLEM = 10 * 60_000
+/** One missed answer, then nothing asked for longer than this — the watch itself stood still —, and the next is a first again. */
+const IN_A_ROW = 5 * 60_000
 
 /** How a place stands after its last answer. */
 export interface Standing {
@@ -31,24 +33,17 @@ export const unasked = (place: Place): Standing => ({
   place, down: false, fails: 0, oks: 0, firstFail: null, firstOk: null, lastOk: null, lastOkMs: null, answer: null, build: null, buildAt: null,
 })
 
-/** One more answer: how the place stands now, and whether that answer turned it. */
-export function step(was: Standing, answer: Answer, at: number): { now: Standing; turned: 'down' | 'up' | null } {
+/** How a place stands after one more answer. */
+export function step(was: Standing, answer: Answer, at: number): Standing {
   if (!answer.ok) {
-    const fails = was.fails + 1
-    const down = was.down || fails >= FAILS_TO_DOWN
-    return {
-      now: { ...was, answer, down, fails, firstFail: was.fails ? was.firstFail : at, oks: 0, firstOk: null },
-      turned: down && !was.down ? 'down' : null,
-    }
+    const first = was.fails === 0 || was.firstFail === null || (!was.down && at - was.firstFail > IN_A_ROW)
+    const fails = first ? 1 : was.fails + 1
+    return { ...was, answer, down: was.down || fails >= FAILS_TO_DOWN, fails, firstFail: first ? at : was.firstFail, oks: 0, firstOk: null }
   }
   const oks = was.oks + 1
-  const down = was.down && oks < OKS_TO_UP
   const newBuild = answer.build !== undefined && answer.build !== was.build
   return {
-    now: {
-      ...was, answer, down, oks, firstOk: was.oks ? was.firstOk : at, fails: 0, firstFail: null, lastOk: at, lastOkMs: answer.ms,
-      ...(newBuild ? { build: answer.build!, buildAt: was.build === null ? null : at } : {}),
-    },
-    turned: was.down && !down ? 'up' : null,
+    ...was, answer, down: was.down && oks < OKS_TO_UP, oks, firstOk: was.oks ? was.firstOk : at, fails: 0, firstFail: null, lastOk: at, lastOkMs: answer.ms,
+    ...(newBuild ? { build: answer.build!, buildAt: was.build === null ? null : at } : {}),
   }
 }

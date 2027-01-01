@@ -2,7 +2,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Env } from '../src/env'
 import worker from '../src/index'
-import { late, makePhone, makeWorld, MIN, says, T0, WELL, type World } from './world'
+import { late, makePhone, makeWorld, MIN, says, WELL, type World } from './world'
 
 // /status, as Cloudflare Access lets it through: the Worker checks Access's token again by itself.
 
@@ -38,6 +38,8 @@ const press = (path: string, fields: Record<string, string | number>, origin = w
   visit(path, { method: 'POST', body: new URLSearchParams(Object.entries(fields).map(([k, v]) => [k, String(v)])), headers: origin ? { origin } : {} })
 const html = async () => (await visit()).text()
 const at = (now: number) => vi.spyOn(Date, 'now').mockReturnValue(now)
+/** The number a button of the page sends. */
+const idOn = (page: string, action: string, more = '') => Number(new RegExp(`action="/status/${action}"><input type="hidden" name="id" value="(\\d+)">${more}`).exec(page)![1])
 
 describe('the door', () => {
   it('opens to the owner', async () => {
@@ -83,7 +85,7 @@ describe('a problem on the page', () => {
     for (const words of [
       '<h1>登入、资料库停了</h1>', '<dd>1 Jan 2027 10:44</dd>', '停了 4 分钟', '可能是整台 Supabase 机器停了',
       'Restart project', 'https://supabase.com/dashboard/project/gixpptmfuryskbwkmiwz/settings/general',
-      '资料库：10:44 HTTP 522；停之前最后一次正常 10:43', '网页：没有停', '10:45 停了：iPhone', '>收到<', '>Copy prompt<', 'Venture 停机：登入、资料库',
+      '资料库：10:44 HTTP 522；停之前最后一次正常 10:43', '网页：没有停', '10:45 登入、资料库停了：iPhone', '>收到<', '>Copy prompt<', 'Venture 停机：登入、资料库',
     ]) expect(page).toContain(words)
   })
 
@@ -99,14 +101,40 @@ describe('a problem on the page', () => {
     w.answers.db = late
     await w.minutes(3)
     at(w.now)
-    const id = (T0 + MIN) / MIN
-    const res = await press('/status/seen', { id })
+    const res = await press('/status/seen', { id: idOn(await html(), 'seen') })
     expect([res.status, res.headers.get('location')]).toEqual([303, '/status'])
     const page = await html()
-    expect(page).toContain('10:46 收到')
+    expect(page).toContain('10:44 资料库停了：iPhone；10:46 收到')
     expect(page).not.toContain('>收到<')
     await w.minutes(30)
     expect(w.rang).toHaveLength(1)
+  })
+
+  it('收到 is asked for again once something else has stopped', async () => {
+    await w.accepted(await makePhone())
+    w.answers.db = late
+    await w.minutes(3)
+    await press('/status/seen', { id: idOn(await html(), 'seen') })
+    w.answers.web = says(500)
+    await w.minutes(2)
+    at(w.now)
+    const page = await html()
+    expect(page).toContain('10:47 网页、资料库停了：iPhone')
+    expect(page).toContain('>收到<')
+  })
+
+  it('two at once: each says of the other that it is down, never that it did not stop', async () => {
+    w.answers.db = late
+    await w.minutes(15)
+    w.answers.web = says(500)
+    await w.minutes(3)
+    at(w.now)
+    const page = await html()
+    expect(page).toContain('<h1>网页、资料库停了</h1>')
+    expect(page).toContain('<li>资料库：另外停了，10:43 到现在</li><li>登入：没有停</li>')
+    expect(page).toContain('<li>网页：另外停了，10:58 到现在</li><li>登入：没有停</li>')
+    // And in each one's prompt.
+    expect(page).toContain('- 资料库：另外停了，10:43 到现在')
   })
 
   it('once over it is kept below, with its prompt and nothing left to press', async () => {
@@ -165,6 +193,24 @@ describe('the phones', () => {
     expect(page).not.toContain('没有手机会收到通知')
   })
 
+  // The page was left open; by the time 是我的 was pressed, the next phone had been given the same number.
+  it('是我的 takes in the phone the page showed, while it waits, and no other', async () => {
+    at(w.now)
+    await ask()
+    const page = await html()
+    const id = idOn(page, 'phone', '<input type="hidden" name="do" value="accept">')
+    at(w.now + 31 * MIN)
+    await press('/status/phone', { id, do: 'accept' })
+    expect(await w.env.DB.prepare('SELECT count(*) AS n FROM phones WHERE accepted_at IS NOT NULL').first('n')).toBe(0)
+    await w.env.DB.prepare('DELETE FROM phones').run()
+    await ask()
+    await press('/status/phone', { id, do: 'accept' })
+    expect(await w.env.DB.prepare('SELECT count(*) AS n FROM phones WHERE accepted_at IS NOT NULL').first('n')).toBe(0)
+    expect(w.rang).toEqual([])
+    await press('/status/phone', { id: await idOf(), do: 'accept' })
+    expect(w.titles()).toEqual(['Venture 看守 · 测试'])
+  })
+
   it('a test that fails says why, and the cron never sends it again', async () => {
     at(w.now)
     await ask()
@@ -198,8 +244,8 @@ describe('a stranger’s page', () => {
   it('cannot press these buttons with the owner’s cookie', async () => {
     w.answers.db = late
     await w.minutes(2)
-    for (const origin of ['https://evil.example', '']) expect((await press('/status/seen', { id: (T0 + MIN) / MIN }, origin)).status).toBe(403)
-    expect(await w.env.DB.prepare('SELECT seen_at FROM incidents').first('seen_at')).toBeNull()
+    for (const origin of ['https://evil.example', '']) expect((await press('/status/seen', { id: 1 }, origin)).status).toBe(403)
+    expect(await w.env.DB.prepare('SELECT id, seen_at FROM notices').all()).toMatchObject({ results: [{ id: 1, seen_at: null }] })
   })
 
   // Found in a real Chrome (2027-01-01): under no-referrer it sends a form's Origin as "null", and every button answered 403.

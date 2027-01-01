@@ -33,6 +33,7 @@ function makeReg(scope: string, subscribedWith?: string) {
   return {
     scope: ORIGIN + scope,
     active: { state: 'activated' },
+    update: vi.fn(async () => undefined),
     unregister: vi.fn(async () => true),
     pushManager: {
       getSubscription: vi.fn(async () => current),
@@ -154,6 +155,38 @@ describe('the app opens', () => {
     await watchPhone()
     expect(sub.unsubscribe).not.toHaveBeenCalled()
     expect(said()).toMatchObject({ endpoint: sub.endpoint })
+  })
+
+  // The phone cannot tell that its push service has dropped it: every open said "on", and no alarm came (2027-01-01).
+  it('an address the push service has dropped is made anew, and the watch is told at once', async () => {
+    const p = phone({ permission: 'granted', alerts: KEY })
+    mark()
+    const dead = (await p.alerts()!.pushManager.getSubscription())!
+    watch.mockImplementation(async (_url, init) => Response.json({ state: String(init.body).includes(dead.endpoint) ? 'renew' : 'on' }))
+    expect(await watchPhone()).toMatchObject({ state: 'on' })
+    expect(dead.unsubscribe).toHaveBeenCalled()
+    expect(watch).toHaveBeenCalledTimes(2)
+    expect(said(1)).toMatchObject({ key: 'k'.repeat(43), ask: false })
+    expect(said(1).endpoint).not.toBe(dead.endpoint)
+  })
+
+  it('made anew and still dropped, it says so and does not go on for ever', async () => {
+    phone({ permission: 'granted', alerts: KEY })
+    mark()
+    watch.mockImplementation(async () => Response.json({ state: 'renew' }))
+    expect(await watchPhone()).toEqual({ state: 'off', reason: 'Alerts cannot reach this phone. Please try again.' })
+    expect(watch).toHaveBeenCalledTimes(2)
+    // It is still one of the watch's phones: the next open tries again.
+    expect(kept()).toMatchObject({ state: 'on' })
+  })
+
+  it('looks for a newer worker each time, and waits for none', async () => {
+    const p = phone({ permission: 'granted', alerts: KEY })
+    mark()
+    watch.mockResolvedValue(Response.json({ state: 'on' }))
+    p.alerts()!.update.mockRejectedValue(new TypeError('Failed to fetch'))
+    expect(await watchPhone()).toMatchObject({ state: 'on' })
+    expect(p.alerts()!.update).toHaveBeenCalledTimes(1)
   })
 
   it('a watch that is down changes nothing: the phone stays as it was', async () => {

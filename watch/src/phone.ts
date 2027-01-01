@@ -1,6 +1,6 @@
 import type { Env } from './env'
 import { seenToken } from './push'
-import { WAITS, type NoticeRow, type PhoneRow } from './store'
+import { markSeen, WAITS, type PhoneRow } from './store'
 
 /**
  * What the phone itself says, from the portal's app: /phone/hello, /phone/off and /phone/seen. It carries no Access cookie, so
@@ -10,7 +10,7 @@ import { WAITS, type NoticeRow, type PhoneRow } from './store'
 
 /** The kinds of device a phone may call itself. Anything else is 其他: the page shows no words a stranger wrote. */
 const DEVICES = ['iPhone', 'iPad', 'Android', 'Mac', 'Windows']
-/** Phones asking at once. Only an owner's ever do; a stranger's pile stops here. */
+/** Phones that may wait at once: the newest. Whoever fills the queue cannot keep the owner's phone out of it. */
 const ASKING = 5
 const BODY = 4_096
 
@@ -46,7 +46,9 @@ type Said = Record<string, unknown>
 
 /**
  * Hello: a phone the watch knows is taken with the address it has now — a push service gives a new one when it likes, and the
- * phone says so the next time the app opens. One it does not know waits if somebody pressed (`ask`), else is told it is off.
+ * phone says so the next time the app opens. One whose push service no longer knows its address is told to make a new one
+ * (`renew`): the phone cannot tell by itself, and would call itself on for ever. One the watch does not know waits if somebody
+ * pressed (`ask`), else is told it is off.
  */
 async function hello(said: Said, env: Env, at: number): Promise<[number, object]> {
   const { key, endpoint, p256dh, auth, name, ask } = said
@@ -61,15 +63,17 @@ async function hello(said: Said, env: Env, at: number): Promise<[number, object]
   const known = await db.prepare('SELECT * FROM phones WHERE key_hash = ?').bind(hash).first<PhoneRow>()
   const asking = known !== null && known.accepted_at === null
   if (known && !(asking && known.asked_at < at - WAITS && !ask)) {
+    if (known.gone_at !== null && known.endpoint === endpoint) return [200, { state: 'renew' }]
     await db.prepare('UPDATE phones SET endpoint = ?, p256dh = ?, auth = ?, name = ?, heard_at = ?, asked_at = ?, gone_at = NULL WHERE id = ?')
       .bind(endpoint, p256dh, auth, device, at, asking && ask ? at : known.asked_at, known.id).run()
     return [200, asking ? { state: 'waiting', code } : { state: 'on' }]
   }
   if (!ask) return [200, { state: 'off' }]
-  const waiting = await db.prepare('SELECT count(*) AS n FROM phones WHERE accepted_at IS NULL AND asked_at >= ?').bind(at - WAITS).first<number>('n')
-  if ((waiting ?? 0) >= ASKING) return [429, { error: 'too many are asking' }]
-  await db.prepare('INSERT INTO phones (name, key_hash, endpoint, p256dh, auth, asked_at, heard_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .bind(device, hash, endpoint, p256dh, auth, at, at).run()
+  await db.batch([
+    db.prepare('INSERT INTO phones (name, key_hash, endpoint, p256dh, auth, asked_at, heard_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(device, hash, endpoint, p256dh, auth, at, at),
+    db.prepare('DELETE FROM phones WHERE accepted_at IS NULL AND id NOT IN (SELECT id FROM phones WHERE accepted_at IS NULL ORDER BY asked_at DESC, id DESC LIMIT ?)').bind(ASKING),
+  ])
   return [200, { state: 'waiting', code }]
 }
 
@@ -80,19 +84,14 @@ async function off(said: Said, env: Env): Promise<[number, object]> {
   return [200, { state: 'off' }]
 }
 
-/** 收到, pressed on the phone. What it answers with came inside the encrypted notice; the problem is not rung about again. */
+/** 收到, pressed on the phone. What it answers with came inside the encrypted notice; what that one said is not rung about again. */
 async function seen(said: Said, env: Env, at: number): Promise<[number, object]> {
   const { notice, seen: token } = said
   if (typeof notice !== 'number' || !Number.isSafeInteger(notice) || typeof token !== 'string' || !KEY.test(token)) return [400, { error: 'not a notice' }]
   const right = await seenToken(env, notice)
   if (!right || !same(token, right)) return [403, { error: 'not this notice' }]
-  const row = await env.DB.prepare('SELECT * FROM notices WHERE id = ?').bind(notice).first<NoticeRow>()
-  if (!row) return [404, { error: 'no such notice' }]
-  await env.DB.batch([
-    env.DB.prepare('UPDATE notices SET seen_at = coalesce(seen_at, ?) WHERE id = ?').bind(at, notice),
-    env.DB.prepare('UPDATE incidents SET seen_at = coalesce(seen_at, ?) WHERE id = ?').bind(at, row.incident_id),
-  ])
-  return [200, { ok: true }]
+  const { meta } = await markSeen(env.DB, notice, at)
+  return meta.changes ? [200, { ok: true }] : [404, { error: 'no such notice' }]
 }
 
 export async function phone(request: Request, env: Env, at: number): Promise<Response> {

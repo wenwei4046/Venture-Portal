@@ -3,9 +3,9 @@ import type { Env } from './env'
 import { html, Html } from './html'
 import { codeOf } from './phone'
 import { NAME, PLACES, names } from './places'
-import { placesOf, type Problem } from './problem'
+import { beside, isSeen, placesOf, type Problem } from './problem'
 import { unasked } from './state'
-import { readProblems, readStandings, WAITS, type NoticeRow, type PhoneRow, type SendRow } from './store'
+import { readProblems, readStandings, WAITS, type PhoneRow, type SendRow } from './store'
 import { clock, day, evidence, lasted, promptOf, span, stamp } from './words'
 
 // The one page (/status). It stands by itself: nothing on it is fetched from Venture or from anybody else, because it is read
@@ -61,9 +61,13 @@ setTimeout(()=>{b.textContent=was},2000)})
 setInterval(()=>{if(!document.hidden&&!document.querySelector('details[open],textarea:not([hidden])'))location.reload()},60000)
 `
 
-interface Told {
-  notices: NoticeRow[]
-  sends: SendRow[]
+/** A phone's latest test, and how it went. */
+interface Tested {
+  phone_id: number
+  made_at: number
+  seen_at: number | null
+  ok: number | null
+  status: number | null
 }
 
 const button = (action: string, id: number, label: string, more: Html | string = '', main = false) =>
@@ -71,22 +75,22 @@ const button = (action: string, id: number, label: string, more: Html | string =
 const press = (id: number, doing: string, label: string, main = false) =>
   button('phone', id, label, html`<input type="hidden" name="do" value="${doing}">`, main)
 
-const SAID: Readonly<Record<string, string>> = { down: '停了', again: '再送一次', up: '恢复了' }
-
-/** 10:44 停了 → iPhone、Android */
-function toldWords(problem: Problem, told: Told, now: number): Html {
-  const lines = told.notices.filter((n) => n.incident_id === problem.id).map((n) => {
-    const sends = told.sends.filter((s) => s.notice_id === n.id)
-    const got = sends.filter((s) => s.ok).map((s) => s.phone)
-    const not = sends.filter((s) => !s.ok).map((s) => `${s.phone} 没有送到（${s.status ? `HTTP ${s.status}` : '连不上'}${s.reason ? ` ${s.reason}` : ''}，试了 ${s.tries} 次）`)
-    const nobody = !sends.length ? [n.done_at === null ? '还没有手机' : '没有送出'] : []
-    return html`<li>${stamp(n.sent_at ?? n.made_at, now)} ${SAID[n.kind]}：${[...(got.length ? [got.join('、')] : []), ...not, ...nobody].join('；')}</li>`
+/** 10:44 资料库停了：iPhone、Android；10:46 收到 */
+function toldWords(problem: Problem, sends: SendRow[], now: number): Html {
+  const lines = problem.notices.map((n) => {
+    const tries = sends.filter((s) => s.notice_id === n.id)
+    const got = tries.filter((s) => s.ok).map((s) => s.phone)
+    const not = tries.filter((s) => !s.ok).map((s) => `${s.phone} 没有送到（${s.status ? `HTTP ${s.status}` : '连不上'}${s.reason ? ` ${s.reason}` : ''}，试了 ${s.tries} 次）`)
+    const nobody = !tries.length ? [n.done_at === null ? '还没有手机' : '没有送出'] : []
+    const seen = n.seen_at === null ? [] : [`${stamp(n.seen_at, now)} 收到`]
+    return html`<li>${stamp(n.sent_at ?? n.made_at, now)} ${n.title.replace('Venture ', '')}：${[...(got.length ? [got.join('、')] : []), ...not, ...nobody, ...seen].join('；')}</li>`
   })
-  return html`<ul class="plain">${lines}${problem.seenAt === null ? '' : html`<li>${stamp(problem.seenAt, now)} 收到</li>`}</ul>`
+  return html`<ul class="plain">${lines}</ul>`
 }
 
-function details(problem: Problem, told: Told, env: Env, now: number): Html {
-  const causes = causesOf(problem, env)
+function details(problem: Problem, all: Problem[], sends: SendRow[], env: Env, now: number): Html {
+  const also = beside(problem, all)
+  const causes = causesOf(problem, env, also)
   const steps = problem.closedAt === null ? causes.flatMap((c) => c.press) : []
   const id = `prompt-${problem.id}`
   return html`
@@ -95,20 +99,18 @@ function details(problem: Problem, told: Told, env: Env, now: number): Html {
   ${problem.endedAt === null || problem.closedAt === null ? '' : html`<dt>恢复</dt><dd>${stamp(problem.endedAt, now)}</dd>`}
   <dt>原因</dt><dd>${causes.map((c) => html`<div>${causeWords(c)}</div>`)}</dd>
   ${steps.length ? html`<dt>要按</dt><dd><ol>${steps.map((s) => html`<li>${s.href ? html`<a href="${s.href}" target="_blank" rel="noopener noreferrer">${s.text}</a>` : s.text}</li>`)}</ol></dd>` : ''}
-  <dt>证据</dt><dd><ul class="plain">${evidence(problem, now).map((e) => html`<li>${e.what}：${e.words}</li>`)}</ul></dd>
-  <dt>通知</dt><dd>${toldWords(problem, told, now)}</dd>
+  <dt>证据</dt><dd><ul class="plain">${evidence(problem, now, also).map((e) => html`<li>${e.what}：${e.words}</li>`)}</ul></dd>
+  <dt>通知</dt><dd>${toldWords(problem, sends, now)}</dd>
 </dl>
 <div class="acts">
-  ${problem.closedAt === null && problem.seenAt === null ? button('seen', problem.id, '收到', '', true) : ''}
+  ${problem.closedAt === null && !isSeen(problem) ? button('seen', problem.notices.at(-1)!.id, '收到', '', true) : ''}
   <button type="button" data-copy="${id}">Copy prompt</button>
 </div>
-<textarea id="${id}" readonly hidden aria-label="Prompt">${promptOf(problem, causes, now)}</textarea>`
+<textarea id="${id}" readonly hidden aria-label="Prompt">${promptOf(problem, causes, now, also)}</textarea>`
 }
 
-function phoneRow(phone: PhoneRow, told: Told, now: number): Html {
-  const test = told.notices.find((n) => n.kind === 'test' && n.phone_id === phone.id)
-  const send = test && told.sends.find((s) => s.notice_id === test.id)
-  const tested = !test || !send ? '' : send.ok ? ` · 测试 ${stamp(test.made_at, now)} 送到${test.seen_at === null ? '' : `，${stamp(test.seen_at, now)} 收到`}` : ` · 测试没有送到（${send.status ? `HTTP ${send.status}` : '连不上'}）`
+function phoneRow(phone: PhoneRow, test: Tested | undefined, now: number): Html {
+  const tested = !test || test.ok === null ? '' : test.ok ? ` · 测试 ${stamp(test.made_at, now)} 送到${test.seen_at === null ? '' : `，${stamp(test.seen_at, now)} 收到`}` : ` · 测试没有送到（${test.status ? `HTTP ${test.status}` : '连不上'}）`
   return html`<div class="card row">
   <div><b>${phone.name}</b> ${phone.gone_at === null ? '' : html`<span class="chip bad">收不到了</span>`}<br><small>${stamp(phone.accepted_at!, now)} 加入${tested}</small></div>
   <div class="acts tight">${phone.gone_at === null ? press(phone.id, 'test', '测试') : ''}${press(phone.id, 'remove', '移除')}</div>
@@ -124,14 +126,14 @@ export async function statusPage(env: Env, now: number): Promise<Response> {
     readProblems(db, 'closed', PAST),
     db.prepare('SELECT * FROM phones ORDER BY id').all<PhoneRow>(),
   ])
-  const oldest = Math.min(...[...open, ...past].map((p) => p.id), Number.MAX_SAFE_INTEGER)
-  // What was said of the problems shown, and each phone's latest test.
-  const shown = `SELECT id FROM notices WHERE incident_id >= ?1 OR id IN (SELECT max(id) FROM notices WHERE kind = 'test' GROUP BY phone_id)`
-  const [notices, sends] = await db.batch([
-    db.prepare(`SELECT * FROM notices WHERE id IN (${shown}) ORDER BY id`).bind(oldest),
-    db.prepare(`SELECT * FROM sends WHERE notice_id IN (${shown})`).bind(oldest),
+  const all = [...open, ...past]
+  const [told, tests] = await db.batch([
+    db.prepare('SELECT s.* FROM notices n CROSS JOIN sends s ON s.notice_id = n.id WHERE n.incident_id >= ?').bind(Math.min(...all.map((p) => p.id), Number.MAX_SAFE_INTEGER)),
+    db.prepare(`SELECT n.phone_id, n.made_at, n.seen_at, s.ok, s.status FROM phones p
+                 CROSS JOIN notices n ON n.id = (SELECT max(id) FROM notices WHERE kind = 'test' AND phone_id = p.id) LEFT JOIN sends s ON s.notice_id = n.id`),
   ])
-  const told = { notices: notices!.results as unknown as NoticeRow[], sends: sends!.results as unknown as SendRow[] }
+  const sends = told!.results as unknown as SendRow[]
+  const tested = tests!.results as unknown as Tested[]
   const mine = phones.results.filter((p) => p.accepted_at !== null)
   const asking = phones.results.filter((p) => p.accepted_at === null && p.asked_at >= now - WAITS)
   const checked = last === null ? null : last * 60_000
@@ -152,15 +154,15 @@ export async function statusPage(env: Env, now: number): Promise<Response> {
   })}</section>
 
 ${open.length ? html`<h3>现在</h3>` : ''}
-${open.map((p) => html`<article class="card"><div class="row"><h2>${names(placesOf(p))}</h2><span class="chip bad">停了 ${lasted(p, now)}</span></div>${details(p, told, env, now)}</article>`)}
+${open.map((p) => html`<article class="card"><div class="row"><h2>${names(placesOf(p))}</h2><span class="chip bad">停了 ${lasted(p, now)}</span></div>${details(p, all, sends, env, now)}</article>`)}
 
 <h3>手机</h3>
 ${mine.some((p) => p.gone_at === null) ? '' : html`<p><span class="chip bad">没有手机会收到通知</span></p>`}
 ${asking.map((p) => html`<div class="card row"><div><b>${p.name}</b> 要加入<br><span class="code">${codeOf(p.key_hash)}</span></div><div class="acts tight">${press(p.id, 'accept', '是我的', true)}${press(p.id, 'remove', '不是')}</div></div>`)}
-${mine.map((p) => phoneRow(p, told, now))}
+${mine.map((p) => phoneRow(p, tested.find((t) => t.phone_id === p.id), now))}
 
 ${past.length ? html`<h3>之前</h3>` : ''}
-${past.map((p) => html`<details class="card"><summary>${stamp(p.startedAt, now)} · ${names(placesOf(p))} · ${span((p.endedAt ?? p.startedAt) - p.startedAt)}</summary>${details(p, told, env, now)}</details>`)}
+${past.map((p) => html`<details class="card"><summary>${stamp(p.startedAt, now)} · ${names(placesOf(p))} · ${span((p.endedAt ?? p.startedAt) - p.startedAt)}</summary>${details(p, all, sends, env, now)}</details>`)}
 `
   const nonce = crypto.randomUUID()
   const page = html`<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>${title} · Venture 看守</title><style nonce="${nonce}">${new Html(STYLE)}</style></head><body><main>${body}</main><script nonce="${nonce}">${new Html(SCRIPT)}</script></body></html>`

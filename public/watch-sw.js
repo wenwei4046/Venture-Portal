@@ -9,8 +9,8 @@
  * It works with Venture down. A notice is drawn from the push alone — its two pictures are written into this file, because
  * Chrome shows nothing until a notice's pictures have answered — and the page a tap opens is made here, on the phone.
  *
- * A push always shows something, and nothing that can fail stands before it: an iPhone counts silent pushes against the whole
- * app, and would take the portal's own notifications away with these.
+ * A push always shows something, and nothing that can fail or hang stands before it: an iPhone counts silent pushes against the
+ * whole app, and would take the portal's own notifications away with these.
  */
 const HERE = '/outage-alerts/'
 const KEPT = 'vp-outage-alerts-v1'
@@ -59,24 +59,47 @@ self.addEventListener('push', (event) => {
 async function ring(msg) {
   const watch = msg.watch && typeof msg.watch === 'object' ? msg.watch : {}
   const url = placeOf(msg.url)
+  const tag = text(msg.tag) || 'watch'
+  const again = await Promise.race([isKept(msg), after(1000)])
+  const shown = crypto.randomUUID()
   await self.registration.showNotification(text(msg.title) || 'Venture 看守', {
     body: text(msg.body),
     icon: ICON,
     badge: BADGE,
-    // One problem is one notice: the second ring, and its end, take its place — and ring again.
-    tag: text(msg.tag) || 'watch',
-    renotify: true,
+    // One problem is one notice: whatever is said of it next takes its place — and rings again.
+    tag,
+    renotify: !again,
+    silent: again,
     // For an iPhone to open by itself (sw.js › navigate); it draws no buttons.
     navigate: url,
     actions: text(watch.seen) ? [{ action: 'seen', title: '收到' }] : [],
-    data: { url, watch },
+    data: { url, watch, shown },
   })
+  // It has been shown: should one of these fail, an old notice stays, or the page a tap opens says less.
+  await tryTo(() => keep(msg))
+  await tryTo(async () => {
+    // An iPhone knows no tags: there the last one would still say 停了 beside this one.
+    for (const old of await self.registration.getNotifications({ tag })) if (!old.data || old.data.shown !== shown) old.close()
+  })
+}
+
+const after = (ms) => new Promise((done) => setTimeout(() => done(false), ms))
+const tryTo = async (work) => {
   try {
-    await keep(msg)
+    return await work()
   } catch {
-    // The page a tap opens will say less. The notice has been shown.
+    return false
   }
 }
+
+/**
+ * The very same notice once more: the watch never heard that the first was taken, so it sent it again. It is shown, as every
+ * push must be, but does not ring twice. Whatever cannot be told at once rings.
+ */
+const isKept = (msg) => tryTo(async () => {
+  const kept = await (await caches.open(KEPT)).match(keptAt(msg.id))
+  return !!kept && (await kept.text()) === JSON.stringify(msg)
+})
 
 const keptAt = (id) => new URL(`${HERE}notice/${encodeURIComponent(text(id))}`, self.location.origin).href
 

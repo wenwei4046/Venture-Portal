@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, it, vi } from 'vitest'
 import { b64url } from '../../src/lib/push/webpush'
-import { ask, isServiceKey, TIMEOUT } from '../src/check'
+import { ask, isPublicKey, TIMEOUT } from '../src/check'
 import { PLACES, type Place } from '../src/places'
 import { late, lost, says, WELL } from './world'
 
@@ -63,17 +63,22 @@ describe('no answer', () => {
   })
 })
 
-describe('the service role’s key', () => {
-  it('is known by its shape', () => {
-    expect(isServiceKey(['sb', 'secret', 'abc'].join('_'))).toBe(true)
-    expect(isServiceKey(jwt('service_role'))).toBe(true)
-    expect(isServiceKey(jwt('anon'))).toBe(false)
-    expect(isServiceKey('sb_publishable_abc')).toBe(false)
+describe('the key', () => {
+  const secret = ['sb', 'secret', 'abc'].join('_')
+
+  it('is the one every browser holds, in its new shape or its old', () => {
+    expect([isPublicKey('sb_publishable_abc'), isPublicKey(jwt('anon'))]).toEqual([true, true])
+    for (const key of [secret, jwt('service_role'), jwt('authenticated'), 'a.b.c', 'words', '']) expect(isPublicKey(key)).toBe(false)
   })
 
-  it('is never sent: put in by mistake, or missing, the place is not asked', async () => {
+  it('may have a blank or a line’s end about it, as a pasted one does', async () => {
+    const sent = vi.fn(async (_: unknown, init: RequestInit) => (new Headers(init.headers).get('apikey') === 'sb_publishable_abc' ? Response.json({ version: 'v2' }) : new Response(null, { status: 401 })))
+    expect(await ask('auth', { ...env, SUPABASE_ANON_KEY: ' sb_publishable_abc\n' }, sent as unknown as typeof fetch)).toMatchObject({ ok: true })
+  })
+
+  it('the service role’s is never sent, blank before it or not; with it, or none, the place is not asked', async () => {
     const fetcher = vi.fn()
-    for (const key of [jwt('service_role'), undefined]) {
+    for (const key of [jwt('service_role'), secret, ` ${secret}`, `\n${secret}`, undefined]) {
       for (const place of ['auth', 'db'] as const) {
         expect(await ask(place, { ...env, SUPABASE_ANON_KEY: key }, fetcher)).toEqual({ ok: false, ms: 0, why: 'key' })
       }

@@ -14,7 +14,7 @@ const MESSAGE = {
   title: 'Venture 资料库停了',
   body: '10:43 开始。可能是整台 Supabase 机器停了。',
   url: '/outage-alerts/?n=7',
-  tag: 'watch:30000043',
+  tag: 'watch-30000043',
   id: '7',
   watch: { home: HOME, notice: 7, seen: 'a-token' },
 }
@@ -22,9 +22,11 @@ const MESSAGE = {
 type Event = Record<string, unknown>
 type Shown = { title: string; options: Record<string, unknown> }
 
-function worker(fetcher = vi.fn(async (_url: string, _init?: RequestInit) => new Response('{"ok":true}'))) {
+/** `tags`: whether a notice takes the place of the last of its tag, as on Android — an iPhone lets them pile up. */
+function worker(fetcher = vi.fn(async (_url: string, _init?: RequestInit) => new Response('{"ok":true}')), { tags = true } = {}) {
   const listeners: Record<string, (event: Event) => void> = {}
   const shown: Shown[] = []
+  let tray: Shown[] = []
   const store = new Map<string, string>()
   const cache = {
     put: async (key: string, res: Response) => void store.set(key, await res.text()),
@@ -36,7 +38,16 @@ function worker(fetcher = vi.fn(async (_url: string, _init?: RequestInit) => new
   const clients = { openWindow: vi.fn(async (_url: string) => null), claim: vi.fn() }
   const self = {
     addEventListener: (type: string, fn: (event: Event) => void) => { listeners[type] = fn },
-    registration: { showNotification: vi.fn(async (title: string, options: Record<string, unknown>) => void shown.push({ title, options })) },
+    registration: {
+      showNotification: vi.fn(async (title: string, options: Record<string, unknown>) => {
+        const notice = { title, options }
+        shown.push(notice)
+        // The newest first, as iOS lists them; nothing here may lean on the order.
+        tray = [notice, ...tray.filter((n) => !tags || n.options.tag !== options.tag)]
+      }),
+      getNotifications: vi.fn(async ({ tag }: { tag: string }) =>
+        tray.filter((n) => n.options.tag === tag).map((n) => ({ data: n.options.data, close: () => { tray = tray.filter((x) => x !== n) } }))),
+    },
     clients,
     location: { origin: ORIGIN },
     skipWaiting: vi.fn(),
@@ -49,7 +60,9 @@ function worker(fetcher = vi.fn(async (_url: string, _init?: RequestInit) => new
     return work
   }
   return {
-    shown, store, caches, clients, fetcher,
+    shown, store, caches, cache, clients, fetcher, registration: self.registration,
+    /** What still stands on the phone. */
+    tray: () => tray.map((n) => n.title),
     push: (data: unknown) => fire('push', { data: data === undefined ? null : { json: () => { if (data instanceof Error) throw data; return data } } }),
     tap: (data: unknown, action = '') => fire('notificationclick', { action, notification: { close: vi.fn(), data } }),
     async open(path: string, mode = 'navigate') {
@@ -65,10 +78,10 @@ describe('a push', () => {
     expect(w.shown).toEqual([{
       title: MESSAGE.title,
       options: expect.objectContaining({
-        body: MESSAGE.body, tag: MESSAGE.tag, renotify: true,
+        body: MESSAGE.body, tag: MESSAGE.tag, renotify: true, silent: false,
         navigate: `${ORIGIN}/outage-alerts/?n=7`,
         actions: [{ action: 'seen', title: '收到' }],
-        data: { url: `${ORIGIN}/outage-alerts/?n=7`, watch: MESSAGE.watch },
+        data: { url: `${ORIGIN}/outage-alerts/?n=7`, watch: MESSAGE.watch, shown: expect.any(String) as string },
       }),
     }])
   })
@@ -83,11 +96,44 @@ describe('a push', () => {
     }
   })
 
-  it('is shown before anything else is tried, and still when the phone keeps nothing', async () => {
+  it('is shown, and rings, when the phone’s storage fails or never answers', async () => {
+    for (const open of [() => Promise.reject(new Error('storage is full')), () => new Promise<never>(() => undefined)]) {
+      const w = worker()
+      w.caches.open.mockImplementation(open)
+      void w.push(MESSAGE)
+      await vi.waitFor(() => expect(w.shown).toHaveLength(1), { timeout: 3000 })
+      expect(w.shown[0].options).toMatchObject({ renotify: true, silent: false })
+    }
+  })
+
+  // The watch sends a notice again when it never heard that the first was taken (2027-01-01).
+  it('the very same one twice is shown twice and rings once; the next word of it rings', async () => {
     const w = worker()
-    w.caches.open.mockRejectedValue(new Error('storage is full'))
     await w.push(MESSAGE)
-    expect(w.shown).toHaveLength(1)
+    await w.push(MESSAGE)
+    await w.push({ ...MESSAGE, id: '8', title: '还没好：Venture 资料库' })
+    expect(w.shown.map((n) => [n.options.silent, n.options.renotify])).toEqual([[false, true], [true, false], [false, true]])
+    // A watch begun afresh counts its notices from one again: another word under a number the phone has kept is no repeat.
+    await w.push({ ...MESSAGE, body: '23:10 开始。' })
+    expect(w.shown.at(-1)!.options.silent).toBe(false)
+  })
+
+  it('takes the last one’s place — on an iPhone too, which knows no tags', async () => {
+    for (const tags of [true, false]) {
+      const w = worker(undefined, { tags })
+      await w.push({ ...MESSAGE, id: '5', tag: 'watch-29999999', title: 'Venture 网页停了' })
+      await w.push(MESSAGE)
+      await w.push(MESSAGE)
+      await w.push({ ...MESSAGE, id: '8', title: 'Venture 资料库恢复了' })
+      expect(w.tray()).toEqual(['Venture 资料库恢复了', 'Venture 网页停了'])
+    }
+  })
+
+  it('an old notice that will not go does not keep the new one from being kept', async () => {
+    const w = worker()
+    w.registration.getNotifications.mockRejectedValue(new Error('not here'))
+    await w.push(MESSAGE)
+    expect(w.store.size).toBe(1)
   })
 
   // Chrome shows a notice only once its pictures have answered, and waits for a server that does not.

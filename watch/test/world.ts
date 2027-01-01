@@ -6,6 +6,7 @@ import { minute } from '../src/minute'
 import type { Place } from '../src/places'
 import { sha256 } from '../src/phone'
 import type { WatchMessage } from '../src/push'
+import { markSeen } from '../src/store'
 
 /** 1 Jan 2027, 10:43 in the office. */
 export const T0 = Date.UTC(2027, 0, 1, 2, 43)
@@ -110,6 +111,8 @@ export async function makeWorld() {
     },
     /** What the phones were told, newest last. */
     titles: () => rang.map((r) => r.message.title),
+    /** 收到, on the last notice a phone was told of — or on the nth. */
+    press: (n = -1) => markSeen(e.DB, rang.at(n)!.message.watch.notice, now),
   }
 }
 export type World = Awaited<ReturnType<typeof makeWorld>>

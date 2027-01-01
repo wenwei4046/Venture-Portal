@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import worker from '../src/index'
+import { minute } from '../src/minute'
 import { codeOf, sha256 } from '../src/phone'
 import { seenToken } from '../src/push'
 import { late, makePhone, makeWorld, MIN, T0, type Phone, type World } from './world'
@@ -57,9 +58,14 @@ describe('a phone asks', () => {
     expect(await rows()).toHaveLength(1)
   })
 
-  it('five strangers at once and no more', async () => {
-    for (let i = 0; i < 5; i++) expect((await hello(await makePhone(), { ask: true })).status).toBe(200)
-    expect((await hello(phone, { ask: true })).status).toBe(429)
+  it('a crowd of strangers does not keep the owner’s out: the five newest wait', async () => {
+    for (let i = 0; i < 9; i++) expect((await hello(await makePhone('Android'), { ask: true })).status).toBe(200)
+    expect((await hello(phone, { ask: true })).body).toMatchObject({ state: 'waiting' })
+    expect((await rows()).map((p) => p.name)).toEqual(['Android', 'Android', 'Android', 'Android', 'iPhone'])
+    // Nor do they push out one that was accepted.
+    await accept()
+    for (let i = 0; i < 9; i++) await hello(await makePhone(), { ask: true })
+    expect((await hello(phone)).body).toEqual({ state: 'on' })
   })
 })
 
@@ -76,12 +82,44 @@ describe('the phone’s push address changes', () => {
     expect(w.rang).toHaveLength(1)
   })
 
-  it('a phone its push service had forgotten is back as it says hello', async () => {
+  // Until 2027-01-01 the same dead address was taken back at each open: both screens said "on", and no outage ever rang.
+  it('a dead address is not taken back: the phone is told to make a new one — and is rung with it, hours into the outage', async () => {
     await hello(phone, { ask: true })
     await accept()
-    await w.env.DB.prepare('UPDATE phones SET gone_at = 1').run()
-    await hello(phone)
-    expect(await rows()).toMatchObject([{ gone_at: null }])
+    w.phones.push(phone)
+    w.push.reply = (p) => new Response(null, { status: p === phone ? 410 : 201 })
+    w.answers.db = late
+    await w.minutes(3)
+    expect(await rows()).toMatchObject([{ gone_at: T0 + MIN }])
+    for (const ask of [false, true]) expect((await hello(phone, { ask })).body).toEqual({ state: 'renew' })
+    expect(await rows()).toMatchObject([{ gone_at: T0 + MIN }])
+    await w.minutes(180)
+    expect(w.rang).toEqual([])
+
+    const renewed = { ...(await makePhone()), key: phone.key }
+    w.phones.push(renewed)
+    expect((await hello(renewed)).body).toEqual({ state: 'on' })
+    expect(await rows()).toMatchObject([{ endpoint: renewed.endpoint, gone_at: null }])
+    await w.minutes(1)
+    expect(w.titles()).toEqual(['Venture 资料库停了'])
+  })
+
+  it('a new address that arrives while the old one is being refused stays good', async () => {
+    await hello(phone, { ask: true })
+    await accept()
+    const renewed = { ...(await makePhone()), key: phone.key }
+    w.phones.push(renewed)
+    w.answers.db = late
+    await minute(w.env, T0, w.fetcher)
+    const refusedLate = (async (input: RequestInfo, init?: RequestInit) => {
+      if (String(input) !== phone.endpoint) return w.fetcher(input, init)
+      await hello(renewed)
+      return new Response(null, { status: 410 })
+    }) as typeof fetch
+    await minute(w.env, T0 + MIN, refusedLate)
+    expect(await rows()).toMatchObject([{ endpoint: renewed.endpoint, gone_at: null }])
+    await minute(w.env, T0 + 2 * MIN, w.fetcher)
+    expect(w.titles()).toEqual(['Venture 资料库停了'])
   })
 
   it('nobody can move it without the phone’s own key', async () => {
@@ -120,7 +158,7 @@ describe('收到 on the phone', () => {
     expect((await post('seen', { notice, seen: other })).status).toBe(403)
     expect((await post('seen', { notice: notice + 1, seen: other })).status).toBe(404)
     expect((await post('seen', { notice, seen: seen!.slice(0, 42) })).status).toBe(400)
-    expect(await w.env.DB.prepare('SELECT seen_at FROM incidents').first('seen_at')).toBeNull()
+    expect(await w.env.DB.prepare('SELECT seen_at FROM notices').first('seen_at')).toBeNull()
   })
 })
 

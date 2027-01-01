@@ -34,7 +34,8 @@ const MACHINE = '查 Supabase 的 edge_logs（是不是同一分钟全部变 522
 const HELD = '查 pg_stat_activity：postgrest 的连线是不是全卡在同一个 function；再看 pg_stat_database 的 xact_rollback 有没有一直涨。8 Dec 2026 就是这样：function 自己 raise 40001，PostgREST 无限重跑（permissions.md › A REFUSAL IS NEVER 40001）。'
 const SERVER = '查 Vercel 的 runtime errors，和停之前最后一个 production deployment 改了什么。'
 
-function supabase(auth: Part | undefined, db: Part | undefined, at: Addresses): Cause {
+/** `both`: the sign-in and the database are down at the same time, be it in two problems. */
+function supabase(auth: Part | undefined, db: Part | undefined, both: boolean, at: Addresses): Cause {
   const project = `https://supabase.com/dashboard/project/${new URL(at.SUPABASE_URL).hostname.split('.')[0]}`
   const restart: Press = { text: '再等 2 分钟；没有自己好，就按 Supabase → Project Settings → General → Restart project', href: `${project}/settings/general` }
   // The repair is in the code; this only brings Venture back until it is made.
@@ -60,7 +61,7 @@ function supabase(auth: Part | undefined, db: Part | undefined, at: Addresses): 
   if (coded(db, /^PGRST003$/)) {
     return { sure: true, text: '资料库的连线全被占住（PGRST003）', press: [meanwhile], look: HELD }
   }
-  if (auth && db) {
+  if (both) {
     return { sure: false, text: '整台 Supabase 机器停了，像 12 Dec 2026 那次', press: [restart, status], look: MACHINE }
   }
   if (coded(db, /^PGRST00[012]$/)) {
@@ -76,6 +77,8 @@ function portal(web: Part, problem: Problem, at: Addresses): Cause {
   const fresh = newBuildBefore(problem)
   const vercel = 'https://vercel.com/dashboard'
   const rollback: Press = { text: 'Vercel → venture-portal → Production Deployment → Instant Rollback → Continue → Confirm Rollback', href: vercel }
+  // A build that never answered once has told the watch nothing of itself: only Vercel's own list can say it is new.
+  const ifNew: Press = { text: 'Vercel → venture-portal → Deployments：停之前刚有新的上线，就按 Instant Rollback', href: vercel }
 
   if (coded(web, /^DEPLOYMENT_(DISABLED|PAUSED)$/)) {
     return { sure: true, text: 'Vercel 停了这个 project', press: [{ text: 'Vercel → venture-portal，看最上面的提示；多半是 Billing 或 Usage', href: vercel }], look: '查 Vercel 的 billing 和用量。' }
@@ -95,7 +98,7 @@ function portal(web: Part, problem: Problem, at: Addresses): Cause {
   if (coded(web, /FUNCTION_|^MIDDLEWARE_|^NO_RESPONSE/) || answered(web, 500, 519)) {
     return fresh
       ? { sure: false, text: '新的 build 坏了', press: [rollback], look: SERVER }
-      : { sure: false, text: 'portal 的 server 出错（code 或 env）', press: [], look: SERVER }
+      : { sure: false, text: 'portal 的 server 出错（code 或 env），或刚上线的 build 坏了', press: [ifNew], look: SERVER }
   }
   if (coded(web, /^1016$/) || answered(web, 530)) {
     return { sure: false, text: 'houzsventure.com 的 DNS 或 domain 出了问题', press: [{ text: 'Cloudflare → houzsventure.com → DNS，看 erp 那一行', href: 'https://dash.cloudflare.com' }], look: '查 erp.houzsventure.com 的 DNS 记录和 domain 到期日。' }
@@ -103,8 +106,8 @@ function portal(web: Part, problem: Problem, at: Addresses): Cause {
   return { sure: false, text: 'Vercel 停了或很慢', press: [{ text: '看 Vercel 有没有公布故障', href: 'https://www.vercel-status.com' }, ...(fresh ? [rollback] : [])], look: SERVER }
 }
 
-/** The problem's causes: Supabase's, the portal's, or one for the lot. */
-export function causesOf(problem: Problem, at: Addresses): Cause[] {
+/** The problem's causes: Supabase's, the portal's, or one for the lot. `also`: what was down beside it (problem.ts › beside). */
+export function causesOf(problem: Problem, at: Addresses, also: readonly Part[] = []): Cause[] {
   const part = (place: Part['place']) => problem.parts.find((p) => p.place === place)
   const [web, auth, db] = [part('web'), part('auth'), part('db')]
   if (web && auth && db && problem.parts.every((p) => p.saw.every(silent))) {
@@ -115,7 +118,10 @@ export function causesOf(problem: Problem, at: Addresses): Cause[] {
       look: '先从这台电脑问同样三个地址，确认是 Venture 停还是看守自己。',
     }]
   }
-  return [...(auth || db ? [supabase(auth, db, at)] : []), ...(web ? [portal(web, problem, at)] : [])]
+  // Of the other problem's place only that it was silent too: a reason of its own is that problem's.
+  const beside = (place: Part['place']) => also.some((p) => p.place === place && p.saw.every(silent))
+  const both = (auth !== undefined || beside('auth')) && (db !== undefined || beside('db'))
+  return [...(auth || db ? [supabase(auth, db, both, at)] : []), ...(web ? [portal(web, problem, at)] : [])]
 }
 
 /** 可能是 in front of whatever the answers did not say themselves. */

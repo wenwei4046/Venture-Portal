@@ -5,7 +5,7 @@ export interface Env {
   PORTAL_URL: string
   PORTAL_ORIGINS: string
   SUPABASE_URL: string
-  /** The publishable key every browser already holds. Never the service role's: check.ts refuses to send one. */
+  /** The publishable key every browser already holds. check.ts sends no other. */
   SUPABASE_ANON_KEY?: string
   /** The watch's own push identity — not the portal's, whose key also opens the portal's push outbox. */
   WATCH_VAPID_PUBLIC_KEY?: string
