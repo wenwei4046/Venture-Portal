@@ -621,4 +621,76 @@ await boss("SELECT showroom_log_shop_set('CKJ', 'sheet')")
 await refuses(connect('CKJ', 'PJ'), /Switch its link on first/, 'not while its visits come from the sheet')
 await boss("SELECT showroom_log_shop_set('CKJ', 'link')")
 
+// ── The sheet is gone through when something changed (20270102030000) ──
+{
+  const SEEN = '20270102030000_sheet_written_when_it_changes.sql'
+  const body = async () => (await q("SELECT md5(prosrc) m FROM pg_proc WHERE oid = 'public.report_sheet_save(text, text, jsonb, text)'::regprocedure"))[0].m
+  check(await body(), 'f5dbd8ad1ab9560215eaa51e6909c194', 'production’s own body before it')
+  await db.exec(await file(SEEN))
+  const made = await body()
+  await db.exec(await file(SEEN))
+  check([await body(), made === 'f5dbd8ad1ab9560215eaa51e6909c194'], [made, false], 'whole, twice')
+
+  await boss("SELECT showroom_log_shop_set('PJ', 'sheet')")
+  await q('DELETE FROM lead_visits WHERE outlet_id = $1', [id(3)])
+  // The two walk-ins are the same to the letter: written in one read, they have no order between them, and the next may take one for the other.
+  const walkIn = line({ phone: '', name: 'N/A', products: 'Sofa' })
+  const rows = [line({ phone: '0166666661', name: 'Ah Meng' }), walkIn, walkIn, line({ phone: '0166666662', visitOn: 'soon' })]
+  const whole = async (r = rows) => (await as('service_role', '', `SELECT report_sheet_save('cron', 'PJ', $1, NULL) r`, [JSON.stringify(r.map((p, i) => ({ line: i + 2, p })))]))[0].r
+  // A row gone through is locked, and the lock's number stays on it: the same numbers after as before, and nobody went through them.
+  const locks = async () => JSON.stringify(await q('SELECT id, xmax::text x, updated_at u FROM lead_visits WHERE outlet_id = $1 ORDER BY id', [id(3)]))
+  const read = async r => { const before = await locks(), a = await whole(r); return [a.added, a.updated, a.unchanged, a.failed.length, (await locks()) === before ? 'passed by' : 'gone through'] }
+  const branch = async () => (await q("SELECT sheet_synced_at s, sheet_sync_error e, sheet_seen ->> 'at' seen FROM report_branches WHERE id = 'PJ'"))[0]
+
+  check([await read(), await read()], [[3, 0, 0, 1, 'gone through'], [0, 0, 3, 1, 'gone through']], 'written, then looked at once more')
+  const said = await whole(), at = (await branch()).s
+  check([await read(), await whole()], [[0, 0, 3, 1, 'passed by'], said], 'the same sheet: no row gone through, and the same answer, the row that is refused with its line')
+  check((await branch()).s > at, true, 'and it says when it was last looked at')
+
+  // One cell.
+  const changed = [{ ...rows[0], remarks: 'wants it by March' }, ...rows.slice(1)]
+  check([await read(changed), await read(changed), await read(changed)], [[0, 1, 2, 1, 'gone through'], [0, 0, 3, 1, 'gone through'], [0, 0, 3, 1, 'passed by']], 'one cell changed is written once')
+  check((await q("SELECT remarks FROM lead_visits WHERE phone = '0166666661'"))[0].remarks, 'wants it by March', 'with its words')
+
+  // What changes here and not in the sheet is seen at the very next read, as it was.
+  const quiet = async what => check([await read(changed), await read(changed)].map(x => x[4]), ['gone through', 'passed by'], 'quiet again after ' + what)
+  await q("UPDATE lead_visits SET remarks = 'by hand' WHERE phone = '0166666661'")
+  check((await read(changed)).slice(0, 3), [0, 1, 2], 'corrected by hand: the sheet’s words again')
+  await quiet('a correction')
+  await q("UPDATE lead_visits SET deleted_at = now() WHERE phone = '0166666661'")
+  check((await read(changed)).slice(0, 3), [1, 0, 2], 'deleted by hand: back')
+  await quiet('a deletion')
+  const whose = async () => (await q("SELECT contact_id FROM lead_visits WHERE phone = '0166666661' AND deleted_at IS NULL"))[0].contact_id
+  await q("INSERT INTO lead_contacts VALUES ($1, '0155555555', false, now())", [id(61)])
+  check((await read(changed))[4], 'passed by', 'somebody else’s phone in Lead View changes nothing')
+  await q("INSERT INTO lead_contacts VALUES ($1, '0166666661', false, now() - interval '2 days')", [id(62)])
+  check([(await read(changed)).slice(0, 3), await whose()], [[0, 1, 2], id(62)], 'the customer gives their phone in a chat: theirs at once')
+  await quiet('a phone')
+  await q("INSERT INTO lead_contacts VALUES ($1, '0166666661', false, now())", [id(63)])
+  check([(await read(changed)).slice(0, 3), await whose()], [[0, 1, 2], id(63)], 'two chats with the phone: the one who wrote last')
+  await quiet('a second chat')
+  const later = [...changed, line({ phone: '0166666663', name: 'Of the link’s days', visitOn: ago(2) })]
+  await q("UPDATE showroom_log_shops SET log = 'link', link_from = $1 WHERE id = 'PJ'", [ago(3)])
+  check([await read(later), await read(later)].map(x => x.slice(0, 3)), [[0, 0, 4], [0, 0, 4]], 'on its link from a day: that day’s row is left')
+  check((await read(later))[4], 'passed by', 'and passed by')
+  await boss("SELECT showroom_log_shop_set('PJ', 'sheet')")
+  check((await read(later)).slice(0, 3), [1, 0, 3], 'back on its sheet: the row comes, though the sheet is the same')
+  check([await read(later), await read(later)].map(x => x[4]), ['gone through', 'passed by'], 'quiet again')
+
+  // Once a day, after a failure, and for a person.
+  await q("UPDATE report_branches SET sheet_seen = jsonb_set(sheet_seen, '{at}', to_jsonb(now() - interval '25 hours')) WHERE id = 'PJ'")
+  check([await read(later), await read(later)], [[0, 0, 4, 1, 'gone through'], [0, 0, 4, 1, 'passed by']], 'whole once a day')
+  await as('service_role', '', "SELECT report_sheet_save('cron', 'PJ', '[]', 'Google Sheets did not answer.')")
+  check([(await branch()).e, await read(later), (await branch()).e], ['Google Sheets did not answer.', [0, 0, 4, 1, 'passed by'], ''], 'unreadable once, and read again: nothing was lost, so nothing to write')
+  await db.exec(`CREATE FUNCTION trip() RETURNS trigger LANGUAGE plpgsql AS $t$ BEGIN RAISE EXCEPTION 'the database fell over'; END $t$; CREATE TRIGGER trip BEFORE INSERT ON lead_visits FOR EACH ROW EXECUTE FUNCTION trip()`)
+  const more = [...later, line({ phone: '0166666664', name: 'Not kept yet' })]
+  await refuses(whole(more), /fell over/, 'a save that fails')
+  await db.exec('DROP TRIGGER trip ON lead_visits; DROP FUNCTION trip()')
+  check([await read(more), await read(more), await read(more)].map(x => [x[0], x[4]]), [[1, 'gone through'], [0, 'gone through'], [0, 'passed by']], 'is made again at the next read')
+  const person = async () => { const before = await locks(); await as('authenticated', 'leads.edit', `SELECT report_sheet_save(NULL, 'PJ', $1, NULL) r`, [JSON.stringify(more.map((p, i) => ({ line: i + 2, p })))]); return (await locks()) === before }
+  check([await person(), (await branch()).seen, (await read(more))[4]], [false, null, 'gone through'], 'Sync now goes through every row, and so does the read after it')
+  check((await q("SELECT prosecdef d, has_function_privilege('anon', oid, 'execute') n, has_function_privilege('authenticated', oid, 'execute') a FROM pg_proc WHERE oid = 'public.report_sheet_save(text, text, jsonb, text)'::regprocedure"))[0].d, true, 'made again as it was')
+  await boss("SELECT showroom_log_shop_set('PJ', 'link')")
+}
+
 console.log(`showroom visit link: ${checks} checks passed`)
