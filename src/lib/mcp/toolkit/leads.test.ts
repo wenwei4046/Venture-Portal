@@ -164,6 +164,20 @@ describe('one conversation', () => {
   })
 })
 
+describe('the showrooms’ visits', () => {
+  // 1 Jan 2027, the owner: "都要读得到快选、打的字 … 现在 Remarks 和原因合起来只给 160 个字，不够就加长".
+  it('say why, pressed and in words, apart from the remarks and from what was said before', async () => {
+    const long = '要量尺寸。'.repeat(90)
+    const visit = { id: 'v1', outletId: 'o2', visitOn: '2026-12-20', name: 'Mdm Lee', phone: '0171234567', salesPerson: 'Ben', brand: '2990s', source: 'facebook', products: 'Bed', remarks: 'Came with her son', priceOffered: null, status: 'close_sales', purchaseOn: '2026-12-26',
+      orderNo: 'SO-1', items: 'Bed', sales: 2990, repeat: false, purchaseReason: long, purchaseRemarks: '', whys: [{ status: 'close_sales', picks: ['优惠', '款式喜欢'], said: long }, { status: 'follow_up', on: '2026-12-20', picks: ['价钱'], said: '要问家人' }], contactId: null, createdBy: '', updatedBy: '', updatedAt: '' }
+    answers = { ...ANSWERS, lead_visits: [visit, { ...visit, id: 'v2', name: 'N/A', status: 'not_buying', purchaseOn: null, sales: null, purchaseReason: '', whys: [] }] }
+    const { rows } = await ask('lead_showroom_visits')
+    expect(rows[0]).toMatchObject({ why: ['优惠', '款式喜欢'], why_in_their_words: long, why_before: [{ status: 'Follow up', on: '2026-12-20', why: ['价钱'], in_their_words: '要问家人' }], remarks: 'Came with her son' })
+    for (const k of ['why', 'why_in_their_words', 'why_before']) expect(rows[1]).not.toHaveProperty(k)
+    expect((await ask('lead_showroom_visits', { search: '要问家人' })).rows.map(r => r.id)).toEqual(['v1'])
+  })
+})
+
 describe('Insight', () => {
   it('divides by the ad spend only when every day of it was read from Meta', async () => {
     answers = { ...ANSWERS, lead_overview: overview(26) }

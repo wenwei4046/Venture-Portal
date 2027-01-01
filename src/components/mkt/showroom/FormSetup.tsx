@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { CORE, FIXED, hasChoices, moved, placesOf, type FieldDraft, type SetupField } from '@/lib/showroom-log/admin'
-import { KINDS, SOLD, SOURCES, type LogKind, type LogSection } from '@/lib/showroom-log/model'
+import { KINDS, SOLD, SOURCES, isWhy, type LogKind, type LogSection } from '@/lib/showroom-log/model'
 import { Icon, type IconName } from '../frame/icons'
 import f from '../frame/frame.module.css'
 import { Do, Switch, type Part } from './parts'
@@ -27,16 +27,22 @@ export default function FormSetup(p: Part) {
   useEffect(() => { if (at && window.innerWidth < 900) box.current?.scrollIntoView?.() }, [at])
   const go = (id: string | null) => { if (id !== at && keep.leave()) setAt(id) }
   const move = (x: SetupField, by: -1 | 1) => {
-    const group = shop.fields.filter(y => y.section === x.section && !y.gone), to = group[group.indexOf(x) + by]
+    const group = shop.fields.filter(y => y.section === x.section && !y.gone && !isWhy(y.key)), to = group[group.indexOf(x) + by]
     if (to) run(() => acts.orderLogFields(shop.id, moved(shop.fields, shop.fields.indexOf(x), shop.fields.indexOf(to)).map(y => y.id)))
   }
   const order = (l: LogSection[]) => run(() => acts.saveLogSections(shop.id, l))
+  const line = (x: SetupField, places?: ReactNode) => (
+    <li key={x.id} data-off={x.active ? undefined : ''} data-under={places ? undefined : ''} aria-current={x.id === at || undefined}>
+      <button type="button" className={s.name} aria-label={x.active ? undefined : `${x.label}, hidden`} onClick={() => go(x.id)}><Icon name={x.active ? SIGN[x.kind] : 'eyeoff'} /><b data-must={x.must && x.active ? '' : undefined}>{x.label}</b></button>
+      {places}
+    </li>
+  )
   return (
     <div ref={box} className={s.form} data-open={at ? '' : undefined}>
       <section className={`${f.sheet} ${s.box}`} aria-label="Form">
         <header><h2>Form</h2><Do dark icon="plus" label="Add a section" onClick={() => go(NEW_PART)} /></header>
         {parts.map((g, n) => {
-          const l = shop.fields.filter(x => x.section === g.v && !x.gone)
+          const l = shop.fields.filter(x => x.section === g.v && !x.gone && !isWhy(x.key))
           return (
             <div key={g.v} role="group" aria-label={g.label}>
               <div className={s.part} aria-current={part === g || undefined}>
@@ -51,13 +57,16 @@ export default function FormSetup(p: Part) {
               </div>
               <ul className={s.rows}>
                 {l.map((x, i) => (
-                  <li key={x.id} data-off={x.active ? undefined : ''} aria-current={x.id === at || undefined}>
-                    <button type="button" className={s.name} aria-label={x.active ? undefined : `${x.label}, hidden`} onClick={() => go(x.id)}><Icon name={x.active ? SIGN[x.kind] : 'eyeoff'} /><b data-must={x.must && x.active ? '' : undefined}>{x.label}</b></button>
-                    <span className={s.order}>
-                    <Do icon="up" label={`Move ${x.label} up`} disabled={busy || !i} onClick={() => move(x, -1)} />
-                    <Do icon="down" label={`Move ${x.label} down`} disabled={busy || i === l.length - 1} onClick={() => move(x, 1)} />
-                    </span>
-                  </li>
+                  <Fragment key={x.id}>
+                    {line(x, (
+                      <span className={s.order}>
+                        <Do icon="up" label={`Move ${x.label} up`} disabled={busy || !i} onClick={() => move(x, -1)} />
+                        <Do icon="down" label={`Move ${x.label} down`} disabled={busy || i === l.length - 1} onClick={() => move(x, 1)} />
+                      </span>
+                    ))}
+                    {/* Why is asked right under the status, each of its own. */}
+                    {x.key === 'status' ? shop.fields.filter(w => isWhy(w.key) && !w.gone).map(w => line(w)) : null}
+                  </Fragment>
                 ))}
               </ul>
             </div>
@@ -78,7 +87,7 @@ function PartEditor({ shop, acts, busy, run, say, keep, part, parts, onShut, onS
   const [name, setName] = useState(part?.label ?? '')
   const send = (l: { v?: string; label: string }[], done: string) => run(() => acts.saveLogSections(shop.id, l), () => { keep.set(false); say(done); onSaved() })
   const others = parts.filter(x => x !== part), sold = parts.filter(x => x.v === SOLD), free = parts.filter(x => x.v !== SOLD)
-  const n = part ? shop.fields.filter(x => x.section === part.v && !x.gone).length : 0
+  const n = part ? shop.fields.filter(x => x.section === part.v && !x.gone && !isWhy(x.key)).length : 0
   const heir = part ? free[Math.max(free.indexOf(part) - 1, 0)] === part ? free[1] : free[free.indexOf(part) - 1] : undefined
   const label = name.trim()
   return (
@@ -108,7 +117,7 @@ export function FieldEditor({ shop, acts, busy, run, say, keep, field, into, onl
   const choices = hasChoices({ key, built, kind: d.kind })
   const one = key === 'products' ? 'category' : 'choice'
   const add = () => put([...rows, { k: count.current++, label: '', ...(key === 'source' ? { as: 'organic' } : {}) }])
-  const places = placesOf(field, shop.sections)
+  const places = isWhy(key) ? [] : placesOf(field, shop.sections)
   // Deleted ones with answers, or the reports' own: back as they were.
   const gone = field || only ? [] : shop.fields.filter(x => x.gone)
   const back = (x: SetupField) => run(() => acts.saveLogField(shop.id, { id: x.id, label: x.label, kind: x.kind, section: placesOf(x, shop.sections).some(p => p.v === d.section) ? d.section : x.section, must: x.must, active: true, options: x.options }), () => { keep.set(false); say(`${x.label} is back`); onSaved?.(x.id) })
