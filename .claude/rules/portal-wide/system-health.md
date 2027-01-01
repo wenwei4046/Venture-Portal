@@ -35,7 +35,7 @@ paths:
 - **What is not known is said**: how a stop was repaired is *Not recorded*; the count is *since 2 Jan 2027*, the watch's first day; December's six are not in it.
 - On a phone the Principal's own view is the Finance app, which has no such page: there the watch's own `/status` has the same.
 
-**WHO SEES IT: NOBODY BY A TITLE (2027-01-02, mig `20270103020000` — the user: "先只开给我").** `system_health` (Admin; View alone; its key scope none, so no row policy opens by it) is in no template and in no kind's defaults. Ultimate full access is worn by several people and principal@ is shared, so the user ticks their own card (People › Permissions › Principal view › System Health), and gives it to others, or to a title, the same way.
+**WHO SEES IT: WHOEVER HAS FULL ACCESS (2027-01-02 — the user: first "先只开给我", mig `20270103020000`, in no template; then, the same night, "有 access full access 的人全部开", mig `20270103030000`).** `system_health` (Admin; View alone; its key scope none, so no row policy opens by it) is in both full-access templates, Ultimate full access and Full access · no view switching, and a default of the Principal's kind, so principal@, which is shared, has it too. Anybody else by a tick on their own card or their title's template: People › Permissions › Principal view › System Health.
 
 **Changing the watch's answer:** the watch is deployed first, then the portal. The page leaves behind what it does not know, and takes an answer with a part missing for none. `watch/test/system-health.sample.json` is one answer, and both halves' tests hold to it: it is made again when the answer changes, never by hand to please one side.
 
