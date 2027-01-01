@@ -13,12 +13,12 @@ describe('a message that must go to a person', () => {
     ['I want to complain', 'angry'], ['你们是骗子', 'angry'], ['teruk betul servis', 'angry'], ['I already bought from you last month', 'came_before'], ['my order still no news', 'came_before'], ['上次去过你们门市看', 'came_before'], ['我已经付了定金', 'came_before'], ['hari tu saya datang showroom', 'came_before'],
   ])('%s: %s', (t, why) => expect(mustHand(t)).toBe(why))
   it.each([
-    'How much is the Sellat?', 'too expensive lah', '太贵了', 'mahal sangat', 'any promotion?', 'got discount?', '有折扣吗', 'do you have a cheaper model?', 'something cheaper than this sofa', '有没有便宜一点的款式', 'Can you deliver to Ipoh?', 'my sofa is broken so i want a new one'.replace('is broken so', 'size should be 210 so'), 'i want to order', 'Where is the showroom?', '座位可以做28寸吗', 'is 24 or 30 better', 'I got a RM200 voucher, can use?', 'RM500 deposit can?',
+    'How much is the Meranti?', 'too expensive lah', '太贵了', 'mahal sangat', 'any promotion?', 'got discount?', '有折扣吗', 'do you have a cheaper model?', 'something cheaper than this sofa', '有没有便宜一点的款式', 'Can you deliver to Ipoh?', 'my sofa is broken so i want a new one'.replace('is broken so', 'size should be 210 so'), 'i want to order', 'Where is the showroom?', '座位可以做28寸吗', 'is 24 or 30 better', 'I got a RM200 voucher, can use?', 'RM500 deposit can?',
   ])('is for the AI to answer: %s', t => expect(mustHand(t)).toBeNull())
 })
 
 it('the language is that of the latest message with words in it', () => {
-  expect([said('hi', '多少钱'), said('多少钱', 'how much is it?'), said('berapa harga sofa ni?'), said('ada promosi tak?'), said('你好', '0123456789', '👍'), said('ok'), [], said('Do you have sofa with storage?'), said('Sellat L shape berapa')].map(langOf)).toEqual(['zh', 'en', 'ms', 'ms', 'zh', 'en', 'en', 'en', 'en'])
+  expect([said('hi', '多少钱'), said('多少钱', 'how much is it?'), said('berapa harga sofa ni?'), said('ada promosi tak?'), said('你好', '0123456789', '👍'), said('ok'), [], said('Do you have sofa with storage?'), said('Meranti L shape berapa')].map(langOf)).toEqual(['zh', 'en', 'ms', 'ms', 'zh', 'en', 'en', 'en', 'en'])
 })
 it('what code says promises no time, and nothing of who writes', () => {
   for (const s of Object.values(HANDED)) expect([/\d|soon|马上|segera|AI|bot|机器人/i.test(s), s.length < 110]).toEqual([false, true])

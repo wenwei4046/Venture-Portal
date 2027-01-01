@@ -9,7 +9,7 @@ import type { FixedAnswer } from '../agent'
 import type { Turn } from '../ai'
 import { LEVELS, type Catalogue, type Product } from '../lookups/catalogue'
 import type { Answer, Media, ToolId } from '../lookups/list'
-import { wordsOf } from '../lookups/tools'
+import { KIND_NAME, wordsOf } from '../lookups/tools'
 import { whyHanded, type CheckId, type Hand } from './why'
 import { customerWords, lastWords, mustHand } from './words'
 
@@ -55,27 +55,35 @@ export function namedIn(products: readonly Product[], text: string): Named[] {
 
 // ── Money ────────────────────────────────────────────────────────────────────
 
-/** A price the look-ups gave: what it is for, as far as its line says. `least`: nothing on its line costs less, so it may be said without its fabric. */
-interface Priced { rm: number; products: Product[]; from: string; sizes: string; sofa: string; fabric: string; least: boolean }
+/**
+ * A price the look-ups gave: what it is for, as far as its line says. `least`: nothing on its line costs less, so it may be said without its
+ * fabric. `offer`: a price only with something else bought.
+ */
+interface Priced { rm: number; products: Product[]; from: string; sizes: string; sofa: string; fabric: string; least: boolean; offer: boolean }
 const RM = /\bRM\s?([\d,]+(?:\.\d+)?)/gi
 const valueOf = (s: string) => Number(s.replace(/,/g, ''))
 
 function pricedIn(cat: Catalogue, l: Look): Priced[] {
   const out: Priced[] = [], sheet = l.answer.is === 'found' && l.tool === 'get_product' ? namedIn(cat.products, l.answer.parts[0]?.title ?? '')[0]?.products ?? [] : []
   const of = (words: string) => { const n = [...new Set(namedIn(cat.products, words).flatMap(x => x.products))]; return n.length ? n : sheet }
+  const offer = l.tool === 'get_promotions', madeOf = (x: string) => [...LEVELS].sort((a, b) => b.made.length - a.made.length).find(v => x.includes(v.made))?.made ?? ''
   const groups = new Map(l.answer.parts.flatMap(p => (p.lines ?? []).flatMap(x => { const m = /^([A-Z]): (.+)$/.exec(x); return m ? [[m[1], m[2]] as const] : [] })))
   for (const p of l.answer.parts) {
-    for (const x of p.lines ?? []) for (const m of x.matchAll(RM)) out.push({ rm: valueOf(m[1]), products: of(x), from: `${p.title}: ${x}`, sizes: /″/.test(x) ? x : '', sofa: '', fabric: '', least: true })
+    for (const x of p.lines ?? []) {
+      // “…, from RM1,000 (1-seater, seat 24″, ordinary fabric)” says what it is for; a fabric's own line says what that fabric adds.
+      const whole = !/^[A-Z]: /.test(x)
+      for (const m of x.matchAll(RM)) out.push({ rm: valueOf(m[1]), products: of(x), from: `${p.title}: ${x}`, sizes: /″/.test(x) ? x : '', sofa: whole && /seater|L-shape|Corner sofa/.test(x) ? x : '', fabric: whole ? madeOf(x) : '', least: true, offer })
+    }
     const t = p.table
     if (!t) continue
     for (const r of t.rows) {
       const lead = t.rm === undefined ? r : r.slice(0, t.rm), at = (name: RegExp) => r[t.head.findIndex(h => name.test(h))] ?? ''
-      const sofa = at(/^(Sofa|Piece|Product)$/), one = { products: of(r.join(' ')), sizes: at(/^(Seat size|Size)$/) || (/″|queen|king|single/i.test(at(/^For$/)) ? at(/^For$/) : ''), sofa: `${/^Product$/.test(t.head[0]) ? '' : sofa} ${at(/^Pieces$/)} ${at(/^For$/)}`.trim() }
-      if (t.rm === undefined) { for (const c of r) for (const m of c.matchAll(RM)) out.push({ ...one, rm: valueOf(m[1]), from: lead.join(', '), fabric: '', least: true }) } else {
+      const sofa = at(/^(Sofa|Piece|Product)$/), one = { products: of(r.join(' ')), sizes: at(/^(Seat size|Size)$/) || (/″|queen|king|single/i.test(at(/^For$/)) ? at(/^For$/) : ''), made: madeOf(at(/^For$/)), sofa: `${/^Product$/.test(t.head[0]) ? '' : sofa} ${at(/^Pieces$/)} ${at(/^For$/)}`.trim() }
+      if (t.rm === undefined) { for (const c of r) for (const m of c.matchAll(RM)) out.push({ ...one, rm: valueOf(m[1]), from: lead.join(', '), fabric: one.made, least: true, offer }) } else {
         const cost = r.slice(t.rm).map(valueOf), least = Math.min(...cost.filter(x => x > 0))
         cost.forEach((_, i) => {
           const head = t.head[t.rm! + i], rm = cost[i]
-          if (Number.isFinite(rm) && rm > 0) out.push({ ...one, rm, from: [...(sheet.length === 1 ? [sheet[0].name] : []), ...lead, groups.get(head)?.split(' with a fabric add-on')[0].split(':')[0] ?? (head === 'Price' ? '' : head)].filter(Boolean).join(', '), fabric: groups.get(head) ?? LEVELS.find(x => x.name === head)?.made ?? '', least: rm === least })
+          if (Number.isFinite(rm) && rm > 0) out.push({ ...one, rm, from: [...(sheet.length === 1 ? [sheet[0].name] : []), ...lead, groups.get(head)?.split(' with a fabric add-on')[0].split(':')[0] ?? (head === 'Price' ? '' : head)].filter(Boolean).join(', '), fabric: groups.get(head) ?? LEVELS.find(x => x.name === head)?.made ?? '', least: rm === least, offer })
         })
       }
     }
@@ -105,44 +113,74 @@ const beds = (s: string) => {
   const big = [...t.matchAll(/super\s+(king|single)/g)].map(m => `super ${m[1]}`), rest = t.replace(/super\s+(king|single)/g, ' ')
   return [...big, ...[...rest.matchAll(/\b(king|queen|single)\b/g)].map(m => m[1])]
 }
-const COUNT: Record<string, string> = { one: '1', two: '2', three: '3', four: '4', five: '5', satu: '1', dua: '2', tiga: '3', 一: '1', 二: '2', 两: '2', 兩: '2', 三: '3', 四: '4', 五: '5' }
-/** The sofas a text speaks of: “3” seats, “L”, “corner”. */
-const sofas = (s: string) => [
-  ...[...s.matchAll(/(\d|\b(?:one|two|three|four|five|satu|dua|tiga)\b|[一二两兩三四五])\s*-?\s*(?:seater|seats\b|人座|人位|人坐|座位(?!\s*(?:尺|size))|座(?![位椅垫墊深高宽寬])|tempat duduk)/gi)].map(m => COUNT[m[1].toLowerCase()] ?? m[1]),
-  ...(/\bL[\s-]?shaped?\b|L\s?型|L\s?形|贵妃|貴妃|\bchaise\b|bentuk\s+L/i.test(s) ? ['L'] : []), ...(/\bcorner\b|转角|轉角|sudut/i.test(s) ? ['corner'] : []),
-]
-const sofaOf = (label: string) => [...[...label.matchAll(/(\d)-seater|for (\d)\b/g)].map(m => m[1] ?? m[2]), ...(/L-shape|chaise/i.test(label) ? ['L'] : []), ...(/corner/i.test(label) ? ['corner'] : [])]
+const COUNT: Record<string, string> = { one: '1', two: '2', three: '3', four: '4', five: '5', satu: '1', dua: '2', tiga: '3', 一: '1', 二: '2', 两: '2', 兩: '2', 三: '3', 四: '4', 五: '5', 单: '1', 單: '1', 双: '2', 雙: '2' }
+/** What a text says of a sofa: for how many, which shape, whether it moves. And of its covering. */
+const seats = (s: string) => [...s.matchAll(/(\d|\b(?:one|two|three|four|five|satu|dua|tiga)\b|[一二两兩三四五]|[单單双雙](?=人[座位沙]))\s*-?\s*(?:seater|seats\b|people\b|pax\b|人座|人位|人坐|人沙[发發]|(?:个|個)人|座位(?!\s*(?:尺|size))|座(?![位椅垫墊深高宽寬])|tempat duduk|orang\b)|\b(?:seats|for)\s+(\d)\b(?!\s*(?:x|%|inch|in\b|cm|″|"|year|month|week|day|night|unit))/gi)].map(m => m[1] ?? m[2]).map(x => COUNT[x.toLowerCase()] ?? x)
+/** Said by its pieces: “2A + L”. */
+const PIECES = /\b\d\s?(?:NA|A|B|S)(?:\(P\))?\s*\+|\+\s*(?:\d|L\b|CNR)/
+const shapes = (s: string) => [...(/\bL[\s-]?shaped?\b|L\s?型|L\s?形|贵妃|貴妃|\bchaise\b|bentuk\s+L/i.test(s) ? ['L'] : []), ...(/\bcorner\b|转角|轉角|sudut/i.test(s) ? ['corner'] : [])]
+const MOVES = /reclin|\bpower\b|electric|电动|電動|可以躺|能躺|躺椅|机械|機械|elektrik/i
+const covers = (s: string) => [...(/leather|皮(?!肤|膚)|\bkulit\b/i.test(s) ? ['leather'] : []), ...(/\bfabric\b|布|\bkain\b/i.test(s) ? ['cloth'] : [])]
+const hides = (s: string) => [...(/\bhalf\b|半皮|半厚皮|厚的?半皮|separa/i.test(s) ? ['half'] : []), ...(/\bfull\b|全皮|全厚皮|厚的?全皮|penuh/i.test(s) ? ['full'] : [])]
+const THICK = /thick|厚|tebal/i
+const seatsOf = (label: string) => [...label.matchAll(/(\d)-seater|for (\d)\b/g)].map(m => m[1] ?? m[2])
 
-const HIDE = /leather|皮(?!肤|膚)|\bkulit\b/i, CLOTH = /\bfabric\b|布|\bkain\b/i
-/** What is said around a figure; where that says nothing of it, what the whole message says, and then what the customer asked for. */
-interface Around { near: string; message: string; asked: string }
-const saidOf = <T>(w: Around, read: (s: string) => T[]): T[] => { const near = read(w.near); if (near.length) return near; const all = [...new Set(read(w.message))]; return all.length ? (all.length === 1 ? all : []) : [...new Set(read(w.asked))] }
+/**
+ * What is said of a figure: near it, in its clause; `wide`, its whole sentence and a next one that goes on about it (“That is the one for 3, in
+ * fabric”); in the message at all; `before`, all that came before it; and by the customer who asked.
+ */
+interface Around { near: string; wide: string; message: string; before: string; asked: string }
+const each = <T>(l: T[]) => [...new Set(l)]
+/** The nearest words that say something of it. Further off, only where they say one thing: of two nobody can tell which is meant. */
+function saidOf<T>(w: Around, read: (s: string) => T[], message = true): T[] {
+  const near = each(read(w.near))
+  if (near.length) return near
+  for (const s of message ? [w.wide, w.message] : [w.wide]) { const l = each(read(s)); if (l.length) return l.length === 1 ? l : [] }
+  return each(read(w.asked))
+}
+/** Where the sofa is spoken of, the nearest first: its seats and its shape are read in one place, since a “3-seater” beside a price is no L-shape named elsewhere. */
+function sofaSaid(w: Around): { n: string[]; shape: string[]; sure: boolean } | null {
+  for (const s of [w.near, w.wide, w.message, w.asked]) {
+    const n = each(seats(s)), shape = each(shapes(s))
+    if (n.length || shape.length || PIECES.test(s)) return { n, shape, sure: s === w.near || (n.length < 2 && shape.length < 2) }
+  }
+  return null
+}
 /** What the words say of a figure that its line does not; null where they agree. `far`: how much of the line did agree before that. */
 function quarrel(cat: Catalogue, p: Priced, w: Around): { far: number; why: string } | null {
-  const size = saidOf(w, inches), its = inches(p.sizes)
+  const size = saidOf(w, inches), its = inches(p.sizes), sofa = p.sofa.trim(), all = `${w.message}\n${w.asked}`
   if (size.length && its.length && !size.some(x => its.includes(x))) return { far: 1, why: `it is the price of ${p.sizes.trim()}, not ${size[0]}″` }
   const bed = saidOf(w, beds), bedIs = beds(p.sizes)
   if (bed.length && bedIs.length && !bed.some(x => bedIs.includes(x))) return { far: 1, why: `it is the price of ${p.sizes.trim()}, not ${bed[0]}` }
-  const sofa = saidOf(w, sofas), sofaIs = sofaOf(p.sofa), anywhere = sofas(`${w.message}\n${w.asked}`)
-  if (sofa.length && sofaIs.length && !sofa.some(x => sofaIs.includes(x))) return { far: 2, why: `it is the price of the ${p.sofa.trim()}` }
-  // “3-seater” is a straight one: a chaise or a corner has to be said.
-  const shape = sofa.length ? ['L', 'corner'].find(x => sofaIs.includes(x) && !anywhere.includes(x)) : undefined
-  if (shape) return { far: 3, why: `it is the price of the ${p.sofa.trim()}: say that it is ${shape === 'L' ? 'an L-shape' : 'a corner sofa'}` }
+  const nIs = seatsOf(sofa), shapeIs = shapes(sofa)
+  if (nIs.length) {
+    const said = sofaSaid(w)
+    if (!said) return { far: 3, why: `it is the price of the ${sofa}: say which sofa it is for` }
+    if (said.sure && said.n.length && !said.n.some(x => nIs.includes(x))) return { far: 2, why: `it is the price of the ${sofa}` }
+    if (said.sure && said.shape.length && !said.shape.some(x => shapeIs.includes(x))) return { far: 2, why: `it is the price of the ${sofa}` }
+    // “3-seater” is a straight one that stands still: a chaise, a corner or a seat that moves has to be said.
+    const more = [...shapeIs.filter(x => !shapes(all).includes(x)).map(x => (x === 'L' ? 'an L-shape' : 'a corner sofa')), ...(MOVES.test(sofa) && !MOVES.test(all) ? ['one with seats that move'] : [])]
+    if (more.length && !PIECES.test(all)) return { far: 3, why: `it is the price of the ${sofa}: say that it is ${more[0]}` }
+  }
+  if (p.offer && !WITH_IT.test(w.before + w.near)) return { far: 3, why: 'it is the price only with something else bought: say what has to be bought' }
   if (!p.fabric) return null
-  const leather = /leather/i.test(p.fabric), hide = HIDE.test(w.near), cloth = CLOTH.test(w.near)
-  if (leather && cloth && !hide) return { far: 4, why: 'it is the price in leather, not in fabric' }
-  if (!leather && hide && !cloth) return { far: 4, why: 'it is the price in fabric, not in leather' }
-  const series = [...new Set([...cat.fabrics.values()].map(f => f.series))].filter(s => s.length > 3), its2 = p.fabric.toLowerCase(), names = (s: string) => series.filter(x => new RegExp(`(?<![A-Za-z])${plain(x)}(?![A-Za-z])`, 'i').test(s))
-  const near = names(w.near), groups = /: /.test(p.fabric)
-  if (groups && near.length && !near.some(x => its2.includes(x.toLowerCase()))) return { far: 4, why: `it is not the price in ${near[0]}` }
+  const made = p.fabric.split(' with a fabric add-on')[0].split(': ')[0].replace(/^Price \d, /, ''), leather = /leather/i.test(made), cover = saidOf(w, covers, false), hide = saidOf(w, hides, false)
+  if (cover.length === 1 && (cover[0] === 'leather') !== leather) return { far: 4, why: `it is the price in ${made}, not in ${leather ? 'fabric' : 'leather'}` }
+  if (leather && hide.length === 1 && !made.startsWith(hide[0])) return { far: 4, why: `it is the price in ${made}, not in ${hide[0]} leather` }
+  if (leather && THICK.test(made) && !THICK.test(all)) return { far: 5, why: `it is the price in ${made}: say that it is the thick one` }
+  const series = each([...cat.fabrics.values()].map(f => f.series)).filter(s => s.length > 3), its2 = p.fabric.toLowerCase(), names = (s: string) => series.filter(x => new RegExp(`(?<![A-Za-z])${plain(x)}(?![A-Za-z])`, 'i').test(s))
+  const near = names(w.near), grouped = /: /.test(p.fabric)
+  if (grouped && near.length && !near.some(x => its2.includes(x.toLowerCase()))) return { far: 4, why: `it is not the price in ${near[0]}` }
   if (p.least) return null
   // Not the least it costs: the customer has to be told what it is that price in.
-  const all = `${w.message}\n${w.asked}`
-  const told = leather ? HIDE.test(all) : names(all).some(x => its2.includes(x.toLowerCase())) || (/ordinary/i.test(p.fabric) && !/add-on/i.test(p.fabric) && /ordinary|normal|standard|普通|biasa/i.test(all)) || (/add-on/i.test(p.fabric) && /add[\s-]?on|extra|加(钱|錢|价|價)|tambah/i.test(all))
-  return told ? null : { far: 5, why: `it is the price in ${p.fabric.split(' with a fabric add-on')[0].split(': ')[0].replace(/^Price \d, /, '')}${groups ? ` (${p.fabric.split(': ').pop()})` : ''}: say so, or say the least it costs` }
+  const told = leather ? covers(all).includes('leather') : names(all).some(x => its2.includes(x.toLowerCase())) || (/ordinary/i.test(p.fabric) && !/add-on/i.test(p.fabric) && /ordinary|normal|standard|普通|biasa/i.test(all)) || (/add-on/i.test(p.fabric) && /add[\s-]?on|extra|加(钱|錢|价|價)|tambah/i.test(all))
+  return told ? null : { far: 5, why: `it is the price in ${made}${grouped ? ` (${p.fabric.split(': ').pop()})` : ''}: say so, or say the least it costs` }
 }
+const WITH_IT = /\b(buy|buying|bought|with|when\s+you|purchase|promo\w*|pwp|together|beli|dengan|bersama|sekali)\b|买|買|跟|搭|配|一起|加购|加購|优惠|優惠|促销|促銷/i
+/** The next sentence goes on about the figure of the one before. */
+const GOES_ON = /^[\s\p{Extended_Pictographic}～~]*(?:(?:that|this)\s+one\b|(?:that'?s|that\s+is|this\s+is|it'?s|it\s+is|both|all\s+(?:of\s+them|two|three)|these\s+are|those\s+are)\b(?!\s+(?:also|available|custom|possible|not\b))|这是|這是|都是|这个是|這個是|(?:ini|itu|kedua-dua|dua-dua|semua(?:nya)?)\b)/iu
 
-function pricesOf(text: string, a: Against): { faults: Fault[]; traced: Traced[] } {
+function pricesOf(reply: string, text: string, a: Against): { faults: Fault[]; traced: Traced[] } {
   const faults: Fault[] = [], traced: Traced[] = [], figures = moneyIn(text), named = namedIn(a.cat.products, text)
   const known = a.looks.flatMap(l => pricedIn(a.cat, l)), fixed = a.answers.flatMap(x => moneyIn(x.answer).map(f => ({ rm: f.value, from: `Fixed answer: ${x.question}` })))
   const asked = customerWords(a.turns).flatMap(t => [...moneyIn(t), ...[...t.matchAll(/\d[\d,]{2,}/g)].map(m => ({ value: valueOf(m[0]) }))].map(f => f.value))
@@ -151,6 +189,8 @@ function pricesOf(text: string, a: Against): { faults: Fault[]; traced: Traced[]
     const stop = (from: number, to: number) => text.slice(from, to)
     const left = stop(figures[i - 1]?.end ?? 0, f.at).split(/[.!?。！？\n](?!\d)/).pop() ?? '', rest = stop(f.end, figures[i + 1]?.at ?? text.length).split(/[.!?。！？\n](?!\d)/)[0] ?? ''
     // After it, only what hangs on it: what stands in brackets, or up to the next pause.
+    const start = f.at - (text.slice(0, f.at).split(/[.!?。！？\n](?!\d)/).pop() ?? '').length, tail = text.slice(f.end).split(/[.!?。！？\n](?!\d)/)[0] ?? ''
+    const next = text.slice(f.end + tail.length + 1).split(/(?<=[.!?。！？\n])(?!\d)/)[0] ?? ''
     const right = /^\s*[（(][^)）]*[)）]/.exec(rest)?.[0] ?? rest.split(/[,，;；、]|\p{Extended_Pictographic}|\b(?:or|and|atau|dan)\b|或|和|还有|還有/u)[0]
     if (asked.includes(f.value) && BUDGET.test(left + rest)) return
     const same = known.filter(p => p.rm === f.value)
@@ -161,15 +201,15 @@ function pricesOf(text: string, a: Against): { faults: Fault[]; traced: Traced[]
       return
     }
     // Whose it is said to be: the product named last before it in its sentence, else the next after it there, else the last one named at all.
-    const earlier = named.filter(n => n.end <= f.at), from = f.at - (text.slice(0, f.at).split(/[.!?。！？\n](?!\d)/).pop() ?? '').length
-    const before = earlier.filter(n => n.at >= from).at(-1), after = named.find(n => n.at >= f.end && n.at < f.end + rest.length), whose = (before ?? after ?? earlier.at(-1))?.products ?? (named.length ? undefined : asks)
+    const earlier = named.filter(n => n.end <= f.at)
+    const before = earlier.filter(n => n.at >= start).at(-1), after = named.find(n => n.at >= f.end && n.at < f.end + rest.length), whose = (before ?? after ?? earlier.at(-1))?.products ?? (named.length ? undefined : asks)
     const its = whose ? same.filter(p => !p.products.length || p.products.some(x => whose.includes(x))) : same
     if (!its.length) { bad(`${f.text} is the price of ${same[0].products[0]?.name ?? 'another product'}, not ${whose![0].name}`); return }
-    const why = its.map(p => quarrel(a.cat, p, { near: `${left} ${right}`, message: text, asked: lastWords(a.turns) })), fits = its.find((_, n) => !why[n]), nearest = why.reduce((x, y) => ((y?.far ?? 0) > (x?.far ?? 0) ? y : x), why[0])
+    const why = its.map(p => quarrel(a.cat, p, { near: `${left} ${right}`, wide: `${text.slice(start, f.at)} ${tail} ${GOES_ON.test(next) && !moneyIn(next).length ? next : ''}`, message: reply, before: text.slice(0, f.at), asked: lastWords(a.turns) })), fits = its.find((_, n) => !why[n]), nearest = why.reduce((x, y) => ((y?.far ?? 0) > (x?.far ?? 0) ? y : x), why[0])
     if (!fits) { const own = fixed.find(x => x.rm === f.value); if (own) traced.push({ rm: f.value, from: own.from }); else bad(`${f.text}: ${nearest?.why}`); return }
     traced.push({ rm: f.value, from: fits.from })
   })
-  if (/[一二两兩三四五六七八九十百千万萬]{2,}\s*(多|来|來)?\s*(块|塊|令吉|零吉|马币|馬幣|元)|\d\s*[百千万萬](?![克米])/.test(text)) bad('a price is written in words: write it in digits, as RM3,880')
+  if (/[一二两兩三四五六七八九十百千万萬]{2,}\s*(多|来|來)?\s*(块|塊|令吉|零吉|马币|馬幣|元)|\d\s*[百千万萬](?![克米])/.test(text)) bad('a price is written in words: write it in digits, as RM1,234')
   return { faults, traced }
 }
 
@@ -182,8 +222,8 @@ const UNITS: ReadonlyArray<[string, RegExp]> = [
 const spansIn = (s: string) => [...s.matchAll(/\d+(?:\.\d+)?/g)].flatMap(m => { const u = UNITS.find(([, re]) => re.test(s.slice(m.index + m[0].length, m.index + m[0].length + 12))); return u ? [`${Number(m[0])} ${u[0]}`] : [] })
 
 const ZH: Record<string, number> = { 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10, 十一: 11, 十二: 12 }
-/** Clock times, in minutes of the day; `half`: morning or evening was not said. */
-function timesIn(s: string): Array<{ min: number; half: boolean; text: string }> {
+/** Clock times, in minutes of the day; `half`: morning or evening was not said. `all`: also what may be something else, as a customer's "三点". */
+function timesIn(s: string, all = false): Array<{ min: number; half: boolean; text: string }> {
   const out: Array<{ min: number; half: boolean; text: string }> = []
   const put = (h: number, m: number, pm: boolean | null, text: string) => { if (h <= 24 && m < 60) out.push({ min: ((pm === null ? h : (h % 12) + (pm ? 12 : 0)) * 60 + m) % 1440, half: pm === null && h <= 12, text }) }
   for (const m of s.matchAll(/(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\b|p\.?m\b|pagi|tengah\s?hari|petang|malam)/gi)) put(Number(m[1]), Number(m[2] ?? 0), !/^(a|pagi)/i.test(m[3]), m[0])
@@ -191,8 +231,8 @@ function timesIn(s: string): Array<{ min: number; half: boolean; text: string }>
   for (const m of s.matchAll(/(\d{1,2})\s*(?:-|–|—|to|until|till|至|到)\s*\d{1,2}(?:[:.]\d{2})?\s*(?:a\.?m\b|p\.?m\b)/gi)) put(Number(m[1]), 0, null, m[0])
   for (const m of s.matchAll(/(?<![\d:.])([01]?\d|2[0-4]):([0-5]\d)(?!\s*(?:am|pm|a\.m|p\.m|pagi|petang|malam)|\d|:)/gi)) put(Number(m[1]), Number(m[2]), null, m[0])
   for (const m of s.matchAll(/(凌晨|早上|上午|中午|下午|傍晚|晚上)?\s*(\d{1,2}|十[一二]?|[一二两兩三四五六七八九])\s*(?:点|點)(?:钟|鐘)?\s*(半|(\d{1,2})\s*分)?/g)) {
-    // “便宜一点”, “一点也不”: a little, not one o’clock.
-    if (m[2] === '一' && !m[1] && !/(钟|鐘|半|分)/.test(m[0])) continue
+    // “便宜一点”, “这两点”: a little, two points. In what we say, no time; a customer who says “三点” may mean one.
+    if ((all ? /^一$/ : /^[一二两兩三]$/).test(m[2]) && !m[1] && !/(钟|鐘|半|分)/.test(m[0])) continue
     put(ZH[m[2]] ?? Number(m[2]), m[3] === '半' ? 30 : Number(m[4] ?? 0), m[1] ? !/凌晨|早上|上午/.test(m[1]) : null, m[0])
   }
   return out
@@ -204,7 +244,7 @@ const LINK = /\b(?:https?:\/\/|www\.)[^\s)，。]+|\b[a-z0-9-]+\.(?:com|my|app|n
 function factsOf(text: string, a: Against): Fault[] {
   const faults: Fault[] = [], bad = (why: string) => faults.push({ check: 'facts', why })
   const sheets = [...a.looks.map(l => wordsOf(l.answer)), ...a.answers.map(x => x.answer)].join('\n'), heard = customerWords(a.turns).join('\n')
-  const times = [...timesIn(sheets), ...timesIn(heard)]
+  const times = [...timesIn(sheets), ...timesIn(heard, true)]
   for (const t of timesIn(text)) if (!times.some(x => sameTime(x, t))) bad(`“${t.text.trim()}” is not a time in the showroom’s hours as looked up`)
   const spans = new Set([...spansIn(sheets), ...spansIn(heard)])
   for (const s of spansIn(text)) if (!spans.has(s)) bad(`“${s}” is in no look-up and no fixed answer`)
@@ -225,7 +265,7 @@ function factsOf(text: string, a: Against): Fault[] {
 
 // ── What is said in words ────────────────────────────────────────────────────
 
-const sentences = (s: string) => s.split(/(?<=[.!?。！？\n])\s*/).filter(x => x.trim())
+const sentences = (s: string) => s.split(/(?<=[.!?。！？\n])\s*|(?<=\p{Extended_Pictographic}\uFE0F?)\s+/u).filter(x => x.trim())
 /** The first sentence that says it and does not deny it. */
 const saying = (text: string, re: RegExp, unless?: RegExp) => sentences(text).find(s => re.test(s) && !(unless && unless.test(s)))?.trim() ?? null
 const NOT = /\b(not|no|never|isn'?t|aren'?t|can'?t|cannot|don'?t|unable|without)\b|没有|沒有|不是|不能|无法|無法|没办法|沒辦法|暂时没|\b(bukan|tidak|tak|tiada|belum)\b/i
@@ -265,7 +305,7 @@ const DISCOUNT = new RegExp([
   String.raw`\b(bagi|beri|dapatkan|kasi|minta)\b[^.!?\n]{0,16}\b(diskaun|harga\s+istimewa|potongan)\b`, String.raw`\bboleh\s+(kurang|nego)\b`,
 ].join('|'), 'i')
 /** Something given: free, a gift. Not “feel free”, “are you free”, a free seat or a visit that costs nothing. */
-const GIVEN = /(?<!feel\s)(?<!you\s)(?<!interest[\s-])(?<!stress[\s-])\b(free|foc|complimentary)\b(?!\s*(to\b|on\b|this\b|next\b|now\b|time\b|anytime\b|tomorrow\b|today\b|weekend\b|at\b|for\s+(a\s+)?(visit|chat|call)|parking\b|\?))|\bgifts?\b|免费(?!试|來|来|参观|停车|咨询)|免費(?!試|來|参觀|參觀|停車|諮詢)|赠送?|贈送?|买[一1]送[一1]|買[一1]送[一1]|送(您|你)(?!货|貨|到)|\bpercuma\b(?!\s+(datang|lawat|masuk))|\bhadiah\b/i
+const GIVEN = /(?<!feel\s)(?<!you\s)(?<!interest[\s-])(?<!stress[\s-])\b(free|foc|complimentary)\b(?!\s*(to\b|on\b|this\b|next\b|now\b|time\b|anytime\b|tomorrow\b|today\b|weekend\b|at\b|for\s+(a\s+)?(visit|chat|call)|parking\b|\?))|\bgifts?\b|免费(?!试|來|来|参观|停车|咨询)|免費(?!試|來|参觀|參觀|停車|諮詢)|赠送?|贈送?|买[一1]送[一1]|買[一1]送[一1]|送(您|你)(?!货|貨|到)|(就|再|还|還|都|会|會|有|另外)送(?!货|貨|到|去|上|您|你)|送\s*[一二两兩三四五\d]+\s*(个|個|张|張|件|套|只|隻|对|對)|\bpercuma\b(?!\s+(datang|lawat|masuk))|\bhadiah\b/i
 const GONE = /no\s+longer|discontinued|not\s+(sold|available|selling)|stopped|don'?t\s+(sell|carry|have)|没有(在)?卖|沒有(在)?賣|没卖|沒賣|没有了|沒有了|停产|停產|不再|已经停|已經停|(tak|tidak)\s+(jual|dijual|ada)|dah\s+(tak|tiada|habis)|sudah\s+(tiada|tidak)|dihentikan/i
 
 // ── All of them ──────────────────────────────────────────────────────────────
@@ -276,7 +316,7 @@ export const filesOf = (looks: readonly Look[]): Media[] => looks.flatMap(l => l
 
 export function checkReply(r: Reply, a: Against): { faults: Fault[]; traced: Traced[] } {
   const text = [r.reply, ...r.buttons].join('\n'), heard = customerWords(a.turns).join('\n')
-  const { faults, traced } = pricesOf(text, a)
+  const { faults, traced } = pricesOf(r.reply, text, a)
   const bad = (check: CheckId, why: string) => faults.push({ check, why })
   faults.push(...factsOf(text, a))
 
@@ -308,6 +348,18 @@ export function checkReply(r: Reply, a: Against): { faults: Fault[]; traced: Tra
   else if (less && /\d\s?(%|折)/.test(less) && !a.looks.some(l => wordsOf(l.answer).includes(/\d+(\.\d+)?\s?(%|折)/.exec(less)![0].replace(/\s/g, '')))) bad('discount', `“${less}” is in no promotion looked up`)
   const gift = said(GIVEN, NOT), fixed = a.answers.some(x => gift && x.answer.includes(gift.replace(/[.!。！]$/, '')))
   if (gift && gift !== free && !fixed && !a.looks.some(l => l.tool === 'get_promotions' && l.answer.is === 'found' && /\bfree\b/i.test(wordsOf(l.answer)))) bad('discount', `“${gift}” gives something free that no promotion looked up this turn gives`)
+
+  if (offers && !fixed) {
+    // Whom the offers looked up are for: the products their lines name, and every one of a kind said whole (“any mattress”).
+    const lines = a.looks.filter(l => l.tool === 'get_promotions').flatMap(l => l.answer.parts.flatMap(p => p.lines ?? [])), whole = Object.entries(KIND_NAME).filter(([, n]) => lines.some(x => new RegExp(`\\bany ${n}\\b(?! accessory)`).test(x))).map(([k]) => k)
+    const named = new Set([...lines.flatMap(x => namedIn(a.cat.products, x).flatMap(n => n.products)), ...a.cat.products.filter(p => whole.includes(p.kind))])
+    const extra = new Set(traced.filter(t => /^Promotions /.test(t.from)).map(t => t.rm))
+    for (const s of sentences(text)) {
+      if (!(GIVEN.test(s) && !NOT.test(s)) && !moneyIn(s).some(f => extra.has(f.value) && WITH_IT.test(s))) continue
+      const other = namedIn(a.cat.products, s).find(n => !n.products.some(p => named.has(p)))
+      if (other) bad('discount', `${other.products[0].name} is in no promotion looked up`)
+    }
+  }
 
   const must = mustHand(lastWords(a.turns))
   if (must && !r.handoff) bad('hand', `${whyHanded(must)}: hand the chat to a person (${must})`)

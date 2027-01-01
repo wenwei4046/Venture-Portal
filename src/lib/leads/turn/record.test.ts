@@ -21,7 +21,7 @@ describe('the record', () => {
   it.each([
     ['call me 012-338 4721 ok', 'call me (phone) ok'], ['+60 12 3384721', '(phone)'], ['0123384721', '(phone)'], ['03-7955 1234', '(phone)'], ['IC 900101-14-5566', 'IC (IC)'], ['me@mail.example', '(email)'],
     ['send to No. 12, Jalan Bunga 3, 53100 KL. Thanks', 'send to (address)'], ['我住在 Taman Melati 5', '我住在 (address)'], ['50000 Kuala Lumpur', '(address)'],
-    ['RM3,880 for the 2392 in 24″, RM10,000 max', 'RM3,880 for the 2392 in 24″, RM10,000 max'], ['TAMMAN is RM2,990', 'TAMMAN is RM2,990'], ['the unit price', 'the unit price'],
+    ['RM1,234 for the 7101 in 24″, RM10,000 max', 'RM1,234 for the 7101 in 24″, RM10,000 max'], ['TAMMANN is RM1,234', 'TAMMANN is RM1,234'], ['the unit price', 'the unit price'],
   ])('holds no phone and no address: %s', (a, b) => expect(scrub(a)).toBe(b))
   it('is what it did, cleaned', () => {
     const r = recordOf(turn({ reply: 'Call 0123384721', looks: [did('get_store_info', { about: 'showrooms' }), did('get_product', { product: 'MERANTI', layout: '', size: '', fabric: '' })], stopped: [{ reply: 'RM1', faults: [{ check: 'price', why: 'RM1 is nowhere' }] }], handed: 'check', words: 'x' }), 2, false)

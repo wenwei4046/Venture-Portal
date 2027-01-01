@@ -26,7 +26,7 @@ export function wordsOf(a: Answer): string {
 
 /** What was asked, as it came: every part read with care, none trusted to be there. */
 export interface Asked { text: (k: string) => string; number: (k: string) => number; one: (k: string) => string }
-const KIND_NAME: Record<string, string> = { SOFA: 'sofa', MATTRESS: 'mattress', BEDFRAME: 'bed frame', DINING: 'dining', ACCESSORY: 'accessory', FABRIC_ACCESSORY: 'sofa accessory' }
+export const KIND_NAME: Record<string, string> = { SOFA: 'sofa', MATTRESS: 'mattress', BEDFRAME: 'bed frame', DINING: 'dining', ACCESSORY: 'accessory', FABRIC_ACCESSORY: 'sofa accessory' }
 const kindOf = (p: Product) => KIND_NAME[p.kind] ?? p.kind.toLowerCase()
 
 // ── Words ────────────────────────────────────────────────────────────────────
@@ -281,7 +281,17 @@ function storyParts(cat: Catalogue, p: Product, missing: Missing[]): Part[] {
     { title: 'Details', lines: spec.map(r => `${r.name}: ${r.v}`) }, { title: 'Warranty', lines: warranty },
   ]
 }
+/** "Arrus" is a Firm and a Soft: their prices side by side, for the customer to choose. */
+function mattressesOf(cat: Catalogue, a: Asked): Answer | null {
+  const m = meant(cat, a.text('product')), on = m.hits.filter(p => p.on)
+  if (cat.list !== '2990' || m.by === 'like' || on.length < 2 || on.length > 3 || on.some(p => p.kind !== 'MATTRESS')) return null
+  const want = a.text('size').toLowerCase().replace(/\s*(size|bed)$/, ''), code = SIZE_OF[want]
+  const rows = on.flatMap(p => bedSizes(p).filter(s => !code || s.code === code).flatMap(s => { const n = flatPrice(s.prices); return n ? [[called(p), s.name, figure(n)]] : [] }))
+  return rows.length ? answer('found', [{ title: on.map(called).join(', '), lines: [`Mattresses of ${cat.brand.name}, sold today. Ask the customer which one.`] }, { title: 'Price in RM', table: { head: ['Product', 'Size', 'Price'], rows, rm: 2 } }], ['For what one of them is like, its thickness or its warranty, ask with its whole name.', ASK_COLLEAGUE]) : null
+}
 function product(cat: Catalogue, a: Asked): Answer {
+  const two = mattressesOf(cat, a)
+  if (two) return two
   const p = one(cat, a.text('product'))
   if ('is' in p) return p
   const missing: Missing[] = [], priced = cat.list === '2990'

@@ -122,7 +122,7 @@ describe('2 · one product', () => {
   })
   it('a name several share, one that only looks like one, one that is nothing', () => {
     expect([one('tenun'), one('Merantti'), one('wardrobe'), one('')].map(a => [a.is, a.parts[0].title, a.rules[0]])).toEqual([
-      ['none', 'More than one goes by tenun', 'Ask the customer which one.'], ['none', 'Nothing is called Merantti', 'These only look like it. Ask the customer whether one of them is meant.'],
+      ['found', 'TENUN-FIRM, TENUN-SOFT', 'For what one of them is like, its thickness or its warranty, ask with its whole name.'], ['none', 'Nothing is called Merantti', 'These only look like it. Ask the customer whether one of them is meant.'],
       ['none', 'wardrobe', 'Ask for the name on the ad or a photo of it, or look for one like it with search_products.'], ['none', 'No product was named', 'Ask for the name on the ad or a photo of it, or look for one like it with search_products.'],
     ])
   })
@@ -261,7 +261,7 @@ describe('what the rehearsal of 2027-01-02 showed', () => {
   })
   it('a mattress may be looked for as firm or soft', () => expect([ask('search_products', { words: 'soft' }), ask('search_products', { words: 'firm', kind: 'mattress', size: 'queen' })].map(a => a.parts[0].table?.rows.map(r => r[0]))).toEqual([['TENUN-SOFT'], ['TENUN-FIRM']]))
   it('a name nobody has only looks like the one it shares a word with', () => {
-    expect([ask('get_product', { product: 'Tenun Hushy' }), ask('get_product', { product: 'tenun' })].map(a => [a.is, a.parts[0].title])).toEqual([['none', 'Nothing is called Tenun Hushy'], ['none', 'More than one goes by tenun']])
+    expect(ask('get_product', { product: 'Tenun Hushy' }).parts[0].title).toBe('Nothing is called Tenun Hushy')
   })
   it('a sofa bed is neither of the two', () => expect([ask('search_products', { words: 'sofa bed' }).is, ask('search_products', { words: 'sofa' }).is]).toEqual(['none', 'found']))
   it('a fabric’s short name is not found inside another word', () => {
@@ -269,6 +269,14 @@ describe('what the rehearsal of 2027-01-02 showed', () => {
     l.pos.fabrics[0].series = 'D'
     const c = catalogueOf(l)!, found = (covered: string) => ask('search_products', { covered }, c).is
     expect([found('pet friendly fabric'), found('D'), found('fabric D'), found('songket gold')]).toEqual(['none', 'found', 'found', 'found'])
+  })
+  it('a mattress’s Firm and Soft are priced side by side; of anything else that shares a name, the customer is asked', () => {
+    const both = ask('get_product', { product: 'tenun', size: 'queen' })
+    expect([both.parts[1].table, rows(ask('get_product', { product: 'tenun' }), /^Price/)?.length]).toEqual([{ head: ['Product', 'Size', 'Price'], rows: [['TENUN-FIRM', 'Queen, 5 ft', '2,000'], ['TENUN-SOFT', 'Queen, 5 ft', '2,000']], rm: 2 }, 4])
+    const l = structuredClone(LIST_2990)
+    for (const n of ['KECIL', 'BESAR']) { l.pos.models.push({ id: `m-${n}`, code: n, name: `DAMAR ${n}`, kind: 'BEDFRAME', on: true, o: { sizes: ['K'], fabrics: ['RF-01'] } } as never); l.pos.skus.push({ c: `${n}-(K)`, m: `m-${n}`, n, s: '6FT', l: [{ t: 'PRICE_2', p: 1500 }] } as never) }
+    const a = ask('get_product', { product: 'damar' }, catalogueOf(l)!)
+    expect([a.is, a.parts[0].title, a.rules[0]]).toEqual(['none', 'More than one goes by damar', 'Ask the customer which one.'])
   })
   it('the warranty every sofa has needs no product', () => {
     expect([part(ask('get_store_info', { about: 'warranty' }), /every sofa/)?.lines?.[0], ask('get_store_info', { about: 'warranty' }, carres).is]).toEqual(['Frame: lifetime warranty. That is the frame alone.', 'unknown'])
