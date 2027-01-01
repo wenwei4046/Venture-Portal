@@ -361,6 +361,7 @@ check(admin.shops[0].staff.filter(x => x.active).map(x => x.name), ['Dexon', 'Hu
   await refuses(ask(801, 'follow_up', { token: C, code: KJ }), /not on your list/, 'another showroom’s customer')
   await q("UPDATE lead_visits SET updated_at = now() - interval '61 minutes' WHERE id = $1", [id(801)])
   await refuses(ask(801, 'follow_up', { token: E2 }), /not on your list/, 'a colleague’s')
+  await q('UPDATE lead_visits SET updated_at = now() WHERE id = $1', [id(801)]) // an hour back is yesterday, just past midnight
   await refuses(ask(899), /not on your list/, 'nobody’s')
   for (const [why, more] of [['a film', { kind: 'mp4' }], ['61 seconds', { s: 61 }], ['none', { s: 0 }]]) await refuses(ask(801, 'follow_up', more), /cannot be kept/, why)
   await refuses(ask(801, 'not_buying'), /cannot be kept/, 'of a status it never had')
