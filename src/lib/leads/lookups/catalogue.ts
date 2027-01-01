@@ -153,7 +153,8 @@ function apart(a: string, b: string, most: number): number {
 }
 const names = (p: Product) => [fold(p.name), ...(p.code ? [fold(p.code)] : [])].filter(Boolean)
 /** Said with a product and no part of its name. */
-const SAID_WITH = new Set(['sofa', 'sofas', 'mattress', 'mattresses', 'bed', 'beds', 'bedframe', 'frame', 'seater', 'seat', 'leather', 'fabric', 'the', 'model', 'set', 'queen', 'king', 'single', 'super', 'size', 'shape', 'chair', 'soft', 'firm', 'tilam', 'katil', 'kerusi', '沙发', '床褥', '床垫', '床架'])
+const SAID_WITH = new Set(['sofa', 'sofas', 'mattress', 'mattresses', 'bed', 'beds', 'bedframe', 'frame', 'seater', 'seat', 'leather', 'fabric', 'the', 'model', 'set', 'queen', 'king', 'single', 'super', 'size', 'shape', 'chair', 'soft', 'firm', 'tilam', 'katil', 'kerusi', '沙发', '床褥', '床垫', '床架',
+  'matress', 'mattres', 'price', 'photo', 'photos', 'video', 'promo', 'promotion', 'warranty', 'colour', 'color', 'with', 'for', 'and', 'please'])
 const wordsIn = (s: string) => s.split(/[\s,/()]+/).map(fold).filter(Boolean)
 /** "3 seater sofa": words, and no name among them. */
 export const nameless = (words: string) => wordsIn(words).every(w => w.length < 3 || SAID_WITH.has(w))
@@ -175,8 +176,10 @@ export function meant(cat: Pick<Catalogue, 'products'>, words: string): { hits: 
   if (within.length) return { hits: soldFirst(within), by: 'name' }
   // "AKKA" is AKKA-FIRM or AKKA-SOFT: the start of a name, or a whole word of it.
   const own = said.filter(w => w.length > 2 && !SAID_WITH.has(w))
-  const part = cat.products.filter(p => own.some(w => names(p).some(n => n.startsWith(w)) || p.name.split(/[\s-]+/).map(fold).includes(w)))
-  if (part.length) return { hits: soldFirst(part), by: 'part' }
+  const has = (p: Product, w: string) => names(p).some(n => n.startsWith(w)) || p.name.split(/[\s-]+/).map(fold).includes(w)
+  const part = cat.products.filter(p => own.some(w => has(p, w)))
+  // "Carres Hushy", where nothing has a Hushy in it, is a name of its own that only shares a word.
+  if (part.length) return { hits: soldFirst(part), by: own.some(w => w.length > 3 && !part.some(p => has(p, w))) ? 'like' : 'part' }
   const like = cat.products.filter(p => own.some(w => w.length > 3 && !/\d/.test(w) && names(p).some(n => n.length > 3 && !/\d/.test(n) && apart(w, n, n.length > 5 ? 2 : 1) <= (n.length > 5 ? 2 : 1))))
   return { hits: soldFirst(like), by: 'like' }
 }

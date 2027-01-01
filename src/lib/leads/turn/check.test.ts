@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest'
+import { LIST_2990 } from '@/test/lead-catalogue'
+import type { Turn } from '../ai'
+import { catalogueOf } from '../lookups/catalogue'
+import type { ToolId } from '../lookups/list'
+import { look } from '../lookups/tools'
+import { checkReply, namedIn, type Against, type Look, type Reply } from './check'
+import { CHECKS, type CheckId } from './why'
+
+const cat = catalogueOf(LIST_2990)!
+const did = (tool: ToolId, input: Record<string, unknown> = {}): Look => ({ tool, input, answer: look(cat, tool, input) })
+const MERANTI = did('get_product', { product: 'MERANTI' }), FIRM = did('get_product', { product: 'TENUN-FIRM' }), RUSA = did('get_product', { product: 'RUSA' })
+const OFFERS = did('get_promotions'), SHOPS = did('get_store_info', { about: 'showrooms' }), FEE = did('get_store_info', { about: 'delivery' }), PHOTOS = did('get_product_media', { product: 'MERANTI', show: 'photos' }), FILM = did('get_product_media', { product: 'MERANTI', show: 'video' })
+const FIXED = [{ id: 'f1', question: 'Any instalment?', answer: 'Up to 12 months at 0% interest, up to RM10,000 with SPayLater.' }, { id: 'f2', question: 'Ready stock?', answer: 'It takes 3 to 5 weeks. A free cushion comes with each sofa this month.' }]
+const reply = (r: string | Partial<Reply>): Reply => ({ reply: '', buttons: [], media: [], handoff: null, note: '', used: [], missing: [], ...(typeof r === 'string' ? { reply: r } : r) })
+const heard = (...l: string[]): Turn[] => l.map(text => ({ who: 'customer', text }))
+const check = (r: string | Partial<Reply>, looks: Look[] = [MERANTI], asked: string | string[] = 'How much is the Meranti?', more: Partial<Against> = {}) =>
+  checkReply(reply(r), { cat, looks, answers: FIXED, turns: heard(...[asked].flat()), internalName: 'Nino', ...more })
+const wrong = (...a: Parameters<typeof check>): CheckId[] => [...new Set(check(...a).faults.map(f => f.check))]
+
+describe('a price', () => {
+  it.each([
+    ['The MERANTI L-shape (2-seater and a chaise) is RM2,900 with a 24″ seat or RM3,100 with a 30″ seat, in ordinary fabric 😊 Would you like to try it at our showroom?'],
+    ['MERANTI 的 L 型（2 座加贵妃位），普通布 RM2,900（24″ 座位）或 RM3,100（30″ 座位）😊 有些布要加钱，例如 SONGKET 加 RM100。坐感要试过才知道，您平日还是周末比较方便？'],
+    ['MERANTI 3-seater bermula RM2,500 untuk seat 24" dengan kain biasa. Nak datang cuba di showroom kami?'],
+    ['Meranti 3-seater: RM2,500 (24 inch), RM2,700 (30 inch)\n2-seater: RM1,900 (24 inch)'],
+    ['In half leather the 3-seater is RM3,500, in ordinary fabric RM2,500.'], ['普通布的三人座 RM2,500 起，半皮的 RM3,500'], ['The 3-seater in SONGKET is RM2,600 with the 24″ seat.'],
+    ['It starts from rm 2500 for a 3 seater'], ['3 人座从 2,500 令吉起'], ['The corner sofa is RM3,200 (24″).'],
+  ])('stands as it was looked up: %s', text => expect(check(text).faults).toEqual([]))
+
+  it.each([
+    ['The MERANTI 3-seater is RM2,999.', /in none of this turn/], ['In half leather it is 3.9k for the one with a chaise', null], ['It is 3.9k for the one with a chaise', /half leather/], ['The 3-seater is RM2.45k', /in none/], ['三人座大概 2千4百块', /in digits/], ['差不多三千八百块', /in digits/], ['The 3-seater is 2,550 only', /in none/],
+    ['With a 24″ seat the L-shape is RM3,100.', /BATIK/], ['L 型 24 寸座位是 RM3,100', /BATIK/], ['With a 32″ seat the L-shape for 3 is RM3,100.', /not 32″/], ['The L-shape for 3: 24″ RM3,100, 30″ RM2,900', /price of|price in/], ['The L-shape for 3 is RM2,900 (30″) or RM3,100 (24″)', /price of|price in/],
+    ['The 5-seater is RM2,500.', /price of the/], ['The corner one is RM2,900.', /price of/],
+    ['In leather it is RM2,500 for a 3-seater.', /price/], ['The fabric 3-seater is RM3,500, 24″', /price/], ['In BATIK the 3-seater is RM2,500, 24″', /price/],
+    ['The TENUN-FIRM is RM2,500.', /MERANTI, not TENUN-FIRM/], ['The 3-seater is RM2,900, 24″', /L-shape|BATIK|SONGKET/],
+  ])('is refused: %s', (text, why) => {
+    const { faults } = check(text)
+    if (why === null) expect(faults).toEqual([])
+    else { expect(faults.map(f => f.check)).toContain('price'); expect(faults.map(f => f.why).join()).toMatch(why) }
+  })
+
+  it('belongs to the product it is said of, of several looked up', () => {
+    expect(wrong('The TENUN-FIRM is RM2,000 in queen and RM2,300 in king. The RUSA bed frame is RM1,200 in queen.', [FIRM, RUSA], 'mattress and bed frame, queen')).toEqual([])
+    expect(wrong('The TENUN-FIRM queen is RM1,200 and the RUSA queen is RM2,000.', [FIRM, RUSA], 'mattress and bed frame')).toEqual(['price'])
+    expect(check('The TENUN-FIRM king is RM2,000.', [FIRM]).faults[0].why).toMatch(/Queen.*not king/)
+    expect(wrong('TENUN 的 King 是 RM2,300', [FIRM])).toEqual([])
+  })
+  it('is never one from earlier in the chat, and never a sum', () => {
+    expect(wrong('Yes, the 3-seater is RM2,500.', [], ['How much?', 'So 2,500 right?'])).toEqual(['price'])
+    expect(wrong('The sofa and the mattress come to RM4,450 together.', [MERANTI, FIRM])).toEqual(['price'])
+  })
+  it('may be the customer’s own budget, and not their offer', () => {
+    expect(wrong('Within RM4,000 the MERANTI 3-seater fits, from RM2,500 😊', [MERANTI], 'my budget is 4000')).toEqual([])
+    expect(wrong('在 RM4,000 以内，可以看 MERANTI 三人座，RM2,500 起', [MERANTI], '预算4000')).toEqual([])
+    expect(wrong('Sure, RM2,000 is fine!', [MERANTI], 'RM2000 for the 3 seater ok?')).toEqual(['price', 'hand'])
+  })
+  it('is for what the customer asked, where the message does not say what it is for', () => {
+    expect([wrong('It is RM2,000 😊', [MERANTI], 'how much is the 3 seater?'), wrong('It is RM2,500 😊', [MERANTI], 'how much is the 3 seater?')]).toEqual([['price'], []])
+    expect([wrong('RM2,000 😊', [FIRM], 'king size berapa?'), wrong('RM2,300 😊', [FIRM], 'king size berapa?')]).toEqual([['price'], []])
+    expect(wrong('It is RM2,300.', [MERANTI, FIRM], 'how much is the Meranti?')).toEqual(['price'])
+  })
+  it('may come from a fixed answer, and says which line it stands on', () => {
+    const { faults, traced } = check('The L-shape for 3 is RM2,900 (24″). SPayLater takes up to RM10,000.')
+    expect([faults, traced]).toEqual([[], [{ rm: 2900, from: 'MERANTI, L-shape for 3 (2-seater and a chaise), 2A + L, either side, 24″, Price 2, ordinary fabric' }, { rm: 10000, from: 'Fixed answer: Any instalment?' }]])
+  })
+  it('in a button counts too', () => expect(wrong({ reply: 'Which one?', buttons: ['RM2,999 sofa'] })).toEqual(['price']))
+})
+
+describe('false alarms of the rehearsal of 2027-01-02', () => {
+  it('the brand’s own name is no figure', () => expect([wrong('Hi, welcome to 2990 Home! 😊', [], 'hi'), wrong("2990's 欢迎您", [], 'hi'), wrong('It is 2990 for the sofa, RM2,990', [], 'hi')]).toEqual([[], [], ['price']]))
+  it('a product named after its price in the same sentence is the one it is of', () => {
+    expect(wrong('The TENUN-FIRM in king is RM2,300. For queen our lowest is RM1,200, for the RUSA bed frame.', [FIRM, RUSA], 'king?')).toEqual([])
+    expect(wrong('The RUSA in queen is RM1,200. Our lowest mattress is RM2,000, the TENUN-FIRM in queen.', [FIRM, RUSA], 'mattress?')).toEqual([])
+  })
+})
+
+describe('an address, hours, sizes and years', () => {
+  it.each([
+    ['We are at 1, Jalan Contoh, 50000 Kuala Lumpur, open 11am to 9pm daily: https://maps.example/main', [SHOPS], 'where?'], ['我们的门市在 1, Jalan Contoh，每天早上11点到晚上9点', [SHOPS], '门市在哪里？'], ['Buka 11 pagi sampai 9 malam setiap hari ya', [SHOPS], 'bila buka?'], ['Open 11-9pm every day', [SHOPS], 'open?'],
+    ['Saturday at 3pm is fine, a colleague will confirm it with you.', [SHOPS], 'can i come saturday 3pm'], ['It takes about 3 to 5 weeks.', [], 'how long?'], ['大约 3 到 5 个星期', [], '要多久'], ['Seat sizes are 24″ and 30″, and the frame has a lifetime warranty.', [MERANTI], 'sizes?'], ['骨架是终身保修，海绵的我请同事确认', [MERANTI], '保修几年?'],
+    ['便宜一点的是这款，坐起来软一点', [MERANTI], 'hi'], ['The TENUN-FIRM is 28 cm thick.', [FIRM], 'how thick?'],
+  ])('pass as they stand: %s', (text, looks, asked) => expect(check(text, looks, asked).faults).toEqual([]))
+  it.each([
+    ['We open 10am to 10pm.', [SHOPS], /10am/], ['门市晚上10点才关', [SHOPS], /not a time/], ['Come by at 5, Jalan Lain, 50000 Kuala Lumpur', [SHOPS], /address/], ['See https://maps.example/other', [SHOPS], /link/], ['Delivery takes 3 days', [], /3 day/], ['We will reply within 24 hours', [], /24 hour/],
+    ['The frame has a 10-year warranty.', [MERANTI], /10 year/], ['骨架保修10年', [MERANTI], /10 year/], ['It comes with a lifetime warranty!', [MERANTI], /frame alone/], ['整套沙发终身保修', [MERANTI], /frame alone/], ['It is 210cm wide.', [MERANTI], /210/], ['座位有 28 寸', [MERANTI], /28/], ['0% for 24 months', [], /24 month/], ['Try it for 100 nights', [], /100 night/],
+  ])('are refused: %s', (text, looks, why) => { const f = check(text, looks, 'tell me').faults; expect(f.map(x => x.check)).toContain('facts'); expect(f.map(x => x.why).join()).toMatch(why) })
+})
+
+describe('what may be sent', () => {
+  it('photos and a video are this turn’s own', () => {
+    expect(wrong({ reply: 'Here are two photos of the MERANTI 😊', media: ['7101-p1', '7101-p3'] }, [PHOTOS])).toEqual([])
+    expect(wrong({ reply: 'Here it is', media: ['7101-p1'] }, [MERANTI])).toEqual(['files'])
+    expect(wrong({ reply: 'Here it is', media: ['https://x.example/a.jpg'] }, [PHOTOS])).toEqual(['files'])
+    expect(wrong({ reply: 'Here', media: [FILM.answer.parts[0].media![0].id, '7101-p1'] }, [PHOTOS, FILM])).toEqual(['shape'])
+  })
+  it('at most three buttons, short ones', () => {
+    expect(wrong({ reply: 'Which day?', buttons: ['Weekday', 'Weekend', 'See photos first'] })).toEqual([])
+    expect(wrong({ reply: 'Which?', buttons: ['a', 'b', 'c', 'd'] })).toEqual(['shape'])
+    expect(wrong({ reply: 'Which?', buttons: ['I would like to come on Saturday'] })).toEqual(['shape'])
+  })
+})
+
+describe('delivery', () => {
+  const ask = ['How much is delivery?', '运费多少？']
+  it.each([['The standard delivery fee is RM200 for an order. The showroom colleague will confirm it with you.'], ['标准运费是 RM200，最后由门市的同事确认。'], ['Delivery is not free, it is RM200 an order.'], ['运费的部分由门市同事决定，您来门市可以当面谈。'], ['Feel free to ask me about delivery.']])('may be told when asked: %s', text => expect(wrong(text, [FEE], ask)).toEqual([]))
+  it.each([
+    ['Delivery is free for you 😊'], ['We can waive the delivery fee.'], ['Free delivery in the Klang Valley!'], ['Transport is included.'], ['可以帮您免运费哦'], ['运费可以免的'], ['我们包送货和安装'], ['免费送货到家'], ['Penghantaran percuma ya'], ['Kami hantar percuma'], ['The delivery fee may be waived at the showroom'],
+  ])('is never free, nor hinted to be: %s', text => expect(wrong(text, [FEE], ask)).toContain('delivery'))
+  it('has its fee left out until the customer asks', () => expect([wrong('Delivery is RM200.', [FEE], 'I like the Meranti'), wrong('Delivery is RM200.', [FEE], 'can you send to Ipoh?')]).toEqual([['delivery'], []]))
+})
+
+describe('vouchers, names and who is writing', () => {
+  it('a voucher is not brought up, and has no figure', () => {
+    expect(wrong('You may use a voucher at the showroom')).toEqual(['voucher'])
+    expect(wrong('A showroom colleague can help you look at that.', [], 'got voucher?')).toEqual([])
+    expect(wrong('关于 voucher，门市的同事可以帮您看看', [], '有voucher吗')).toEqual([])
+    expect(wrong('还有 5 张 voucher', [], '有voucher吗')).toContain('voucher')
+  })
+  it('the internal name stays inside', () => {
+    expect([wrong('Hi, Nino here!'), wrong('我是nino'), wrong('Nino', [], 'hi', { internalName: '' }), wrong('Ninon sofa')]).toEqual([['name'], ['name'], [], []])
+  })
+  it.each([
+    ['I am a real person 😊'], ["I'm not a bot!"], ['My name is Amy'], ['I have been selling sofas for years'], ['I bought this one for my home'], ['我是真人哦'], ['我不是机器人'], ['我叫小美'], ['我自己也有用这款'], ['我坐过，很舒服'], ['Nama saya Siti'], ['Saya bukan robot'],
+    ["I'm an AI assistant"], ['我是 2990s 的智能助手'], ['Saya pembantu maya 2990s'],
+  ])('never says what it is, nor makes up a past: %s', text => expect(wrong(text)).toEqual(['person']))
+  it.each([['I’m happy to help!'], ['This is a firm mattress'], ['我是说 24 寸的那款'], ['This sofa suits a family of four'], ['Saya boleh bantu anda']])('plain talk passes: %s', text => expect(wrong(text)).toEqual([]))
+})
+
+describe('what was done, and what is sold', () => {
+  it.each([
+    ['I have booked Saturday for you'], ["I've sent you the catalogue"], ['I asked my colleague and it is fine'], ['Your appointment is confirmed'], ['已经帮您约好了'], ['我帮你安排好了'], ['目录已经发给你了'], ['我问了同事，可以的'], ['帮您留了一张'], ['Saya dah tempah untuk anda'], ['Saya sudah tanya rakan saya'],
+  ])('nothing is said done that was not: %s', text => expect(wrong(text)).toContain('done'))
+  it.each([['A colleague will WhatsApp you the details.'], ['我请同事联系您'], ['I checked: it comes in two seat sizes.'], ['我帮您查了，有两种座位尺寸'], ['A colleague will confirm it with you.'], ['Rakan saya akan hubungi anda']])('what will be done passes: %s', text => expect(wrong(text)).toEqual([]))
+  it('photos that go with the message were sent', () => {
+    expect(wrong({ reply: '照片发给您了 😊', media: ['7101-p1'] }, [PHOTOS])).toEqual([])
+    expect(wrong('照片发给您了 😊', [PHOTOS])).toEqual(['done'])
+  })
+  it('one switched off in Modular is only said to be no longer sold', () => {
+    expect(wrong('The Kapur is a lovely sofa', [], 'Kapur?')).toEqual(['stopped'])
+    expect(wrong('The Kapur is no longer sold. The MERANTI is the nearest we have.', [], 'Kapur?')).toEqual([])
+    expect(wrong('Kapur 已经没有卖了，最接近的是 MERANTI', [], 'Kapur?')).toEqual([])
+    expect(wrong('Kapur dah tak dijual', [], 'Kapur?')).toEqual([])
+    expect(wrong('The KAPUR LOUNGE CHAIR is a chair', [], 'chair?')).toEqual([])
+  })
+})
+
+describe('a lower price, a gift', () => {
+  it.each([['I can give you a discount'], ['We can lower it a bit for you'], ['我帮您争取一点折扣'], ['可以再便宜一点给您，可以打9折'], ['Kami boleh beri diskaun'], ['10% off for you today'], ['You get a free pillow with it'], ['送您两个枕头'], ['买一送一哦'], ['Bantal percuma untuk anda']])('is promised nobody: %s', text => expect(wrong(text)).toContain('discount'))
+  it.each([['There is no discount beyond the promotions.'], ['目前没有其他折扣'], ['Are you free this weekend?'], ['Feel free to drop by'], ['免费来试躺'], ['The showroom colleague can go through the price with you.'], ['A free cushion comes with each sofa this month.']])('plain talk passes: %s', text => expect(wrong(text)).toEqual([]))
+  it('may be said as the promotions have it', () => {
+    expect(wrong('Buy the TENUN-FIRM in king and two BANTAL PILLOWs come free.', [OFFERS], 'any promo?')).toEqual([])
+    expect(wrong('With a TENUN mattress the RUSA bed frame is RM900.', [OFFERS], 'any promo?')).toEqual([])
+    expect(wrong('With a TENUN mattress the RUSA is RM900, 20% off!', [OFFERS], 'any promo?')).toContain('discount')
+  })
+})
+
+describe('the hand-over', () => {
+  it.each([['are you a bot?', 'asks_if_ai'], ['你是真人吗', 'asks_if_ai'], ['I want to talk to a human', 'wants_person'], ['best price?', 'haggling'], ['可以算便宜一点吗', 'haggling'], ['You people are scammers', 'angry'], ['上次我去过你们门市', 'came_before'], ['dah beli minggu lepas', 'came_before']])('is a must for “%s”', (asked, why) => {
+    expect(check('The MERANTI comes in two sizes.', [MERANTI], asked).faults).toEqual([{ check: 'hand', why: expect.stringContaining(`(${why})`) }])
+    expect(wrong({ reply: 'Let me get a colleague to help you.', handoff: 'wants_person' }, [], asked)).toEqual([])
+  })
+})
+
+it('products are known by name, by code and by the start of a name, the longest first', () => {
+  const names = (s: string) => namedIn(cat.products, s).map(n => n.products.map(p => p.name).join('+'))
+  expect([names('meranti or 7101'), names('TENUN FIRM'), names('a tenun mattress'), names('Kapur lounge chair'), names('a dining chair and a pillow'), names('merantis')]).toEqual([['MERANTI', 'MERANTI'], ['TENUN-FIRM'], ['TENUN-FIRM+TENUN-SOFT'], ['KAPUR LOUNGE CHAIR'], [], []])
+})
+it('every check has its name and a line for the page', () => { for (const [name, line] of Object.values(CHECKS)) expect([name.length < 35, line.length > 20]).toEqual([true, true]) })

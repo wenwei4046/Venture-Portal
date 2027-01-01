@@ -39,9 +39,12 @@ describe('what the tools look things up in', () => {
     answers({ data: { odd: 1 } }, { data: LIST_2990 })
     expect([(await read.catalogueFor(db, 'b1')).ok, (await read.catalogueFor(db, 'b1')).ok, rpc.mock.calls[1][1].p_known]).toEqual([false, true, null])
   })
-  it('for the page: where each tool reads, or null where it could not be read', async () => {
-    answers({ data: LIST_2990 }, { error: { code: 'PGRST202' } })
-    const r = await read.toolReads(db, 'b1')
-    expect([Object.keys(r!), r!.get_promotions[0].has, await read.toolReads(db, 'b2')]).toEqual([['search_products', 'get_product', 'get_product_media', 'get_promotions', 'get_campaigns', 'get_store_info'], '4 promotions on', null])
+  it('an answer of another door to it is taken in the same way', () => {
+    const a = read.takeIn('b1', LIST_2990)
+    expect([a?.products.length, read.knownOf('b1'), read.takeIn('b1', { v: 'v1', same: true }) === a, read.takeIn('b2', { v: 'v1', same: true }), read.knownOf('b2')]).toEqual([10, 'v1', true, null, null])
+  })
+  it('for the page: where each tool reads', () => {
+    const r = read.sourcesOf(read.takeIn('b1', LIST_2990)!)
+    expect([Object.keys(r), r.get_promotions[0].has]).toEqual([['search_products', 'get_product', 'get_product_media', 'get_promotions', 'get_campaigns', 'get_store_info'], '4 promotions on'])
   })
 })
