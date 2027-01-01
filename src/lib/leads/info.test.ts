@@ -48,7 +48,7 @@ describe('the Inbox’s menu and the tokens', () => {
     const pic = { path: 'chat/tpl/00000000-0000-0000-0000-000000000001/a.jpg', name: 'a.jpg', mime: 'image/jpeg', size: 1 }
     const e = infoEntries({ cats: [], cards: [card({ fields: [], files: [pic] }), card({ id: 'z', fields: [] })] }, 'b1', today)
     expect(e.map(x => [x.message, x.files.length])).toEqual([['', 1]])
-    expect(infoShortcuts(e).map(x => [x.id.startsWith('info:'), x.shortcut])).toEqual([[true, '/kl']])
+    expect(infoShortcuts(e).map(x => [x.id === e[0].card.id, x.shortcut])).toEqual([[true, '/kl']])
   })
   it('keeps a shortcut to letters, digits and dashes', () => {
     expect(typedCode('/Christmas Tree!')).toBe('christmas-tree-')

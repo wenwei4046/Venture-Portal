@@ -9,7 +9,7 @@ vi.mock('@/lib/supabase/client', () => ({
   },
 }))
 vi.mock('@/lib/leads/actions', () => Object.fromEntries([
-  'assignLead', 'blockLead', 'draftLeadReply', 'forwardMessage', 'giveToAi', 'readAdChats', 'readRuleOf', 'leadAgents', 'leadMediaLinks', 'markUnread', 'readMoreChats', 'quickReplyUsed',
+  'assignLead', 'blockLead', 'draftLeadReply', 'forwardMessage', 'giveToAi', 'readAdChats', 'readRuleOf', 'leadAgents', 'leadMediaLinks', 'markUnread', 'readMoreChats',
   'reactToMessage', 'readThread', 'replyToLead', 'replyToMessage', 'sendLeadMedia', 'setDraftOutcome', 'startOver', 'saveLeadCard', 'setContactOutlet', 'leadTemplates', 'sendLeadTemplate',
 ].map(k => [k, vi.fn(async () => ({ ok: true, data: k === 'replyToLead' ? { id: 1, notSent: null } : null }))])))
 

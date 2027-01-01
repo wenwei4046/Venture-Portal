@@ -64,7 +64,7 @@ const db = {
   from: (table: string) => ({ select: () => ({ in: async () => ({ data: answers[table], error: null }) }) }),
 } as unknown as SupabaseClient
 
-const TABS = ['inbox', 'leads', 'insight', 'campaigns', 'flows', 'rules', 'library', 'ai', 'knowledge', 'corrections', 'info', 'hours', 'audit', 'settings'].map(t => `lead.${t}.view`)
+const TABS = ['inbox', 'leads', 'insight', 'campaigns', 'flows', 'rules', 'library', 'ai', 'corrections', 'info', 'hours', 'audit', 'settings'].map(t => `lead.${t}.view`)
 const CS = { id: 'u', name: 'Wei Lam', email: '', role: 'staff', is_active: true, created_at: '', updated_at: '', permissions: ['leads'], actions: { 'leads.view': 'all' }, tabs: TABS } as unknown as User
 async function ask(name: string, given: Record<string, unknown> = {}, user = CS): Promise<Record<string, unknown> & { rows: Array<Record<string, unknown>> }> {
   const tool = LEADS.find(t => t.name === name)!

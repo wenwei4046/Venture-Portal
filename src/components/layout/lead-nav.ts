@@ -3,7 +3,7 @@
 //
 //   Inbox · Leads · Insight · Campaigns
 //   │ Reply rules · Reply templates · Step library · AI Agent
-//   │ General info · Data Center · AI corrections
+//   │ General info · AI corrections
 //   │ Working hours · Audit log · Settings
 //
 // `│` is a 1px divider; the groups carry no label on the rail (their kicker names them in the code only).
@@ -58,7 +58,6 @@ export function leadNavSections(): LeadNavSection[] {
       label: 'Files',
       items: [
         link('leads-info', 'General info', 'book-open', '/leads/info'),
-        link('leads-knowledge', 'Data Center', 'library', '/leads/knowledge'),
         link('leads-corrections', 'AI corrections', 'history', '/leads/corrections'),
       ],
     },

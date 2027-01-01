@@ -1,14 +1,13 @@
 // Lead View v3 § 5 › AI Agent's Memory and its reading order (2026-11-10, docs/design_handoff_lead_view_v3; mig
-// 20261110230000). Fixed memory, Collected lessons, From goal results' lines and Knowledge › Outlets' lines are rows of
+// 20261110230000). Fixed memory, Collected lessons and From goal results' lines are rows of
 // `lead_ai_memory`; How it learns (the reading order, its switches, the brand's own sources and the learning settings)
 // lives in the brand's settings. Pure, tested in agent-memory.test.ts.
 
-export type MemoryKind = 'fixed' | 'collected' | 'goal' | 'outlet'
+export type MemoryKind = 'fixed' | 'collected' | 'goal'
 
 export interface MemoryLine {
   id: string
   kind: MemoryKind
-  outletId: string | null
   body: string
   /** Collected: to review, in use or off; every other kind is on. */
   status: 'review' | 'on' | 'off'
@@ -25,27 +24,20 @@ export interface MemoryLine {
   reached: number
 }
 
-export interface FileQuestion { kind: 'file' | 'folder'; ref: string; question: string; instruction: string; custom: boolean }
-
-export interface MemorySuggestion { id: string; kind: 'edit' | 'add' | 'outlet'; memoryId: string | null; outletId: string | null; body: string; why: string; chats: number }
+export interface MemorySuggestion { id: string; kind: 'edit' | 'add'; memoryId: string | null; body: string; why: string; chats: number }
 
 /** What lead_ai_more adds since mig 20261110230000 (all empty before it). */
 export interface AgentMemory {
   memory: MemoryLine[]
-  fileQs: FileQuestion[]
   suggestions: MemorySuggestion[]
-  /** What customers asked when the AI used a file, by file id (the last 30 days, three each). */
-  asked: Record<string, string[]>
 }
 
-export const NO_MEMORY: AgentMemory = { memory: [], fileQs: [], suggestions: [], asked: {} }
+export const NO_MEMORY: AgentMemory = { memory: [], suggestions: [] }
 
 export function memoryOf(raw: Partial<AgentMemory> | null | undefined): AgentMemory {
   return {
     memory: Array.isArray(raw?.memory) ? raw!.memory : [],
-    fileQs: Array.isArray(raw?.fileQs) ? raw!.fileQs : [],
     suggestions: Array.isArray(raw?.suggestions) ? raw!.suggestions : [],
-    asked: raw?.asked && typeof raw.asked === 'object' ? raw.asked : {},
   }
 }
 
@@ -74,14 +66,12 @@ export const READ_SOURCES: Readonly<Record<string, readonly [string, string]>> =
   faq: ['Fixed answers', 'Exact replies to common questions'],
   cust: ['This customer', 'Name, phone, interest and notes from the customer panel'],
   hist: ['Earlier chats with this customer', 'Past conversations, including other pages and brands'],
-  outlet: ['Outlet info', 'Address, parking, hours for the customer’s outlet'],
   play: ['Sales playbook', 'What to say when they hesitate or object'],
-  know: ['Knowledge files and links', 'Catalogues, price lists, web pages'],
   gen: ['General info', 'Showrooms, opening hours, contact details'],
   promo: ['Current promotions', 'Promos that are running today'],
   col: ['Collected memory', 'What it learned from chats'],
 }
-export const DEFAULT_ORDER = ['fixed', 'how', 'faq', 'cust', 'hist', 'outlet', 'play', 'know', 'gen', 'promo', 'col']
+export const DEFAULT_ORDER = ['fixed', 'how', 'faq', 'cust', 'hist', 'play', 'gen', 'promo', 'col']
 
 export const DEFAULT_LEARN: LearnSettings = { order: DEFAULT_ORDER, off: {}, custom: [], from: 'goal', newL: 'ask', min: 5, forget: 'never', share: true }
 
@@ -157,22 +147,17 @@ export function memoryMeta(m: Pick<MemoryLine, 'kind' | 'addedByName' | 'created
 
 const rule = (m: MemoryLine) => `<rule id="mem-${m.id}">${m.body.replace(/\s+/g, ' ').trim()}</rule>`
 
-/** The lines the AI reads for a chat: fixed always, goal lines, the chat's outlet's lines, collected lessons in use. */
-export function linesFor(memory: MemoryLine[], outletId: string | null | undefined): MemoryLine[] {
-  return memory.filter(m => m.body.trim() && (
-    m.kind === 'fixed' || m.kind === 'goal' || (m.kind === 'outlet' && !!outletId && m.outletId === outletId) || (m.kind === 'collected' && m.status === 'on')))
+/** The lines the AI reads: fixed always, goal lines, collected lessons in use. */
+export function linesFor(memory: MemoryLine[]): MemoryLine[] {
+  return memory.filter(m => m.body.trim() && (m.kind === 'fixed' || m.kind === 'goal' || (m.kind === 'collected' && m.status === 'on')))
 }
 
 export interface PromptParts {
   howGoal: string
   memory: MemoryLine[]
-  outletId?: string | null
-  outletName?: string
   /** The fixed answers block (answersPrompt's first part). */
   answers?: string
   playbook?: string
-  /** "Files you read" with each file's question instructions, and the web pages. */
-  knowledge?: string
   earlier?: string
   promotions?: string
   /** Where General info is read: in the cards, unless the AI looks it up itself (turn/rules.ts). This customer is in the conversation. */
@@ -187,7 +172,7 @@ export interface PromptParts {
  * conversation's <customer>). Memory lines carry ids (`mem-…`) the reply names in usedCardIds, for the figures.
  */
 export function orderedPrompt(l: LearnSettings, p: PromptParts): string {
-  const lines = linesFor(p.memory, p.outletId)
+  const lines = linesFor(p.memory)
   const of = (k: MemoryKind) => lines.filter(m => m.kind === k)
   const body: Record<string, string> = {
     fixed: of('fixed').length ? `Always follow these. They never change.\n${of('fixed').map(rule).join('\n')}` : '',
@@ -195,9 +180,7 @@ export function orderedPrompt(l: LearnSettings, p: PromptParts): string {
     faq: p.answers ?? '',
     cust: 'What we know about this customer is in <customer> with the conversation.',
     hist: p.earlier ?? '',
-    outlet: of('outlet').length ? `${p.outletName ? `This chat is from ${p.outletName}. ` : ''}Use these only for this outlet:\n${of('outlet').map(rule).join('\n')}` : '',
     play: p.playbook ?? '',
-    know: p.knowledge ?? '',
     gen: p.general ?? 'The General info cards are in "What you know" above.',
     promo: p.promotions ?? '',
     col: of('collected').length
@@ -215,14 +198,9 @@ export function orderedPrompt(l: LearnSettings, p: PromptParts): string {
 }
 
 /** The pretend cards for the memory lines, so readDraft keeps their ids in `used` (never shown as knowledge). */
-export function memoryCards(memory: MemoryLine[], outletId: string | null | undefined) {
-  return linesFor(memory, outletId).map(m => ({
+export function memoryCards(memory: MemoryLine[]) {
+  return linesFor(memory).map(m => ({
     id: `mem-${m.id}`, brandId: null, kind: 'note' as const, title: m.body.slice(0, 80), body: m.body,
     startsOn: null, endsOn: null, active: true, updatedByName: '', updatedAt: '',
   }))
-}
-
-/** A file's question instructions for the prompt: the file's own, then its folders' (the line above it). */
-export function questionNotes(qs: FileQuestion[], refs: string[]): string[] {
-  return qs.filter(q => refs.includes(q.ref) && q.instruction.trim()).map(q => `When asked "${q.question}": ${q.instruction.trim()}`)
 }

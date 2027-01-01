@@ -56,7 +56,6 @@ function fakeActions(threads: Record<string, LeadThread>) {
     handLeadToGroup: vi.fn(() => ok(null)),
     upload: vi.fn(async () => null),
     readInsight: vi.fn((period: PhonePeriod) => ok(pagesSample().insight[period])),
-    quickReplyUsed: vi.fn(async () => null),
   } satisfies LeadAppActions
 }
 
@@ -68,7 +67,7 @@ function appOf(over: Partial<LeadAppProps> = {}) {
     config: data.config, contacts: data.contacts, initialThread: null, initialTab: 'inbox', marked: [], labels: data.labels, outlets: data.outlets,
     canReply: true, canEdit: true, open: { inbox: true, leads: true, insight: true, campaigns: true, info: true, hours: true }, csName: 'Kai Yee', me: { name: 'Kai Yee', sub: 'kaiyee@venture.my · Lead View' },
     home: false, canSwitch: false, viewingAs: null, now: NOW, problem: null, actions, stillClock: true, personal: false,
-    quick: pages.quick, info: pages.info, hours: pages.hours, leave: pages.leave, campaigns: pages.campaigns, ...over,
+    info: pages.info, hours: pages.hours, leave: pages.leave, campaigns: pages.campaigns, ...over,
   }
   return { app: <LeadApp {...props} />, actions, data }
 }
@@ -325,9 +324,10 @@ describe('part ③ — Insight, Campaigns, Profile › Lead View', () => {
     expect(toast()).toBe('Campaign details open on a computer')
   })
 
-  it('Profile › Lead View: the rows are their names — a count, a live line — each where its page opens', () => {
+  it('Profile › Lead View: the rows are their names, or a live line, each where its page opens', () => {
     setup({ initialTab: 'profile' })
-    expect(row('Quick replies')).toHaveTextContent(/^Quick replies14$/)
+    // The quick replies were the Data Center's, which went (2027-01-02).
+    expect(row('Quick replies')).toBeFalsy()
     expect(row('General info')).toHaveTextContent(/^General info$/)
     expect(row('Working hours')).toHaveTextContent('Closed now · opens 10:00')
   })
@@ -344,21 +344,8 @@ describe('part ③ — Insight, Campaigns, Profile › Lead View', () => {
     expect(within(info).getByText('2990s Kelana Jaya')).toBeInTheDocument()
     expect(within(info).queryByText('Raya cash rebate')).toBeNull()
     fireEvent.click(within(info).getByRole('button', { name: 'Back to Profile' }))
-    fireEvent.click(row('Quick replies')!)
-    expect(within(screen.getByRole('dialog', { name: 'Quick replies' })).getByText('/instal')).toBeInTheDocument()
   })
 
-  it('a "/word" in the reply box offers the quick replies; a pick puts its words in and counts it', async () => {
-    const { actions } = setup()
-    await openChat('Nurul Huda')
-    fireEvent.change(screen.getByRole('textbox', { name: 'Reply' }), { target: { value: 'Hi /pr' } })
-    const list = screen.getByRole('listbox', { name: 'Quick replies' })
-    expect(within(list).getAllByRole('option').map(o => o.textContent?.slice(0, 7))).toEqual(['/priceO', '/promoT'])
-    fireEvent.click(within(list).getAllByRole('option')[0])
-    expect(screen.getByRole('textbox', { name: 'Reply' })).toHaveValue('Hi Our 3 seater starts from RM 2,990, delivery included in the Klang Valley.')
-    expect(actions.quickReplyUsed).toHaveBeenCalledWith('q/price')
-    expect(screen.queryByRole('listbox', { name: 'Quick replies' })).toBeNull()
-  })
 })
 
 // The app's screens share one address, so it says itself where it stands (components/pwa/useUpdateOnPlace.ts, 2026-12-26).

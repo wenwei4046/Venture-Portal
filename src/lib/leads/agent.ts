@@ -1,11 +1,11 @@
-// Lead View › AI Agent v2, AI corrections and the Data Center's files (2026-10-23, the redesign v2 handoff
-// `Auto Reply.dc.html` ?view=ai | corrections, `Data Center.dc.html`; mig 20261023200000): the agent's settings and the
-// handoff's presets, what they add to the prompt, the files' status, and the corrections' topics. Pure, tested in
-// agent.test.ts. The soul (lib/leads/ai.ts) and the model call (ai-model.ts) stay; this is what step 5 adds to them.
+// Lead View › AI Agent v2 and AI corrections (2026-10-23, the redesign v2 handoff `Auto Reply.dc.html` ?view=ai | corrections;
+// mig 20261023200000): the agent's settings and the handoff's presets, what they add to the prompt, and the corrections'
+// topics. Pure, tested in agent.test.ts. The soul (lib/leads/ai.ts) and the model call (ai-model.ts) stay; this is what step
+// 5 adds to them. The Data Center's files went on 2027-01-02: the AI looks things up (lib/leads/lookups).
 
 import type { KnowledgeCard } from './ai'
 import { forBrand, isLive, type LeadInfo } from './info'
-import { DEFAULT_LEARN, learnOf, type FileQuestion, type LearnSettings, type MemoryLine, type MemorySuggestion } from './agent-memory'
+import { DEFAULT_LEARN, learnOf, type LearnSettings, type MemoryLine, type MemorySuggestion } from './agent-memory'
 
 export const TONES: ReadonlyArray<[string, string]> = [
   ['Professional', 'Polite and precise. No emoji.'], ['Friendly', 'Warm and casual, like a helpful shop assistant.'],
@@ -37,7 +37,6 @@ export const AVOIDS: ReadonlyArray<[string, string]> = [
   ['No stock promises', 'Never promise stock or delivery dates. Say the salesperson will confirm.'],
   ['No extra discounts', 'Never offer discounts beyond the current promotion.'],
   ['No other brands', 'Do not talk about other furniture brands or compare prices.'],
-  ['Price from the files only', 'Only quote prices that are in the knowledge files. Otherwise say the salesperson will confirm.'],
   ['No personal data', 'Do not ask for IC number, address or payment details in chat.'],
 ]
 export const BLOCK_PRESETS = ['Competitor prices', 'Delivery date of an existing order', 'Discounts beyond the promo', 'Refunds and returns', 'Warranty claims', 'Complaints about a salesperson'] as const
@@ -63,8 +62,6 @@ export interface AgentSettings {
   upset: boolean
   maxOn: boolean
   maxReplies: number
-  /** Knowledge › General info: the cards this brand's agent does not read (v2, 2026-11-02). */
-  infoOff: string[]
   /** Tools: the look-ups this brand's agent may not use (2027-01-02). */
   toolsOff: string[]
   /** Tools › Replies: the Test chat answers with the look-ups, every reply checked (lib/leads/turn). Off: as it did before. */
@@ -91,7 +88,7 @@ export const DEFAULT_SETTINGS: AgentSettings = {
   internalName: '', goal: GOALS[0][1], tone: 'Friendly', toneNote: '', rules: ['Customer’s language', 'One question at a time'], instr: '',
   habits: [], sellNote: '', avoid: ['No stock promises'], avoidNote: '', blocked: [], length: 'Short',
   phone: { on: true, afterOn: true, after: 2, ask: 'May I have your mobile number? Our salesperson will WhatsApp you the details.', wordsOn: false, words: [], wordsAsk: '' },
-  unsure: true, upset: true, maxOn: false, maxReplies: 6, infoOff: [], toolsOff: [], lookUp: true, photos: true, spend: { day: 20, month: 600, learn: 150 }, autoLearn: true, learnOthers: false,
+  unsure: true, upset: true, maxOn: false, maxReplies: 6, toolsOff: [], lookUp: true, photos: true, spend: { day: 20, month: 600, learn: 150 }, autoLearn: true, learnOthers: false,
   howGoal: '', handNote: '', dirMore: [], dirLess: [], learn: DEFAULT_LEARN,
 }
 
@@ -121,7 +118,8 @@ export function settingsOf(raw: unknown, soulGoal = ''): AgentSettings {
     instr: str(r.instr),
     habits: list(r.habits, 20),
     sellNote: str(r.sellNote),
-    avoid: Array.isArray(r.avoid) ? list(r.avoid, 20) : d.avoid,
+    // One that is no longer on the page ("Price from the files only", 2027-01-02) goes with it.
+    avoid: Array.isArray(r.avoid) ? list(r.avoid, 20).filter(x => AVOIDS.some(a => a[0] === x)) : d.avoid,
     avoidNote: str(r.avoidNote),
     blocked: list(r.blocked, 30),
     length: LENGTHS.some(t => t[0] === r.length) ? (r.length as string) : d.length,
@@ -130,7 +128,7 @@ export function settingsOf(raw: unknown, soulGoal = ''): AgentSettings {
       ask: str(p.ask, d.phone.ask), wordsOn: bool(p.wordsOn, false), words: list(p.words, 20), wordsAsk: str(p.wordsAsk),
     },
     unsure: bool(r.unsure, d.unsure), upset: bool(r.upset, d.upset), maxOn: bool(r.maxOn, false), maxReplies: num(r.maxReplies, 1, 999, d.maxReplies),
-    infoOff: list(r.infoOff, 300), toolsOff: list(r.toolsOff, 30), lookUp: bool(r.lookUp, d.lookUp), photos: bool(r.photos, d.photos),
+    toolsOff: list(r.toolsOff, 30), lookUp: bool(r.lookUp, d.lookUp), photos: bool(r.photos, d.photos),
     spend: { day: num(m.day, 0, 9999, d.spend.day), month: num(m.month, 0, 9999, d.spend.month), learn: num(m.learn, 0, 9999, d.spend.learn) }, autoLearn: bool(r.autoLearn, d.autoLearn), learnOthers: bool(r.learnOthers, d.learnOthers),
     howGoal: str(r.howGoal), handNote: str(r.handNote), dirMore: list(r.dirMore, 30), dirLess: list(r.dirLess, 30),
     learn: learnOf(r.learn),
@@ -141,7 +139,7 @@ export interface FixedAnswer { id: string; question: string; answer: string; sou
 export interface PlaySituation { id: string; active: boolean; name: string; words: string; approaches: string[]; reply: string }
 
 /** The first box that holds more than it takes, said to whoever typed it — null when everything fits. Asked by Save and by the server. */
-export function tooLong(d: { settings: AgentSettings; answers: FixedAnswer[]; playbook: PlaySituation[]; memory?: MemoryLine[]; fileQs?: FileQuestion[] }): string | null {
+export function tooLong(d: { settings: AgentSettings; answers: FixedAnswer[]; playbook: PlaySituation[]; memory?: MemoryLine[] }): string | null {
   const s = d.settings, start = (t: string) => `“${t.slice(0, 40)}${t.length > 40 ? '…' : ''}”`
   const boxes: Array<[string, string, number]> = [
     ['Goal', s.goal, BOX_MAX.goal], ['How to reach the goal', s.howGoal, BOX_MAX.howGoal], ['Tone', s.toneNote, BOX_MAX.note], ['How it talks', s.instr, BOX_MAX.note],
@@ -151,7 +149,6 @@ export function tooLong(d: { settings: AgentSettings; answers: FixedAnswer[]; pl
     ...d.answers.map((a): [string, string, number] => [`The fixed answer to ${start(a.question)}`, a.answer, BOX_MAX.reply]),
     ...d.playbook.map((p): [string, string, number] => [`The reply in ${start(p.name)}`, p.reply, BOX_MAX.reply]),
     ...(d.memory ?? []).map((m): [string, string, number] => [`The line ${start(m.body)}`, m.body, BOX_MAX.line]),
-    ...(d.fileQs ?? []).map((q): [string, string, number] => [`The note on ${start(q.question)}`, q.instruction, BOX_MAX.line]),
   ]
   const b = boxes.find(([, text, max]) => text.length > max)
   if (!b) return null
@@ -159,100 +156,14 @@ export function tooLong(d: { settings: AgentSettings; answers: FixedAnswer[]; pl
   return `${b[0]} is ${n(over)} letter${over === 1 ? '' : 's'} too long (${n(b[1].length)} of ${n(b[2])}). Shorten it, then save.`
 }
 
-export interface DataFile {
-  id: string
-  /** null = Shared. */
-  brandId: string | null
-  category: string
-  kind: 'file' | 'link'
-  name: string
-  path: string | null
-  url: string | null
-  mime: string
-  sizeBytes: number
-  ver: number
-  validFrom: string | null
-  validUntil: string | null
-  status: 'active' | 'paused'
-  updatedByName: string
-  updatedAt: string
-  usedBy: Array<{ brandId: string; paused: boolean }>
-  /** Since mig 20261102140000: the folder it sits in (null = right in its brand's folder; a link never). */
-  folderId?: string | null
-  /** A link: how often it is checked for changes, and what the last check found. */
-  checkEvery?: 'hour' | 'day' | 'week'
-  checkedAt?: string | null
-  pagesRead?: number
-  hasContent?: boolean
-  checkError?: string
-  /** The version its words were read from (mig 20261211130000); null = not read yet. */
-  textVer?: number | null
-  /** The outlets it is for; none = every outlet of its brand (a file without its own takes its folder's). */
-  outletIds?: string[]
-  /** Every upload, newest first. */
-  versions?: Array<{ ver: number; at: string; byName: string; sizeBytes: number }>
-}
-
-/** What a brand's agent reads, picked on AI Agent › Knowledge (mig 20261102140000): a folder (all that is in it), a file or a link. */
-export interface KnowledgePick { kind: 'folder' | 'file' | 'link'; ref: string; paused: boolean; addedAt?: string; addedByName?: string }
-
-export interface AgentSource { fileId: string; paused: boolean; addedAt?: string; addedByName?: string; file: DataFile }
-
 export interface AgentMore {
   brandId: string
   settings: unknown
   answers: FixedAnswer[]
   playbook: PlaySituation[]
-  /** Before mig 20261102140000 only. */
-  sources?: AgentSource[]
-  /** Since mig 20261102140000. */
-  knowledge?: KnowledgePick[]
-  /** Since mig 20261110230000 (v3 § 5): Memory's lines, Knowledge's questions, From goal results' suggestions. */
+  /** Since mig 20261110230000 (v3 § 5): Memory's lines and From goal results' suggestions. */
   memory?: MemoryLine[]
-  fileQs?: FileQuestion[]
   suggestions?: MemorySuggestion[]
-  asked?: Record<string, string[]>
-}
-
-/** The Data Center's categories (the handoff's six); CS may type others. */
-export const DATA_CATEGORIES = ['Products & prices', 'Product details', 'Photos & videos', 'Promotions', 'Catalogues', 'After-sales'] as const
-
-/** A file's or link's status: paused, expired, starts later, ending within 14 days, or in use. */
-export function fileStatus(f: Pick<DataFile, 'status' | 'validFrom' | 'validUntil'>, today: string): { label: string; tone: 'green' | 'amber' | 'red' | 'none'; usable: boolean } {
-  if (f.status === 'paused') return { label: 'Paused', tone: 'none', usable: false }
-  if (f.validUntil && f.validUntil < today) return { label: 'Expired', tone: 'red', usable: false }
-  if (f.validFrom && f.validFrom > today) return { label: `Starts ${f.validFrom.slice(8)}/${f.validFrom.slice(5, 7)}`, tone: 'none', usable: false }
-  if (f.validUntil) {
-    const n = Math.round((Date.parse(f.validUntil + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 864e5)
-    if (n <= 14) return { label: n === 0 ? 'Ends today' : `Ends in ${n} day${n === 1 ? '' : 's'}`, tone: 'amber', usable: true }
-  }
-  return { label: f.validUntil ? `Until ${f.validUntil.slice(8)}/${f.validUntil.slice(5, 7)}` : 'No end date', tone: 'green', usable: true }
-}
-
-/** Can the agent read this kind of file itself? PDFs, pictures and plain text yes; Office files not yet. */
-export function readable(f: Pick<DataFile, 'kind' | 'mime' | 'name'>): 'pdf' | 'image' | 'text' | 'link' | null {
-  if (f.kind === 'link') return 'link'
-  if (f.mime === 'application/pdf' || /\.pdf$/i.test(f.name)) return 'pdf'
-  if (/^image\/(png|jpeg|gif|webp)$/.test(f.mime)) return 'image'
-  if (/^text\//.test(f.mime) || /\.(txt|csv|md)$/i.test(f.name)) return 'text'
-  return null
-}
-
-/** What a brand's agent reads, as drawn: every file and link in its brand's folder and in Shared; a paused one waits. */
-export function agentReads(files: DataFile[], brandId: string): AgentSource[] {
-  return files.filter(f => f.brandId === null || f.brandId === brandId).map(f => ({ fileId: f.id, paused: f.status === 'paused', file: f }))
-}
-
-/** "Reads 5 sources from the 2990s and Shared folders · 1 expired · 1 ending soon". */
-export function sourcesSummary(sources: AgentSource[], brandName: string, today: string): { main: string; warn: string } {
-  const on = sources.filter(s => !s.paused)
-  const st = on.map(s => fileStatus(s.file, today))
-  const expired = st.filter(x => x.label === 'Expired').length
-  const ending = st.filter(x => x.tone === 'amber').length
-  return {
-    main: `Reads ${on.length} source${on.length === 1 ? '' : 's'} from the ${brandName} and Shared folders`,
-    warn: [expired ? `${expired} expired` : '', ending ? `${ending} ending soon` : ''].filter(Boolean).join(' · '),
-  }
 }
 
 const pick = (table: ReadonlyArray<[string, string]>, chosen: string[]) => chosen.map(c => table.find(t => t[0] === c)?.[1]).filter(Boolean) as string[]
@@ -291,10 +202,10 @@ export function answersPrompt(answers: FixedAnswer[], playbook: PlaySituation[])
 }
 
 /**
- * Everything the agent may cite as a card: the old Data Center cards, the brand's live General info, the fixed answers
- * and the files it reads — so `usedCardIds` names one of them and the Inbox shows what a draft relied on.
+ * Everything the agent may cite as a card: the old text cards, the brand's live General info and the fixed answers — so
+ * `usedCardIds` names one of them and the Inbox shows what a draft relied on.
  */
-export function agentCards(old: KnowledgeCard[], info: LeadInfo | null, brandId: string, today: string, answers: FixedAnswer[], files: DataFile[], fileBody?: (f: DataFile) => string | undefined): KnowledgeCard[] {
+export function agentCards(old: KnowledgeCard[], info: LeadInfo | null, brandId: string, today: string, answers: FixedAnswer[]): KnowledgeCard[] {
   const infoCards: KnowledgeCard[] = info ? info.cards
     .filter(c => isLive(c, today) && forBrand(c, brandId))
     .map(c => ({
@@ -303,8 +214,7 @@ export function agentCards(old: KnowledgeCard[], info: LeadInfo | null, brandId:
       startsOn: c.validFrom, endsOn: c.validUntil, active: true, updatedByName: '', updatedAt: '',
     } as KnowledgeCard)) : []
   const answerCards = answers.map(a => ({ id: `answer-${a.id}`, brandId, kind: 'faq', title: a.question.slice(0, 80), body: a.answer, startsOn: null, endsOn: null, active: true, updatedByName: '', updatedAt: '' } as KnowledgeCard))
-  const fileCards = files.map(f => ({ id: `file-${f.id}`, brandId: f.brandId, kind: 'note', title: f.name.slice(0, 80), body: f.kind === 'link' ? `Web page: ${f.url}` : fileBody?.(f) || '(attached document)', startsOn: f.validFrom, endsOn: f.validUntil, active: true, updatedByName: '', updatedAt: '' } as KnowledgeCard))
-  return [...old, ...infoCards, ...answerCards, ...fileCards]
+  return [...old, ...infoCards, ...answerCards]
 }
 
 /** The corrections' topics for the Summary view, by the customer's question. */

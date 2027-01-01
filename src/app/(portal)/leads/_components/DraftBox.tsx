@@ -16,7 +16,7 @@ export default function DraftBox({ draft, actions }: { draft: AgentDraft; action
           <span className={s.hint}><Bi en="From" zh="来源" />:</span>
           {draft.used.map(u => <span key={u.id} className={s.brand} data-tone="olive">{u.title}</span>)}
         </div>
-      ) : <span className={s.hint}><Bi en="No Data Center card used." zh="没有引用资料。" /></span>}
+      ) : <span className={s.hint}><Bi en="No card used." zh="没有引用资料。" /></span>}
       {draft.handoff || draft.note ? (
         <div className={s.aiWarn}>
           {draft.handoff ? <strong><Bi en="A person should take over. " zh="建议由客服接手。" /></strong> : null}{draft.note}

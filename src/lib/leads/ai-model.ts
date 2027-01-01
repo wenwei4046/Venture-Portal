@@ -19,20 +19,10 @@ export const AI_NOT_CONNECTED =
 export type ModelAnswer = { ok: true; text: string; model: string } | { ok: false; reason: string }
 
 /**
- * A file the agent reads (AI Agent v2, mig 20261023200000): a PDF, a picture or plain text from the Data Center. Since
- * 2026-11-19 the title is the file's folder path and name (`sofa › chiller › model A.pdf`) and `context` its card id and
- * category, so the agent knows where each file sits and can name it.
+ * Ask the model for a draft. `more` (AI Agent v2) is the settings, fixed answers and playbook — a second system block,
+ * cached with the soul.
  */
-export type AgentDocument =
-  | { kind: 'pdf'; title: string; context?: string; base64: string }
-  | { kind: 'image'; title: string; context?: string; base64: string; mediaType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp' }
-  | { kind: 'text'; title: string; context?: string; text: string }
-
-/**
- * Ask the model for a draft. `more` (AI Agent v2) is the settings, fixed answers and playbook — a second system block —
- * and the Data Center files the agent reads, put before the conversation; both are cached with the soul.
- */
-export async function askModel(system: string, user: string, more?: { system?: string; documents?: AgentDocument[] }): Promise<ModelAnswer> {
+export async function askModel(system: string, user: string, more?: string): Promise<ModelAnswer> {
   if (!process.env.ANTHROPIC_API_KEY) return { ok: false, reason: AI_NOT_CONNECTED }
   const client = new Anthropic()
   try {
@@ -45,10 +35,10 @@ export async function askModel(system: string, user: string, more?: { system?: s
       output_config: { effort: 'low', format: { type: 'json_schema', schema: DRAFT_SCHEMA } },
       // The soul and the cards change rarely: cached across the day's drafts.
       system: [
-        { type: 'text', text: system, ...(more?.system ? {} : { cache_control: { type: 'ephemeral' as const } }) },
-        ...(more?.system ? [{ type: 'text' as const, text: more.system, cache_control: { type: 'ephemeral' as const } }] : []),
+        { type: 'text', text: system, ...(more ? {} : { cache_control: { type: 'ephemeral' as const } }) },
+        ...(more ? [{ type: 'text' as const, text: more, cache_control: { type: 'ephemeral' as const } }] : []),
       ],
-      messages: [{ role: 'user', content: [...documentBlocks(more?.documents ?? []), { type: 'text' as const, text: user }] }],
+      messages: [{ role: 'user', content: user }],
     })
     if (res.stop_reason === 'refusal') return { ok: false, reason: 'The AI agent would not draft this one — please reply yourself.' }
     if (res.stop_reason === 'max_tokens') return { ok: false, reason: 'The draft ran too long — please try again.' }
@@ -64,21 +54,4 @@ export async function askModel(system: string, user: string, more?: { system?: s
     }
     return { ok: false, reason: 'The AI agent could not draft a reply — please try again.' }
   }
-}
-
-/**
- * The files as the API takes them: a PDF and a text file as documents (titled with their folder path, the card id as
- * context), a picture as an image after a line naming it — an image block has no title; the last block cached.
- */
-function documentBlocks(docs: AgentDocument[]): Anthropic.Beta.Messages.BetaContentBlockParam[] {
-  return docs.flatMap((d, i): Anthropic.Beta.Messages.BetaContentBlockParam[] => {
-    const cache = i === docs.length - 1 ? { cache_control: { type: 'ephemeral' as const } } : {}
-    const context = d.context ? { context: d.context } : {}
-    if (d.kind === 'pdf') return [{ type: 'document', title: d.title, ...context, source: { type: 'base64', media_type: 'application/pdf', data: d.base64 }, ...cache }]
-    if (d.kind === 'text') return [{ type: 'document', title: d.title, ...context, source: { type: 'text', media_type: 'text/plain', data: d.text }, ...cache }]
-    return [
-      { type: 'text', text: `Picture: ${d.title}${d.context ? ` (${d.context})` : ''}` },
-      { type: 'image', source: { type: 'base64', media_type: d.mediaType, data: d.base64 }, ...cache },
-    ]
-  })
 }

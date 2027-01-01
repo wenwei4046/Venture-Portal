@@ -1,11 +1,8 @@
 import 'server-only'
-import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Output } from 'pdf2json'
-import type { DataFile } from './agent'
 import { FILE_TEXT_MAX, pdfText, textKind, type TextRun } from './file-text'
 
-// Lead View › Data Center: the server reads a file's words once and keeps them on the file (2026-12-11, mig
-// 20261211130000) — after an upload or a replace, and when the agent meets a file not read yet. Never throws.
+// The server reads a file's words (2026-12-11; since Lead View's Data Center went, 2027-01-02, for Marketing's Library alone). Never throws.
 
 export type FileRead = { text: string; pages: number; error: '' } | { text: ''; pages: 0; error: string }
 
@@ -42,19 +39,4 @@ export async function fileText(bytes: Uint8Array, f: { name: string; mime: strin
     console.warn('[lead-file-text] could not read', kind, e instanceof Error ? e.message : 'unknown')
     return { text: '', pages: 0, error: 'The file could not be read — is it damaged or locked with a password?' }
   }
-}
-
-/**
- * Read one file of the Data Center and keep its words (`lead_file_text`) with the client handed in — the person's
- * session on the Data Center, or the webhook's service role. Returns what was read, kept or not; null when the file
- * has no reader or could not be fetched.
- */
-export async function readAndKeep(client: SupabaseClient, f: Pick<DataFile, 'id' | 'ver' | 'path' | 'name' | 'mime' | 'kind'>): Promise<FileRead | null> {
-  if (f.kind !== 'file' || !f.path || !textKind(f)) return null
-  const { data } = await client.storage.from('lead-data').download(f.path)
-  if (!data) return null
-  const read = await fileText(new Uint8Array(await data.arrayBuffer()), f)
-  const { error } = await client.rpc('lead_file_text', { p_id: f.id, p_ver: f.ver, p_content: read.text, p_pages: read.pages, p_error: read.error })
-  if (error) console.warn('[lead-file-text] not kept', error.code)
-  return read
 }

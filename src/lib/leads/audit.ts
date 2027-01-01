@@ -5,12 +5,12 @@
 
 import { describeChange, whoOf, type AuditChange, type AuditTableLine } from '@/lib/audit/changes'
 
-/** Which page each table belongs to, and where it opens. */
+/** Which page each table belongs to, and where it opens; '' for a page that went, whose history stays (the Data Center, 2027-01-02). */
 export const AUDIT_MODULES: Readonly<Record<string, { module: string; href: string }>> = {
   lead_info_cards: { module: 'General info', href: '/leads/info' },
   lead_info_cats: { module: 'General info', href: '/leads/info' },
-  lead_data_files: { module: 'Data Center', href: '/leads/knowledge' },
-  lead_quick_replies: { module: 'Data Center', href: '/leads/knowledge' },
+  lead_data_files: { module: 'Data Center', href: '' },
+  lead_quick_replies: { module: 'Data Center', href: '' },
   lead_flows: { module: 'Reply template', href: '/leads/flows' },
   lead_reply_rules: { module: 'Reply rules', href: '/leads/rules' },
   lead_reply_pages: { module: 'Reply rules', href: '/leads/rules' },
@@ -24,7 +24,7 @@ export const AUDIT_MODULES: Readonly<Record<string, { module: string; href: stri
   lead_ai_memory: { module: 'AI Agent', href: '/leads/ai' },
   lead_ai_file_questions: { module: 'AI Agent', href: '/leads/ai' },
   lead_ai_suggestions: { module: 'AI Agent', href: '/leads/ai' },
-  lead_data_folders: { module: 'Data Center', href: '/leads/knowledge' },
+  lead_data_folders: { module: 'Data Center', href: '' },
   lead_business_hours: { module: 'Working hours', href: '/leads/hours' },
   lead_staff_leave: { module: 'Working hours', href: '/leads/hours' },
   lead_pages: { module: 'Settings', href: '/leads/settings' },

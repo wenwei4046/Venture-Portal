@@ -5,7 +5,7 @@ import type { Persona } from '../ai'
 import { REPLY_SCHEMA, readReply, rulesPrompt, rulesUsed, turnPrompt, type Rules } from './rules'
 
 const persona = { brandId: 'b1', brandName: 'Meranti Home', agentName: '', personality: '', tone: 'warm', goal: 'old goal', dos: '', donts: '', examples: '', mode: 'copilot', saved: true, updatedByName: '', updatedAt: null } as Persona
-const line = (id: string, kind: MemoryLine['kind'], more = {}): MemoryLine => ({ id, kind, outletId: null, body: `line ${id}`, status: 'on', dir: null, source: '', cases: 0, addedByName: '', createdAt: '', chats: 0, reached: 0, ...more })
+const line = (id: string, kind: MemoryLine['kind'], more = {}): MemoryLine => ({ id, kind, body: `line ${id}`, status: 'on', dir: null, source: '', cases: 0, addedByName: '', createdAt: '', chats: 0, reached: 0, ...more })
 const rules = (settings = {}, more: Partial<Rules> = {}): Rules => ({ persona, settings: { ...DEFAULT_SETTINGS, goal: 'Come and try it', internalName: 'Nino', ...settings }, answers: [{ id: 'a1', question: 'Instalment?', answer: '0% for 12 months' }], playbook: [{ id: 'p1', active: true, name: 'Too far', words: 'far', approaches: [], reply: 'We have two showrooms' }, { id: 'p2', active: false, name: 'Off one', words: '', approaches: [], reply: '' }], memory: [line('m1', 'fixed'), line('m2', 'collected', { status: 'review' })], ...more })
 
 describe('what the AI is told', () => {

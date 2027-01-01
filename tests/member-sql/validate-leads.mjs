@@ -3162,4 +3162,30 @@ await db.exec(`
   check((await q(`select public.lead_media_to_keep() r`))[0].r.filter(k => k.contactId === chat).length, 3, 'and each is to be stored with us')
 }
 
+// ── The Data Center went (mig 20270102231500): its box and its functions, and not one of its files ──
+{
+  await db.exec('reset role')
+  const sql = await readFile(new URL('../../supabase/migrations/20270102231500_lead_data_center_gone.sql', import.meta.url), 'utf8')
+  await db.exec(`create table if not exists public.permission_page_tabs(page text, tab_id text); create table if not exists public.permission_tab_cells(tab_id text, action text, cell text);
+    create table if not exists public.permission_template_tabs(template_id uuid, tab_id text, action text); create table if not exists public.user_permission_tabs(user_id uuid, tab_id text, action text, granted boolean);
+    insert into public.permission_page_tabs values ('/leads/knowledge', 'lead.knowledge'), ('/leads/ai', 'lead.ai'); insert into public.permission_tab_cells values ('lead.knowledge', 'edit', 'leads.manage'), ('lead.ai', 'edit', 'leads.manage');
+    insert into public.permission_template_tabs values (gen_random_uuid(), 'lead.knowledge', 'edit'), (gen_random_uuid(), 'lead.ai', 'edit')`)
+  const KEPT = ['lead_data_files', 'lead_data_folders', 'lead_data_file_versions', 'lead_ai_knowledge', 'lead_ai_file_questions', 'lead_quick_replies', 'lead_knowledge']
+  const held = async () => Promise.all(KEPT.map(async t => (await q(`select count(*)::int n from public.${t}`))[0].n))
+  const ticks = async () => (await q(`select (select string_agg(tab_id, ',') from public.permission_page_tabs where page like '/leads/%') p, (select count(*)::int from public.permission_tab_cells where tab_id = 'lead.knowledge') c,
+    (select count(*)::int from public.permission_template_tabs where tab_id = 'lead.knowledge') t, (select count(*)::int from public.permission_template_tabs where tab_id = 'lead.ai') other`))[0]
+  const before = await held()
+  check(before.slice(0, 3).every(n => n > 0), true, 'there are files to keep')
+  await db.exec(sql)
+  await db.exec(sql)
+  check(await held(), before, 'every file, folder, version, pick and question stays')
+  check(await ticks(), { p: 'lead.ai', c: 0, t: 0, other: 1 }, 'its box goes, and no other')
+  const left = (await q(`select p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname ~ '^lead_(data|quick|link|file)' or p.proname ~ 'knowledge') order by 1`)).map(r => r.proname)
+  check(left, ['lead_knowledge_json', 'lead_knowledge_today'], 'its functions go; the two the draft still asks for the old text cards stay')
+  await as(CS_USER, ALL)
+  const some = (await q(`select public.lead_inbox() i`))[0].i[0]
+  check((await q(`select jsonb_typeof(public.lead_ai_context($1)) t`, [some.id]).catch(e => [{ t: String(e.message) }]))[0].t.replace(/.*off for this brand.*/, 'object'), 'object', 'a draft is read as before')
+  check((await q(`select jsonb_typeof(public.lead_ai_more($1)) t`, [some.brandId]))[0].t, 'object', 'and so is a brand’s agent')
+}
+
 console.log(`validate-leads: ${checks} checks passed`)
