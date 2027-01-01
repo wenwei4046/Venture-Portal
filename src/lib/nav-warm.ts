@@ -139,9 +139,9 @@ export function cancelWarmIntent(): void {
 // User: 切换到另外一个 tab 都非常的慢. Hover only warms the link the pointer rests on;
 // the first click of a session on anything else still waited for the server
 // (0.3–1.1 s on prod). So the browser remembers which pages this person opens,
-// and when the portal has sat idle for a moment it renders their usual few —
-// one at a time, the most-visited first, never an audited page, never on a
-// data-saver connection — and keeps them five minutes
+// and when the portal has sat idle for a moment it renders the one they open
+// most — never an audited page, never on a data-saver connection — and keeps
+// it five minutes
 // (`experimental.staleTimes.static`). A click on one is then instant, and the
 // page refreshes itself behind the click (components/layout/RouteFreshener.tsx).
 // Bounded on purpose: 2026-09-09's warm-everything-on-load was ~24 full renders
@@ -150,8 +150,9 @@ export function cancelWarmIntent(): void {
 const VISITS_KEY = 'vp-nav-visits'
 /** How many pages are kept in the tally. */
 const VISITS_KEPT = 30
-/** At most this many pages are warmed per idle spell. */
-export const IDLE_WARM_MAX = 3
+/** At most this many pages are warmed per idle spell: the one somebody opens most. Three until 2027-01-02 — each is a whole page
+ *  worked out by the server and the database, after every page opened, most of them for nobody. */
+export const IDLE_WARM_MAX = 1
 /** A page is somebody's usual once they have opened it this many times. */
 export const IDLE_WARM_MIN_VISITS = 2
 /** Quiet this long (no navigation) before anything is warmed. */

@@ -196,9 +196,10 @@ describe('the pages somebody opens most are warmed while the portal sits idle (2
     for (const [path, n] of [['/payments', 5], ['/reports/ledger', 3], ['/receipts', 1], ['/team/people', 9], ['/dashboard', 4]] as const) {
       for (let i = 0; i < n; i++) recordVisit(path, s)
     }
-    expect(usualPages(NAV, '/dashboard', s)).toEqual(['/payments', '/reports/ledger'])
-    expect(usualPages(NAV, '/payments', s)).toEqual(['/dashboard', '/reports/ledger'])
-    expect(usualPages(NAV, '/payments', s, 1)).toEqual(['/dashboard'])
+    expect(usualPages(NAV, '/dashboard', s, 9)).toEqual(['/payments', '/reports/ledger'])
+    expect(usualPages(NAV, '/payments', s, 9)).toEqual(['/dashboard', '/reports/ledger'])
+    // One, unless told otherwise (2027-01-02): each is a whole page worked out for somebody who may never open it.
+    expect(usualPages(NAV, '/payments', s)).toEqual(['/dashboard'])
   })
 
   it('only links this person can see in the nav, matched without their query', async () => {

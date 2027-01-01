@@ -70,6 +70,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'member_memo_reads', 'member_sub_department_requests', 'member_waiting_form', 'member_waiting_transfer', 'next_staff_code',
   // Payments › Payment request: a member claim's invoice (mig 20261029160000) — STABLE, reading only.
   'finance_member_claim_invoice',
+  // …how many requests wait for Finance, the number beside Payment request (mig 20270103060000): STABLE.
+  'finance_requests_waiting',
   // …and the staff's own requests (mig 20261029180000): the window's lists, one's own, a file's path, Finance's list — STABLE.
   'payment_request_context', 'my_payment_requests', 'payment_request_file', 'payment_requests_for_finance',
   // …a department's approver's (mig 20261029200000): their department's requests, the number waiting — STABLE.
