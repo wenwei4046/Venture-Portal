@@ -2,13 +2,16 @@
 
 import { useEffect, useState } from 'react'
 import { phoneText, whyLine } from '@/lib/leads/visits'
+import { fileRoute } from '@/lib/storage/browser'
 import { officeTime } from '@/lib/office-time'
 import { asked, inWords, isWhy, whyKey, wordOf, type LogFieldDef, type LogVisit } from '@/lib/showroom-log/model'
 import { nameIn, namesIn } from '@/lib/showroom-log/products'
+import { VOICE_BUCKET } from '@/lib/showroom-log/voice'
 import { Icon } from '../frame/icons'
 import f from '../frame/frame.module.css'
 import type { SetupProduct } from '@/lib/showroom-log/admin'
 import type { Part } from './parts'
+import VoicePlay from './VoicePlay'
 import s from './showroom.module.css'
 
 const goods = (cell: string, all: readonly SetupProduct[]) => namesIn(cell).map(n => nameIn(all, n)).join(', ')
@@ -35,13 +38,15 @@ export function cell(v: LogVisit, x: LogFieldDef, fields: readonly LogFieldDef[]
   return Array.isArray(a) ? a.map(word).join(', ') : x.kind === 'date' ? day(a ?? null) : a ? word(a) : ''
 }
 
-/** What was pressed, then their own words; under it what was said while the visit stood at another status. */
+/** What was pressed, then their own words, then their voice; under it what was said while the visit stood at another status. */
 const Whys = ({ v, fields }: { v: LogVisit; fields: readonly LogFieldDef[] }) => v.whys.map(w => (
-  <p key={w.status} data-was={w.on ? '' : undefined}>
+  <div key={w.status} data-was={w.on ? '' : undefined}>
     {w.on ? <i data-is={w.status}>{wordOf(fields, 'status', w.status)} · {officeTime(`${w.on}T00:00:00+08:00`).format('D MMM')}</i> : null}
     {w.picks.length ? <b>{w.picks.join('、')}</b> : null}
     {w.said ? <q>{w.said}</q> : null}
-  </p>
+    {w.voice && v.voices?.[w.status] ? <VoicePlay className={s.hear} src={fileRoute(VOICE_BUCKET, v.voices[w.status]!.path)} seconds={w.voice} /> : null}
+    {v.voices?.[w.status]?.heard ? <small>AI heard: {v.voices[w.status]!.heard}</small> : null}
+  </div>
 ))
 
 /** Who came to one branch in the last 90 days: a column a field of its form, its own among them. */

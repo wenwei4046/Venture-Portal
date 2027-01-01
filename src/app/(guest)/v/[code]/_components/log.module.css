@@ -27,6 +27,13 @@
 /* The showroom's band: whose page it is, always in sight. */
 .practice { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; border-radius: 12px; background: rgb(252 240 218); color: rgb(150 88 8); font-size: 14px; line-height: 20px; font-weight: 600; }
 .practice svg { flex: none; width: 16px; height: 16px; }
+/* Its visit is kept, the recording is still here alone. */
+.lost { display: flex; align-items: center; gap: 2px; margin: 0; padding: 6px 2px 6px 14px; border-radius: 12px; background: rgb(252 240 218); font-size: 14px; line-height: 20px; font-weight: 550; }
+.root .lost > * { color: rgb(120 70 8); }
+.lost > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lost small { display: block; font-size: 13px; font-weight: 400; }
+.lost > button { flex: none; display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; }
+.root .lost > button:nth-child(2) { padding: 0 16px; background: rgb(150 88 8); color: rgb(255 255 255); font-weight: 600; }
 .top { position: sticky; top: 0; z-index: 2; margin: 0 -16px; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 0; background: rgb(var(--lead)); color: rgb(255 255 255); }
 .log:is([data-new], [data-all]) .top { padding-bottom: 14px; }
 .root .top .tabs { margin-top: 6px; }
@@ -68,6 +75,31 @@ textarea.input { resize: vertical; }
 /* What is written is never asked for. */
 .root .whys .input { border-color: rgb(var(--edge)); }
 .root .chips button[aria-pressed='true'] { border-color: rgb(var(--lead)); background: rgb(var(--lead) / .1); color: rgb(var(--lead)); }
+/* A line of their own words, and the mic in it. */
+.say { position: relative; }
+.say > button, .take > button:last-child { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; }
+.say > button { position: absolute; right: 2px; top: 2px; }
+.root .say > button { color: rgb(var(--lead)); }
+.root .say:has(> button) > .input { padding-right: 52px; resize: none; }
+/* It listens: the time, and Stop where the thumb is. */
+.rec { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 6px 6px 16px; border-radius: 12px; background: rgb(var(--bad) / .08); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rec > i { flex: none; width: 11px; height: 11px; border-radius: 50%; background: rgb(var(--bad)); }
+.rec small { font-weight: 400; font-size: 14px; color: rgb(var(--grey)); }
+.rec > button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: rgb(var(--bad)); font-weight: 600; }
+.root .rec > button { color: rgb(255 255 255); }
+.rec > button::before { content: ''; width: 11px; height: 11px; border-radius: 2px; background: currentColor; }
+.wave { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 3px; height: 26px; overflow: hidden; }
+.wave i { flex: 1; max-width: 4px; border-radius: 2px; background: rgb(var(--ink) / .26); }
+.wave i[data-done] { background: rgb(var(--lead)); }
+.rec .wave i { background: rgb(var(--bad) / .55); animation: logVoice .9s ease-in-out infinite alternate; }
+/* What was said, to be heard before it is saved. */
+.take { display: flex; align-items: center; border-radius: 12px; background: rgb(var(--ground)); }
+.take > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 4px 0 15px; border: 0; background: none; font-variant-numeric: tabular-nums; text-align: left; }
+.take b { flex: none; font-weight: 600; }
+.root .take > button:first-child > svg { color: rgb(var(--lead)); fill: currentColor; }
+.root .take > button:last-child { color: rgb(var(--grey)); }
+.has, .before small { display: flex; align-items: center; gap: 6px; font-size: 14px; color: rgb(var(--grey)); font-variant-numeric: tabular-nums; }
+.has svg, .before small svg { flex: none; width: 15px; height: 15px; }
 /* What was said before, at another status. */
 .before { display: flex; flex-direction: column; gap: 2px; padding: 11px 14px; border-radius: 12px; background: rgb(var(--ground)); font-size: 14px; line-height: 20px; color: rgb(66 71 77); overflow-wrap: anywhere; }
 .before i { font-style: normal; }
@@ -146,6 +178,7 @@ textarea.input { resize: vertical; }
 .row .sum + .phone, .rows :is(.source, .brand) { display: none; }
 .root .row[aria-current] b { color: rgb(var(--lead)); }
 .row b { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.row .name svg { display: inline-block; width: 15px; height: 15px; margin-left: 6px; vertical-align: -2px; color: rgb(var(--grey)); }
 .row small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; color: rgb(var(--grey)); font-variant-numeric: tabular-nums; }
 .row i { flex: none; padding: 2px 9px; border-radius: 7px; font-style: normal; font-size: 13px; line-height: 20px; font-weight: 600; background: rgb(var(--ground)); }
 .root .row i[data-is='close_sales'] { background: rgb(226 239 234); }
@@ -318,7 +351,9 @@ textarea.input { resize: vertical; }
 .panel[data-gone] { pointer-events: none; animation: logSheetOut var(--ds-dur-sheet) var(--ds-ease) forwards; }
 .page, .card > * { animation: logFade var(--ds-dur-fade) var(--ds-ease) backwards; }
 .done { animation: logRise var(--ds-dur-dialog) var(--ds-ease) backwards, logSink var(--ds-dur-dialog) var(--ds-ease) 3.3s forwards; }
+.done[data-stay] { animation: logRise var(--ds-dur-dialog) var(--ds-ease) backwards; }
 @keyframes logFade { from { opacity: 0; } }
+@keyframes logVoice { to { scale: 1 .35; } }
 @keyframes logFadeOut { to { opacity: 0; } }
 @keyframes logSheet { from { translate: 0 100%; } }
 @keyframes logSheetOut { to { translate: 0 100%; } }

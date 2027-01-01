@@ -90,7 +90,9 @@ export default function VisitsView({ visits, outlets, brands, month, today, canE
 
   const d = open?.d
   // What the showroom pressed of this status, then what was said of the others.
-  const whys = (open?.whys ?? []).filter(w => w.status !== d?.status || w.picks.length)
+  /** What was pressed and said aloud of a status: the words themselves stand in their own box. */
+  const beside = (w: VisitWhy) => [w.picks.length ? `Picked: ${w.picks.join('、')}` : '', whyLine({ ...w, picks: [], said: '' })].filter(Boolean).join(' · ')
+  const whys = (open?.whys ?? []).filter(w => w.status !== d?.status || beside(w))
   const sp = d ? suggestions(visits, 'salesPerson', d.outletId) : []
   const br = d ? suggestions(visits, 'brand', d.outletId) : []
 
@@ -206,7 +208,7 @@ export default function VisitsView({ visits, outlets, brands, month, today, canE
               </label>
               <span />
               <label className={s.field} data-wide>{WHY_LABEL[d.status]}<input value={d.purchaseReason} maxLength={500} onChange={e => set('purchaseReason', e.target.value)} /></label>
-              {whys.map(w => <p key={w.status} className={s.note}>{w.status === d.status ? `Picked: ${w.picks.join('、')}` : `${statusLabel(w.status)}${w.on ? ` · ${dmy(w.on)}` : ''}: ${whyLine(w)}`}</p>)}
+              {whys.map(w => <p key={w.status} className={s.note}>{w.status === d.status ? beside(w) : `${statusLabel(w.status)}${w.on ? ` · ${dmy(w.on)}` : ''}: ${whyLine(w)}`}</p>)}
               {d.status === 'close_sales' ? (
                 <>
                   <span className={s.sect}>Purchase</span>

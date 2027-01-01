@@ -169,11 +169,11 @@ describe('the showrooms’ visits', () => {
   it('say why, pressed and in words, apart from the remarks and from what was said before', async () => {
     const long = '要量尺寸。'.repeat(90)
     const visit = { id: 'v1', outletId: 'o2', visitOn: '2026-12-20', name: 'Mdm Lee', phone: '0171234567', salesPerson: 'Ben', brand: '2990s', source: 'facebook', products: 'Bed', remarks: 'Came with her son', priceOffered: null, status: 'close_sales', purchaseOn: '2026-12-26',
-      orderNo: 'SO-1', items: 'Bed', sales: 2990, repeat: false, purchaseReason: long, purchaseRemarks: '', whys: [{ status: 'close_sales', picks: ['优惠', '款式喜欢'], said: long }, { status: 'follow_up', on: '2026-12-20', picks: ['价钱'], said: '要问家人' }], contactId: null, createdBy: '', updatedBy: '', updatedAt: '' }
+      orderNo: 'SO-1', items: 'Bed', sales: 2990, repeat: false, purchaseReason: long, purchaseRemarks: '', whys: [{ status: 'close_sales', picks: ['优惠', '款式喜欢'], said: long }, { status: 'follow_up', on: '2026-12-20', picks: ['价钱'], said: '要问家人', voice: 7, heard: '太太要看' }], contactId: null, createdBy: '', updatedBy: '', updatedAt: '' }
     answers = { ...ANSWERS, lead_visits: [visit, { ...visit, id: 'v2', name: 'N/A', status: 'not_buying', purchaseOn: null, sales: null, purchaseReason: '', whys: [] }] }
     const { rows } = await ask('lead_showroom_visits')
-    expect(rows[0]).toMatchObject({ why: ['优惠', '款式喜欢'], why_in_their_words: long, why_before: [{ status: 'Follow up', on: '2026-12-20', why: ['价钱'], in_their_words: '要问家人' }], remarks: 'Came with her son' })
-    for (const k of ['why', 'why_in_their_words', 'why_before']) expect(rows[1]).not.toHaveProperty(k)
+    expect(rows[0]).toMatchObject({ why: ['优惠', '款式喜欢'], why_in_their_words: long, why_before: [{ status: 'Follow up', on: '2026-12-20', why: ['价钱'], in_their_words: '要问家人', recording: '0:07', ai_heard: '太太要看' }], remarks: 'Came with her son' })
+    for (const k of ['why', 'why_in_their_words', 'why_recording', 'why_ai_heard', 'why_before']) expect(rows[1]).not.toHaveProperty(k)
     expect((await ask('lead_showroom_visits', { search: '要问家人' })).rows.map(r => r.id)).toEqual(['v1'])
   })
 })
