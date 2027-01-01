@@ -33,7 +33,7 @@ const NOT_GUARDED: Readonly<Record<string, string>> = {
   lead_whatsapp_account: 'a read — the number and account a template is sent from; the reply itself (lead_reply) asks the page',
   report_sheet_save: 'asks the page in its own body (PERFORM tab_write_guard(ARRAY[\'/leads/list\'], …) on the signed-in path) — not through pg_temp.tab_guard, because its other caller, the 15-minute sheet sync, has no session to ask',
   lead_exam: 'a read: the exam’s questions, one exam or one reply, for Lead View · Manage alone',
-  lead_exam_question: 'asks the page in its own body (PERFORM tab_write_guard(ARRAY[\'/leads/ai\'], …), mig 20270103040000), made with it in one file',
+  lead_exam_question: 'asks the page in its own body (PERFORM tab_write_guard(ARRAY[\'/leads/ai\'], …), mig 20270103070000), made with it in one file',
   lead_exam_run: 'asks the page in its own body (as lead_exam_question does): begun, its marks kept, one changed by a person',
   lead_set_ad_products: 'asks the page in its own body (PERFORM tab_write_guard(ARRAY[\'/leads/settings\'], …), mig 20270102234000), made with it in one file',
   lead_comment_to_chat: 'asks the page in its own body (as lead_reply_sent does) — what follows a reply that went: its chat becomes the Messenger chat it reached',

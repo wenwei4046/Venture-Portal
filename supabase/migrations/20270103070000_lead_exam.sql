@@ -1,4 +1,4 @@
--- 20270103040000_lead_exam.sql
+-- 20270103070000_lead_exam.sql
 -- 2027-01-03 — Lead View's AI Agent sits an exam (PR 6 of its plan, its second half; Loo, asked whether to start it with its three new tables: "1 do it"). A question is a made-up
 -- customer's message and what a right answer is; an exam puts ninety of them to the AI three times each, and says whether it may go on. No real customer is in any of it, and
 -- nothing here sends a message to anybody.

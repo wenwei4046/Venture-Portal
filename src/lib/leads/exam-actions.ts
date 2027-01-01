@@ -19,7 +19,7 @@ import { rulesPrompt, type Rules } from './turn/rules'
 import type { Part } from './turn/versions'
 
 /**
- * AI Agent › Exam (2027-01-03, PR 6 of its plan; mig 20270103040000): made-up customers' messages put to the AI as it is saved, and each reply marked. The browser
+ * AI Agent › Exam (2027-01-03, PR 6 of its plan; mig 20270103070000): made-up customers' messages put to the AI as it is saved, and each reply marked. The browser
  * asks for one step after another, each a handful of replies, kept as they come, so a closed page loses nothing. Nothing here reaches a customer. Every action
  * stands behind Lead View · Manage on the AI Agent page; the database asks again, and that a person is signed in.
  */

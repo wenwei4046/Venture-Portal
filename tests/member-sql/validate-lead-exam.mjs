@@ -1,4 +1,4 @@
-// Local PostgreSQL check of 20270103040000 (2027-01-03 — Lead View's AI Agent sits an exam). The migration is run verbatim, twice, after the one it
+// Local PostgreSQL check of 20270103070000 (2027-01-03 — Lead View's AI Agent sits an exam). The migration is run verbatim, twice, after the one it
 // stands on (20270102150000, the replies it keeps) and over stand-ins for what both call, each tested where it lives. Under test: that only a person
 // signed in with Lead View · Manage opens it, and the service role — what learns from chats later — never; that no exam begins while a question was not
 // looked over, one runs, the new ones are too few or the limit is reached; which questions it takes, in which order, each handed to one browser at a
@@ -41,7 +41,7 @@ await db.exec(`
   CREATE FUNCTION public.lead_ai_catalogue(p uuid, p_known text) RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT '{"v": "v1"}'::jsonb $$;
 `)
 await db.exec(await mig('20270102150000_lead_ai_turns.sql'))
-const MIG = await mig('20270103040000_lead_exam.sql')
+const MIG = await mig('20270103070000_lead_exam.sql')
 await db.exec(MIG)
 await db.exec(MIG)
 check((await q(`SELECT t, mode, length(reason) > 40 AS why FROM public.audited WHERE t LIKE 'lead_exam%' ORDER BY t`)).map(r => Object.values(r)), [['lead_exam_questions', 'none', true], ['lead_exams', 'none', true]], 'each table has its line in the register, with why it keeps no history')
