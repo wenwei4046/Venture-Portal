@@ -126,8 +126,8 @@ waits for *Publish* there. A home whose yes was taken back, in the POS or in Mar
 
 ## The way back
 
-First on the POS's database, the whole block in one go. It has its own stories, series and places again, as they stood before the first answer, and its editor is open. The
-prices typed since the switch stay (`vp_feed.putting` keeps the block's own writing from touching them), and stand in the stories again. A customer's home whose
+First on the POS's database, the whole block in one go. It has its own stories, series and places again, as they stood before the first answer, and its database takes them
+again. **The screens that wrote them are gone from the POS** since 2 January 2027 (Houzs-IT/2990s #981): to write them there too, take that pull request back. The prices typed since the switch stay (`vp_feed.putting` keeps the block's own writing from touching them), and stand in the stories again. A customer's home whose
 yes was taken back since is there without it: every home whose photo the portal's last word of its product does not show waits for a new tick.
 
 <!-- back, the POS -->
