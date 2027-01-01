@@ -70,7 +70,8 @@
 .chat { margin-left: 6px; font-size: 11px; color: rgb(var(--lv-accent)); text-decoration: none; }
 .chat:hover { text-decoration: underline; }
 /* What was said aloud, played where it stands. */
-.hear { display: inline-flex; align-items: center; gap: 6px; height: 26px; margin: -3px 6px -3px 0; padding: 0 10px 0 8px; border: none; border-radius: 999px; background: rgb(var(--lv-accent-tint)); color: rgb(var(--lv-accent)); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.hears { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: -3px 0; }
+.hear { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 8px; border: none; border-radius: 999px; background: rgb(var(--lv-accent-tint)); color: rgb(var(--lv-accent)); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
 .hear svg { width: 12px; height: 12px; fill: currentColor; }
 .hear b { font-weight: 500; }
 .note .hear { margin-left: 8px; }

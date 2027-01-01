@@ -154,7 +154,7 @@ export default function VisitsView({ visits, outlets, brands, month, today, canE
                   <td className={s.num}>{v.priceOffered == null ? '' : rm(Number(v.priceOffered))}</td>
                   <td><span className={s.tag} data-k={v.status}>{statusLabel(v.status)}</span></td>
                   <td className={s.clip} title={v.whys.map(w => `${statusLabel(w.status)}: ${whyLine(w)}`).join('\n')}>{inWords(v.whys.find(w => w.status === v.status))}</td>
-                  <td>{v.whys.map(w => <Hear key={w.status} why={w} of={w.status === v.status ? undefined : statusLabel(w.status)} />)}</td>
+                  <td><div className={s.hears}>{v.whys.map(w => <Hear key={w.status} why={w} of={w.status === v.status ? undefined : statusLabel(w.status)} />)}</div></td>
                   <td style={{ whiteSpace: 'nowrap' }}>{v.purchaseOn ? dmy(v.purchaseOn) : ''}</td>
                   <td>{v.orderNo}</td>
                   <td className={s.num}>{v.sales == null ? '' : rm(Number(v.sales))}</td>
