@@ -347,7 +347,7 @@ export const LEADS: readonly PortalTool[] = [
     name: 'lead_showroom_visits',
     title: 'Showroom visits',
     area: 'Lead View',
-    about: 'The showrooms\' own log of who came: outlet, customer, salesperson, brand, where they heard of us, what they asked about, why they bought or have not (what the salesperson pressed and wrote of the status it has, and what was said at an earlier one), and the sale once it closed. A visit is here when it was made or bought in the days asked for; visits count by the day they came, orders and sales by the day they bought. Totals by outlet, salesperson and source. Whoever comes and whoever orders is often not who chatted: conversation_id is a phone that matches, never the measure of what a chat, or the AI Agent, brought.',
+    about: 'The showrooms\' own log of who came: outlet, customer, salesperson, brand, where they heard of us, what they asked about, why they bought or have not (pressed and written, of the status it has and of an earlier one), and the sale once it closed. A visit is here when it was made or bought in the days asked for; visits count by the day they came, orders and sales by the day they bought. Totals by outlet, salesperson and source. Whoever comes or orders is often not who chatted: conversation_id is a phone that matches, never the measure of what a chat, or the AI Agent, brought.',
     also: 'walk in customers showroom sales orders closed close sales person performance source facebook xhs google referral organic follow up not buying reason why objection',
     pages: ['/leads/list'],
     may: opens,
