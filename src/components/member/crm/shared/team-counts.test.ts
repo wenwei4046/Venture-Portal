@@ -9,6 +9,9 @@ import { calendarListVM } from "../panel/vm/calendar-list";
 import { overviewVM } from "../panel/vm/overview";
 import { closedDays } from "./won";
 
+// Mid-month: the demo's visits are laid around today, and on the 1st "this month" holds none of them (2027-01-01).
+vi.hoisted(() => { vi.setSystemTime(new Date("2026-12-27T04:00:00Z")); });
+
 // The owner, 2026-12-27: "改手机 Team 页 改成个数并加上 Won"; "電腦& 手機的計算方式要相同".
 const demo = crmDemoData(), now = new Date(), teams = teamsOf(demo);
 const ago = (d: number) => new Date(now.getTime() - d * 86_400_000).toISOString();
