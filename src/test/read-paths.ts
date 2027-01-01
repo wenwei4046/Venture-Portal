@@ -196,6 +196,12 @@ export const INVOKER_READS: Readonly<Record<string, readonly string[]>> = {
   crm_messages_since: ['crm_messages'],
   crm_events_since: ['crm_events'],
   crm_contacts_seen: ['crm_contacts'],
+  // Everything but the chats, in one question (mig 20270103050000): each list under its own table's row policies.
+  crm_rest: [
+    'crm_ad_assign', 'crm_ad_names', 'crm_appointments', 'crm_auto_replies', 'crm_contact_labels', 'crm_contact_prefs', 'crm_contact_shares', 'crm_events',
+    'crm_forms', 'crm_fulltime_rules', 'crm_invites', 'crm_labels', 'crm_message_hides', 'crm_message_stars', 'crm_notes', 'crm_partner_bookings',
+    'crm_quick_replies', 'crm_showrooms', 'crm_staff', 'crm_staff_leave', 'crm_staff_prefs', 'crm_templates',
+  ],
   // Today's CRM chat button (mig 20261014120000): one's own chats' unread, under crm_contacts' own row policy.
   crm_my_unread: ['crm_contact_prefs', 'crm_contacts'],
   dashboard_summary: [
