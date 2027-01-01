@@ -53,3 +53,16 @@ describe('a visit with no name and no phone (2026-12-13)', () => {
     expect(p.skipped).toEqual([{ line: 3, why: 'No name or phone' }])
   })
 })
+
+describe('a sheet written in Chinese (2027-01-01)', () => {
+  // The CSV Google hands over is UTF-8 and does not say so: read as Latin-1, 354 of 2990's PJ's visits were kept as "å\u009b\u009eå\u008e»…".
+  const rows = [['Date', 'Name', 'Phone No.', 'Status', 'Remarks', 'Purchase Reason'], ['28/12/2026', '陈小姐', '012-345 6789', 'Follow Up', '回去考虑 1-2 天，太太要来看', '新家 – café ĩ ✓']]
+  const csv = rows.map((r) => r.map((c) => `"${c}"`).join(',')).join('\n')
+  const said = (bytes: Uint8Array) => { const d = parseSheet(bytes, [{ id: 'o1', name: '2990s PJ' }]).rows[0].draft; return [d.visitOn, d.name, d.remarks, d.purchaseReason] }
+  it('keeps every word as it is written: from the link, from a file that says what it is, from a workbook', () => {
+    const words = ['2026-12-28', '陈小姐', '回去考虑 1-2 天，太太要来看', '新家 – café ĩ ✓']
+    expect(said(new TextEncoder().encode(csv))).toEqual(words)
+    expect(said(new TextEncoder().encode('\uFEFF' + csv))).toEqual(words)
+    expect(said(book(rows))).toEqual(words)
+  })
+})

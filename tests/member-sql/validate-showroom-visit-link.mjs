@@ -71,6 +71,9 @@ await db.exec(await file(NAME)) // whole, twice
 const NAME2 = '20261231110000_showroom_visit_link_name.sql'
 await db.exec(await file(NAME2))
 await db.exec(await file(NAME2))
+const KEY = '20270101100000_showroom_sheet_key.sql'
+await db.exec(await file(KEY))
+await db.exec(await file(KEY))
 
 const as = async (role, can, sql, params = [], pages = '') => {
   await db.exec(`SET test.uid = '${role === 'authenticated' ? id(9) : ''}'; SET test.can = '${can}'; SET test.pages = '${pages}'; SET ROLE ${role}`)
@@ -223,6 +226,17 @@ await dress({ id: dec, status: 'close_sales', purchaseOn: ago(1), sales: '2500',
 check(await send([line({ remarks: 'late' }), line({ phone: '0177777774', ...bought(ago(6), 'A2') })]), [0, 0, 2, 0], 'what a salesperson changed since is not written over, nor twice')
 check((await q("SELECT status, sales::int, order_no FROM lead_visits WHERE phone = '0177777771'")), [{ status: 'close_sales', sales: 2500, order_no: 'B1' }], 'one row, the sale kept')
 await refuses(dress({ id: id(9119), phone: '0177777775' }), /Google Sheet/, 'a new visit of the sheet’s days')
+// Whoever they correct there is still the sheet's own customer, by another number, name or day: never one more (20270101100000).
+const old = [{ phone: '0177777776', name: 'Fix' }, { phone: '', name: 'N/A', products: 'A' }, { phone: '', name: 'N/A', products: 'B' }].map(o => line({ visitOn: ago(10), salesPerson: 'James', ...o }))
+check(await send(old), [3, 0, 0, 0], 'three of the sheet')
+const [fix, walkIn] = await Promise.all(["phone = '0177777776'", "name = 'N/A' AND products = 'A'"].map(w => q(`SELECT id FROM lead_visits WHERE ${w}`).then(r => r[0].id)))
+await dress({ id: fix, phone: '0177777779', name: 'Fixed', visitOn: ago(4) })
+await dress({ id: walkIn, phone: '0177777778', name: 'Now known', visitOn: ago(10) })
+check([await send(old), await send(old)], [[0, 0, 3, 0], [0, 0, 3, 0]], 'the sheet still says what it had: nobody twice')
+await dress({ id: fix, phone: '0177777770', name: 'Fixed again', visitOn: ago(4) })
+check([await send(old), await send([line({ visitOn: ago(4), phone: '0177777770', name: 'Fixed again' }), ...old.slice(1)])], [[0, 0, 3, 0], [0, 0, 3, 0]], 'corrected twice, then in the sheet too')
+check((await q('SELECT name FROM lead_visits WHERE deleted_at IS NULL AND visit_on IN ($1, $2) ORDER BY name', [ago(10), ago(4)])).map(x => x.name), ['Fixed again', 'N/A', 'Now known'], 'three customers, three visits')
+await q('DELETE FROM lead_visits WHERE visit_on IN ($1, $2)', [ago(10), ago(4)])
 await q("DELETE FROM lead_visits WHERE phone LIKE '017777777%' OR (visit_on = $1 AND name = 'N/A')", [ago(8)])
 await q("UPDATE showroom_log_shops SET link_from = $1 WHERE id = 'PJ'", [ago(60)])
 
