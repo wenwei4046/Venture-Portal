@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MemberBand, QuoteResult } from "@/lib/member/types";
-import { calcVM, customerQuote, press, priceText, quoteInput } from "./calc-model";
+import { calcVM, customerQuote, press, priceText, quoteInput, optionsOnTop } from "./calc-model";
 import { tableCalc } from "./table-calc";
 import type { CartLine } from "./quote-model";
 
@@ -134,6 +134,14 @@ describe("step 2's card", () => {
     const plain = calcVM({ price: "1000", items: 1, bands: BANDS, result: result(40), error: null, options: 0 });
     expect(plain.options).toBeNull();
     expect(plain.pay).toBeNull();
+  });
+
+  // 2027-01-02 (HC11877): HB Straight is a KPI item, so the server says its RM 200 among the add-ons.
+  it("counts an option that is a KPI item among the option charges, and a KPI item's own line once", () => {
+    expect(optionsOnTop({ optionCharge: 250, addOnAmount: 200 }, 0)).toBe(450);
+    expect(optionsOnTop({ optionCharge: 250, addOnAmount: 260.5 }, 60.5)).toBe(450);
+    expect(optionsOnTop({ optionCharge: 250, addOnAmount: 60 }, 60)).toBe(250);
+    expect(optionsOnTop({ optionCharge: 0, addOnAmount: 0 }, 60)).toBe(0);
   });
 
   // 2026-10-05 (user): how the cost is made up is never shown — the note under
