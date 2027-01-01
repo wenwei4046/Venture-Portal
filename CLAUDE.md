@@ -10,6 +10,7 @@ SUPABASE_SERVICE_ROLE_KEY=<secret key, sb_secret_… . BYPASSES RLS. Never commi
 ERP_SYNC_SECRET=<≥32 chars; shared with the Houzs ERP database (scm.venture_portal_sync_config vp.secret). Set on Vercel Production — until it is, /api/erp/* answers 503>
 R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY / R2_BUCKET / R2_PUBLIC_BUCKET=<Cloudflare R2, where the files live (2026-10-23). The key reaches every file: .env.local and Vercel only, never a script or a browser>
 NEXT_PUBLIC_WATCH_URL / NEXT_PUBLIC_WATCH_PUSH_KEY=<the watch outside Venture and the public half of its push key; unset, the app offers no Outage alerts>
+WATCH_FEED_CLIENT_ID / WATCH_FEED_CLIENT_SECRET=<the portal's own key to read the watch, for System Health alone. Vercel only>
 ```
 Repository
 ```
@@ -26,7 +27,7 @@ This file keeps only what holds across the whole portal. What the portal decided
 | Principal | Approvals, Settings, People › Permissions | `.claude/rules/portal-wide/permissions.md` |
 | Lead View | Customer Service's inbox for the brands' Messenger / Instagram enquiries (`/leads`: Inbox, Leads, Insight, Automations, AI Agent, Data Center, Settings), its phone face `/lead-app`, the `lead_*` tables and functions | `.claude/rules/leads/` — `lead-view.md` |
 | Marketing | Marketing's own desktop view `/marketing` (its shell, My Space, the Work List and a task's page, Calendar, Tracking, the builders, the PIC links, the Library — being drawn again page by page from `docs/design_handoff_marketing_view_v2/`; until then the handoff in `.design/marketing/`), and the Marketing app: the same pages in a phone's frame (`components/mkt-app`) | `.claude/rules/marketing/` — `marketing-view.md`, `marketing-app.md` |
-| Every tab | permissions and the database's guard rails, navigation speed, the installed app (PWA), files (R2), the AI connector (MCP), the watch outside Venture that rings the owner when it stops | `.claude/rules/portal-wide/` — `permissions.md`, `speed.md`, `pwa.md`, `storage.md`, `ai-connector.md`, `watch.md`; summarised under Permissions and Coding Conventions below |
+| Every tab | permissions and the database's guard rails, navigation speed, the installed app (PWA), files (R2), the AI connector (MCP), the watch outside Venture that rings the owner when it stops, and System Health, the page that reads it | `.claude/rules/portal-wide/` — `permissions.md`, `speed.md`, `pwa.md`, `storage.md`, `ai-connector.md`, `watch.md`, `system-health.md`; summarised under Permissions and Coding Conventions below |
 
 Keeping it that way: a new decision is written into its tab's file (`**TITLE (date):**`, as before), never here — this file stays under 40,000 characters (`src/lib/claude-md.test.ts`) and well below it (cut to ~30,000 on 2026-10-15): a rule says itself here in its fewest words; its reasons and history go to the rules file. The first decision for a tab with no folder starts one, with its row above. A rules file opens with `paths:` frontmatter — route groups and `[param]` folders written as `*`, because `(` and `[` are glob syntax — and the test refuses a file without it, which would load at every launch.
 Architecture

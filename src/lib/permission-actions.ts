@@ -39,6 +39,8 @@ export type FunctionKey =
   | 'marketing'
   // Marketing's own pool in that view (mig 20261028120000).
   | 'marketing_pool'
+  // System Health (mig 20270103010000).
+  | 'system_health'
 
 /** Anybody gates can be asked about: their keys, and their actions when they were loaded. */
 export interface ActionHolder extends PermissionHolder {
@@ -136,6 +138,8 @@ export const KEY_ACTIONS: Readonly<Record<string, ReadonlyArray<`${FunctionKey}.
   marketing: ['marketing.view', 'marketing.create', 'marketing.edit', 'marketing.approve', 'marketing.manage'],
   // Marketing's own pool (20261028120000): Finance's Marketing P&L and Cash Flow, and their Excel and PDF.
   marketing_pool: ['marketing_pool.view', 'marketing_pool.export'],
+  // System Health (20270103010000): what the watch outside Venture sees of it. Nothing to write.
+  system_health: ['system_health.view'],
 }
 
 /**

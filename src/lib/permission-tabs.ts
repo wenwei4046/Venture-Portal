@@ -227,6 +227,7 @@ export const PERMISSION_TABS: readonly PermissionTab[] = [
   shared('meeting_rooms', tab('pri', 'meeting_rooms', 'Meeting Rooms', ROOMS_KEYS, ROOMS)),
   tab('pri', 'audit_log', 'Audit Log', ['audit_log'], { view: ['audit_log.view', 'audit_log.export'] }),
   tab('pri', 'settings', 'Settings', ['settings'], { view: ['settings.view'], edit: ['settings.manage'] }),
+  { ...tab('pri', 'system_health', 'System Health', ['system_health'], { view: ['system_health.view'] }), hints: { view: 'Is Venture up, what is to be fixed, and what stopped before' } },
   tab('pri', 'switch_views', 'Switch views', ['view_switch'], { view: ['view_switch.view'] }),
 
   // ── Marketing view (2026-10-23 — the handoff's sidebar: My Space, Calendar, Subsidiaries, Projects, Library and the

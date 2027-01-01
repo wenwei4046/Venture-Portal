@@ -7,7 +7,9 @@ import {
   canWarm,
   cancelWarmIntent,
   isAuditedRoute,
+  prefetchOf,
   railEntered,
+  usualPages,
   warmOnIntent,
   warmRoute,
 } from './nav-warm'
@@ -55,6 +57,27 @@ describe('audited routes are never warmed', () => {
     expect(isAuditedRoute('/team/people/new')).toBe(false)
     expect(isAuditedRoute('/director-salary')).toBe(false)
     expect(isAuditedRoute('/fund-in')).toBe(false)
+  })
+})
+
+// 2027-01-02 — System Health asks the watch outside Venture each time it is drawn (the owner: 新的 menu link 不 prefetch).
+describe('a page that waits for the press', () => {
+  const here = 'https://portal.example/dashboard'
+  it('is never fetched ahead: not by the pointer, not while idle, not by its own link', () => {
+    expect(canWarm('/system-health', here)).toBe(false)
+    expect(canWarm('/system-health?tab=history', here)).toBe(false)
+    const often = { getItem: () => JSON.stringify({ '/system-health': 50, '/fund-in': 3 }), setItem: () => undefined }
+    expect(usualPages(['/system-health', '/fund-in'], '/dashboard', often)).toEqual(['/fund-in'])
+    expect([prefetchOf('/system-health'), prefetchOf('/system-health?tab=status'), prefetchOf('/fund-in'), prefetchOf('/system-healthy')]).toEqual([false, false, undefined, undefined])
+  })
+  it('but is read again when shown from memory, as an audited page is not', () => {
+    expect(isAuditedRoute('/system-health')).toBe(false)
+  })
+  // Each of these draws a link for every row of a menu.
+  it('is so in every menu that lists it', () => {
+    for (const file of ['src/components/layout/ViewSidebar.tsx', 'src/components/layout/Sidebar.tsx', 'src/components/layout/MoreSheet.tsx', 'src/app/(portal)/dashboard/_components/FinanceOverview.tsx']) {
+      expect(readFileSync(resolve(process.cwd(), file), 'utf8'), file).toMatch(/prefetch=\{prefetchOf\((item\.)?href\)\}/)
+    }
   })
 })
 

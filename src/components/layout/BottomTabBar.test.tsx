@@ -13,7 +13,7 @@ vi.mock('next/link', async () => {
   return { ...actual, useLinkStatus: () => ({ pending: false }) }
 })
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ from: () => ({ select: () => ({ eq: () => ({ then: () => undefined }) }) }) }) }))
-vi.mock('@/lib/nav-warm', () => ({ warmRoute: vi.fn() }))
+vi.mock('@/lib/nav-warm', async (orig) => ({ ...(await orig<object>()), warmRoute: vi.fn() }))
 
 const viewer = { id: 'fm', role: 'finance', name: 'Finance Manager' } as unknown as User
 

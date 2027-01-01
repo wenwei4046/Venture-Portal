@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link, { useLinkStatus } from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { cancelWarmIntent, railEntered, recordVisit, usualPages, warmOnIntent, warmWhenIdle } from '@/lib/nav-warm'
+import { cancelWarmIntent, prefetchOf, railEntered, recordVisit, usualPages, warmOnIntent, warmWhenIdle } from '@/lib/nav-warm'
 import type { NavViewer } from './nav-config'
 import { useNavOwner } from './nav-owner'
 import {
@@ -237,6 +237,7 @@ export default function Sidebar({ viewer, navData }: SidebarProps) {
       <Link
         key={item.href}
         href={item.href}
+        prefetch={prefetchOf(item.href)}
         aria-current={active ? 'page' : undefined}
         {...warmHandlers(item.href)}
         className="nav-link group/nav block mb-0.5 rounded-md"

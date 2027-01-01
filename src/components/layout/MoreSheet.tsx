@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { User } from '@/types'
 import { createClient } from '@/lib/supabase/client'
+import { prefetchOf } from '@/lib/nav-warm'
 import { getRoleLabel } from '@/lib/roles'
 import {
   buildNavEntries,
@@ -241,6 +242,7 @@ function SheetLink({
     <li>
       <Link
         href={href}
+        prefetch={prefetchOf(href)}
         aria-current={active ? 'page' : undefined}
         className={`relative flex items-center min-h-[44px] pl-4 pr-2 rounded-control text-[15px] ${
           active
