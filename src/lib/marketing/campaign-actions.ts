@@ -26,7 +26,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
 const client = async () => (await createClient()) as unknown as SupabaseClient
 const words = (error: { message?: string } | null, fallback: string) => error?.message?.trim() || fallback
-const KEYS = ['name', 'theme', 'kind', 'products', 'offers', 'from', 'until', 'files'] as const
+const KEYS = ['name', 'theme', 'kind', 'products', 'offers', 'from', 'until', 'told', 'files'] as const
 const UNSAVED = 'It could not be saved. Please try again.'
 const GONE = 'That campaign is not there any more.'
 

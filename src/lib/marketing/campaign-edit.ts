@@ -13,8 +13,10 @@ export interface CampFields {
   offers: CampOffer[]
   from: string
   until: string
+  /** Lead View's AI may tell customers. */
+  told: boolean
 }
-export const fieldsOf = (c: CampDoc): CampFields => ({ name: c.name, theme: c.theme, kind: c.kind, products: c.products, offers: c.offers, from: c.from, until: c.until })
+export const fieldsOf = (c: CampDoc): CampFields => ({ name: c.name, theme: c.theme, kind: c.kind, products: c.products, offers: c.offers, from: c.from, until: c.until, told: c.told })
 
 /** What is sent of them (`mkt_campaign_save`'s patch). */
 export interface CampPatch {
@@ -25,6 +27,7 @@ export interface CampPatch {
   offers?: CampOffer[]
   from?: string
   until?: string
+  told?: boolean
 }
 
 export const tidy = (s: string) => s.replace(/\s+/g, ' ').trim()
@@ -43,6 +46,7 @@ export function patchOf(was: CampFields, now: CampFields): CampPatch {
   if (name && name !== was.name) patch.name = name
   if (tidy(now.theme) !== was.theme) patch.theme = tidy(now.theme)
   if (now.kind !== was.kind) patch.kind = now.kind
+  if (now.told !== was.told) patch.told = now.told
   if (!sameList(now.products, was.products, productKey, always)) patch.products = now.products
   const offers = offersKept(now.offers)
   if (!sameList(offers, offersKept(was.offers), idOf, sameOffer)) patch.offers = offers
@@ -93,7 +97,7 @@ export function rebase(mine: CampFields, was: CampFields, theirs: CampFields): C
     name: words('name'), theme: words('theme'), kind: mine.kind === was.kind ? theirs.kind : mine.kind,
     products: merge(mine.products, was.products, theirs.products, productKey, always),
     offers: merge(mine.offers, offersKept(was.offers), theirs.offers, idOf, sameOffer),
-    from: days.from, until: days.until,
+    from: days.from, until: days.until, told: mine.told === was.told ? theirs.told : mine.told,
   }
 }
 

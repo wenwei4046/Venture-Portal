@@ -28,6 +28,12 @@ describe('what the AI is told', () => {
   it('the message comes with the hour it is in Malaysia', () => {
     expect(turnPrompt(null, [{ who: 'customer', text: 'open now?' }], new Date('2027-01-01T16:30:00Z'))).toMatch(/^<now>Saturday 2027-01-02, 00:30 in Malaysia<\/now>[\s\S]*\[Customer\] open now\?/)
   })
+  it('the ad they came from stands over the chat, and is not there where nobody said what it is about', () => {
+    const now = new Date('2027-01-01T16:30:00Z'), turns = [{ who: 'customer' as const, text: 'price?' }]
+    expect(turnPrompt(null, turns, now, 'sofa: MERANTI')).toMatch(/<\/now>\n\n<ad>sofa: MERANTI<\/ad>\n\n/)
+    expect(turnPrompt(null, turns, now)).not.toContain('<ad>')
+    expect(house).toContain('never ask whether it is a sofa or a mattress')
+  })
 })
 
 describe('what it hands in', () => {

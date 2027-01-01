@@ -19,7 +19,7 @@ export interface Look { tool: ToolId; input: Record<string, unknown>; answer: An
 export interface Reply { reply: string; buttons: string[]; media: string[]; handoff: Hand | null; note: string; used: string[]; missing: Gap[] }
 /** Something the customer wanted to know that the system does not have. */
 export interface Gap { what: string; about: string }
-export interface Against { cat: Catalogue; looks: Look[]; answers: FixedAnswer[]; turns: SeenTurn[]; internalName: string }
+export interface Against { cat: Catalogue; looks: Look[]; answers: FixedAnswer[]; turns: SeenTurn[]; internalName: string; /** What the ad they came from sells, where somebody said. */ adKind?: string }
 
 /** `why`: told to the AI, and shown to whoever opens “Why this reply”. */
 export interface Fault { check: CheckId; why: string }
@@ -336,6 +336,18 @@ export const BUTTONS_MAX = 3, BUTTON_LETTERS = 20, REPLY_LETTERS = 2000
 /** The files this turn's look-ups gave. */
 export const filesOf = (looks: readonly Look[]): Media[] => looks.flatMap(l => l.answer.parts.flatMap(p => p.media ?? []))
 
+const KINDS_SAID: Record<string, RegExp> = { sofa: /\bsofas?\b|沙[发發]/i, mattress: /\b(mattress(es)?|tilam)\b|床[垫墊]/i, 'bed frame': /\b(bed ?frames?|katil)\b|床架/i, dining: /\b(dining|meja makan)\b|餐桌/i }
+/** A question, or buttons, that ask which kind of product they want: where the ad had said it, that is asking them twice. */
+function asksWhich(r: Reply, kind: string): string | null {
+  const mine = KINDS_SAID[kind]
+  if (!mine) return null
+  const kinds = (s: string) => Object.values(KINDS_SAID).filter(re => re.test(s)).length
+  const asked = r.reply.split(/(?<=[?？。.!！\n])/).find(s => /[?？]\s*$/.test(s) && mine.test(s) && kinds(s) > 1 && /\b(or|atau|ke)\b|[/／、]|[还還]是|或/i.test(s))
+  if (asked) return asked.trim()
+  const offered = r.buttons.filter(b => kinds(b) === 1)
+  return offered.length > 1 && offered.some(b => mine.test(b)) && kinds(offered.join(' ')) > 1 ? offered.join(' / ') : null
+}
+
 export function checkReply(r: Reply, a: Against): { faults: Fault[]; traced: Traced[] } {
   const text = [r.reply, ...r.buttons].join('\n'), heard = customerWords(a.turns).join('\n')
   const { faults, traced } = pricesOf(r.reply, text, a)
@@ -393,6 +405,9 @@ export function checkReply(r: Reply, a: Against): { faults: Fault[]; traced: Tra
     const same = said(SAME, NOT_SAME)
     if (same) bad('photo', `“${same}” says ours is the very one in the customer’s photo: say it is close to it`)
   }
+
+  const which = a.adKind ? asksWhich(r, a.adKind) : null
+  if (which) bad('ad', `“${which}” asks what the advert already said: it is about a ${a.adKind}`)
 
   const must = mustHand(lastWords(a.turns))
   if (must && !r.handoff) bad('hand', `${whyHanded(must)}: hand the chat to a person (${must})`)

@@ -69,7 +69,7 @@ export const TOOLS: readonly Tool[] = [
     fields: { product: { label: 'Product', eg: 'Empty for all', type: 'string', description: 'Only the promotions with this product; "" for all.' } },
   },
   {
-    id: 'get_campaigns', name: 'Campaigns', does: 'Marketing’s campaigns that are open to be told to customers. None is yet: each waits for its own switch.',
+    id: 'get_campaigns', name: 'Campaigns', does: 'Marketing’s campaigns that run today and may be told to customers: each has a switch on its own page, under What AI reads, off until somebody turns it on.',
     about: 'The campaigns this brand is running that customers may be told of: the theme, the dates, the products. It never gives a price or a discount. Use it when a customer asks about an event, a fair or a campaign.',
     fields: {},
   },

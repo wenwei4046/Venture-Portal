@@ -1,13 +1,14 @@
-// Local PostgreSQL check of 20270102100000 (2027-01-02 — what Lead View's AI Agent looks things up in). Marketing's migrations run in
+// Local PostgreSQL check of 20270102100000 and 20270102234000 (2027-01-02 — what Lead View's AI Agent looks things up in; then what an ad is
+// about, and the campaigns a customer may be told of: what the first answers is asked of the second's body too). Marketing's migrations run in
 // production's order (marketing-db.mjs), then the price list's two, then this one, twice. Under test: who may read it; that a brand
 // reads its own list and cards alone; what is in it — sold and no longer sold, every level, the switched-off left out, what a salesperson
 // gives left out, a story only once published, a home only once Marketing uses it — and what never is: a price of Marketing's series, who
 // wrote a story, another brand's card; that the version alone comes back while nothing changed, and moves with each thing that can;
 // a fabric add-on of nothing kept apart from the amounts 2990 Sales reads. Every product and price here is made up. No live I/O.
 import { createHash } from 'node:crypto'
-import { id, marketingDb, sql, STAFF, U } from './marketing-db.mjs'
+import { id, MAKER, marketingDb, sql, STAFF, U, VIEW } from './marketing-db.mjs'
 
-const MIG = '20270102100000_lead_ai_catalogue.sql', LEVELS = '20270101193000_retail_every_price_level.sql'
+const MIG = '20270102100000_lead_ai_catalogue.sql', ADS = '20270102234000_lead_ads_campaigns.sql', LEVELS = '20270101193000_retail_every_price_level.sql'
 const STORIES = '20261227110000_marketing_product_stories.sql', TO_THE_POS = '20261227223000_marketing_products_to_the_pos.sql', WARRANTY = '20261231070000_marketing_default_warranty.sql'
 const m = await marketingDb({ skip: [STORIES, TO_THE_POS, WARRANTY] })
 const { db, q, one, peek1, as, asSystem, check, refuses } = m
@@ -58,6 +59,23 @@ await db.exec(`CREATE OR REPLACE FUNCTION public.ingest_erp_retail_prices(p_batc
 await refuses((await sql(MIG)).replace(/^BEGIN;$/m, '').replace(/^COMMIT;$/m, '').split('DO $do$')[1].replace(/^/, 'DO $do$').split('$do$;')[0] + '$do$', [], /changed since this migration was written/, 'a receiver it does not know stops it')
 await db.exec(`CREATE OR REPLACE FUNCTION public.ingest_erp_retail_prices(p_batch jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $f$${after}$f$; DROP FUNCTION public.zz_keep()`)
 check(await peek1(`SELECT string_agg(grantee || ' ' || privilege_type, ', ' ORDER BY grantee) FROM information_schema.routine_privileges WHERE routine_name = 'lead_ai_catalogue' AND grantee <> 'postgres'`), 'authenticated EXECUTE, service_role EXECUTE', 'nobody signed out may call it')
+
+// ── What an ad is about, and a campaign's switch: over it, twice ─────────────────────────────
+await db.exec(`
+  CREATE OR REPLACE FUNCTION public.lead_actor_name() RETURNS text LANGUAGE sql STABLE AS $f$ SELECT 'Mei Ling' $f$;
+  CREATE OR REPLACE FUNCTION public.tab_write_guard(p_pages text[], p_wants text[]) RETURNS void LANGUAGE plpgsql AS $f$ BEGIN IF current_setting('test.closed', true) = ANY (p_pages) THEN RAISE EXCEPTION 'Not open to you on this page' USING ERRCODE = '42501'; END IF; END $f$;
+`)
+const bodyOf = f => peek1(`SELECT replace(prosrc, chr(13), '') FROM pg_proc WHERE oid = 'public.${f}'::regprocedure`)
+const [SAVE, WHOLE] = ['mkt_campaign_save(uuid, integer, jsonb)', 'mkt_campaign_whole(uuid)']
+const as_was = { [SAVE]: await bodyOf(SAVE), [WHOLE]: await bodyOf(WHOLE) }
+await asSystem()
+await db.exec(await sql(ADS))
+const once = { [SAVE]: await bodyOf(SAVE), [WHOLE]: await bodyOf(WHOLE), ai: await bodyOf('lead_ai_catalogue(uuid, text)') }
+await db.exec(await sql(ADS))
+check([await bodyOf(SAVE), await bodyOf(WHOLE), await bodyOf('lead_ai_catalogue(uuid, text)')], [once[SAVE], once[WHOLE], once.ai], 'twice is once')
+check(once[WHOLE].replace(" 'told', c.for_customers,", ''), as_was[WHOLE], 'the page’s read gains the switch, and nothing else of it moves')
+check(once[SAVE].replace(/  -- The AI may tell customers of it \(2027-01-02\): on, or off\.\n  IF p_patch \? 'told' THEN\n[^\n]*\n  END IF;\n/, '').replace(', for_customers = v_c.for_customers,', ','), as_was[SAVE], 'its save gains two statements')
+check(await peek1(`SELECT jsonb_build_array(reads, mode) FROM public.audit_registered WHERE t = 'lead_ad_products'`), [['leads'], 'all'], 'who confirmed an ad is in the Audit log')
 
 // ── A brand, its products and its cards ──────────────────────────────────────────────────────
 const B = { home: id(7001), carres: id(7002), mini: id(7003), gone: id(7004) }
@@ -172,6 +190,63 @@ await moved('a kind’s warranty', () => q(`INSERT INTO public.mkt_product_names
 await moved('a card of General info', () => q(`UPDATE public.lead_info_cards SET note = 'other words', updated_at = now() + interval '1 second' WHERE id = '${id(7201)}'`))
 await moved('a card taken away', () => q(`UPDATE public.lead_info_cards SET deleted_at = now() WHERE id = '${id(7201)}'`))
 check(await ask(B.home, v), { v, same: true }, 'and then stands')
+
+// ── A campaign, once Marketing opens it to customers ─────────────────────────────────────────
+await asSystem()
+const [POS, CAR] = [await peek1(`SELECT id FROM public.mkt_subsidiaries WHERE code = '2990'`), await peek1(`SELECT id FROM public.mkt_subsidiaries WHERE code = 'CAR'`)]
+const day = n => peek1(`SELECT ((now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date + $1::integer)::text`, [n])
+const [Y, D0, D5] = [await day(-3), await day(0), await day(5)]
+const campaign = (patch, user = U.mei, cells = MAKER) => as(user, cells).then(() => one(`SELECT public.mkt_campaign_save(NULL, NULL, $1::jsonb)`, [J({ sub: POS, name: 'New year, new sofa', from: D0, until: D5, ...patch })]))
+const change = (c, patch, cells = STAFF) => as(U.siti, cells).then(() => one(`SELECT public.mkt_campaign_save($1, $2, $3::jsonb)`, [c.id, c.rev, J(patch)]))
+const told = async (brand = B.home) => (await ask(brand)).campaigns
+let sale = await campaign({ theme: 'Sit before you buy', products: [{ name: 'sofa' }], offers: [{ id: 'o1', kind: 'discount', text: '50% off' }] })
+check([sale.told, await told(), await ask(B.home, v)], [false, [], { v, same: true }], 'a new one is not told, and the AI’s copy stands')
+sale = await change(sale, { told: true })
+check(sale.told, true, 'switched on by whoever may change a campaign')
+const open = await ask(B.home, v)
+check([open.same, open.campaigns], [undefined, [{ name: 'New year, new sofa', kind: 'promotion', theme: 'Sit before you buy', products: [{ name: 'sofa' }], from: D0, until: D5 }]], 'the AI hears of it at once: what, which products, which days')
+check(J(open).includes('50% off'), false, 'never what it gives: an amount is the POS’s to say')
+check([(await told(B.carres)).length, (await told(B.mini)).length], [0, 0], 'no other brand’s AI does')
+v = open.v
+sale = await change(sale, { theme: 'Try it first' })
+check([sale.told, (await told())[0].theme, (await ask(B.home, v)).v === v], [true, 'Try it first', false], 'another change leaves the switch, and reaches the AI')
+await as(U.siti, VIEW)
+await refuses(`SELECT public.mkt_campaign_save($1, $2, '{"told": false}'::jsonb)`, [sale.id, sale.rev], /not open to your account/, 'looking at it changes nothing')
+await refuses(`UPDATE public.mkt_campaigns SET for_customers = true`, [], /permission denied/, 'nor does the table let anybody')
+for (const [patch, what] of [[{ from: await day(2), until: D5 }, 'one that has not begun'], [{ from: Y, until: await day(-1) }, 'one that is over'], [{ from: Y, until: D5, name: 'TEST raya' }, 'a trial one']]) {
+  sale = await change(sale, patch)
+  check(await told(), [], `${what} is not told, switch or no switch`)
+}
+sale = await change(sale, { name: 'Testimonials week', from: Y, until: D0 })
+check((await told()).map(x => x.name), ['Testimonials week'], 'on its last day it still is')
+check((await change(sale, { told: 'yes' })).told, false, 'anything but on is off')
+check(await told(), [], 'and off, it is gone')
+
+// ── What an ad is about ──────────────────────────────────────────────────────────────────────
+const AD = '120251150603950254', MANAGE = ['leads.view', 'leads.manage']
+const confirm = (data, { ad = AD, brand = B.home, cells = MANAGE } = {}) => as(U.siti, cells).then(() => one(`SELECT public.lead_set_ad_products($1, $2, $3::jsonb)`, [ad, brand, data === null ? null : J(data)]))
+const SAY = `SELECT public.lead_set_ad_products($1, $2, $3::jsonb)`
+v = (await ask()).v
+check((await ask()).ads, [], 'an ad nobody confirmed is about nothing: the AI is not to guess')
+const said = await confirm({ name: ' [Promo] Meranti ', kind: 'sofa', products: [{ key: K.sofa, name: 'Meranti' }, { key: '', name: 'x' }] })
+check([said.adId, said.kind, said.products, said.by], [AD, 'sofa', [{ key: K.sofa, name: 'Meranti' }], 'Mei Ling'], 'confirmed, with who did')
+check([(await ask(B.home, v)).ads, (await ask(B.carres)).ads], [[{ id: AD, name: '[Promo] Meranti', kind: 'sofa', products: [{ key: K.sofa, name: 'Meranti' }] }], []], 'its brand’s AI hears of it at once, no other')
+await confirm({ kind: 'mattress' })
+check((await ask()).ads.map(x => [x.kind, x.products]), [['mattress', []]], 'said otherwise, it is that')
+await as(U.siti, ['leads.view'])
+check((await one(`SELECT public.lead_ad_products()`)).map(x => [x.adId, x.kind, x.by]), [[AD, 'mattress', 'Mei Ling']], 'Settings reads them with View')
+await refuses(SAY, [AD, B.home, J({ kind: 'sofa' })], /Lead View · Manage/, 'View confirms nothing')
+await as(U.siti, [])
+await refuses(`SELECT public.lead_ad_products()`, [], /own permission/, 'and nobody else reads them')
+await refuses(`SELECT * FROM public.lead_ad_products`, [], /permission denied/, 'the table is the functions’ alone')
+await as(U.siti, MANAGE)
+await q(`SELECT set_config('test.closed', '/leads/settings', false)`)
+await refuses(SAY, [AD, B.home, J({ kind: 'sofa' })], /Not open to you/, 'the Settings page’s unticked box closes it')
+await q(`SELECT set_config('test.closed', '', false)`)
+for (const [args, pattern] of [[['x', B.home, J({ kind: 'sofa' })], /not one of Meta/], [[AD, B.gone, J({ kind: 'sofa' })], /brand is gone/], [[AD, B.home, J({ kind: 'boat' })], /what the ad sells/], [[AD, B.home, '{}'], /what the ad sells/],
+  [[AD, B.home, J({ kind: 'sofa', products: Array.from({ length: 13 }, (_, i) => ({ key: `k${i}`, name: 'n' })) })], /At most 12/]]) await refuses(SAY, args, pattern, `${args[2]} is refused`)
+v = (await ask()).v
+check([await confirm(null), (await ask(B.home, v)).ads], [null, []], 'taken off, the AI forgets it')
 
 m.done('lead-ai-catalogue')
 await db.close()
