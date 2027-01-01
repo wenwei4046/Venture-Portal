@@ -27,7 +27,7 @@ const HEADS: readonly { v: Sort; name: string }[] = [{ v: 'name', name: 'Product
 const STANDS: readonly Is[] = ['none', 'draft', 'live']
 const byName = (a: ProductRow, b: ProductRow) => a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' })
 
-export default function Shop({ brand, shop, look, onLook, can, band, onOpen, onPoint, onSeries, onPut, onNewSeries, onAddTo, onNew, onWarranty, menu }: {
+export default function Shop({ brand, shop, look, onLook, can, band, deliveries, onOpen, onPoint, onSeries, onPut, onNewSeries, onAddTo, onNew, onWarranty, menu }: {
   brand: Brand
   /** With the series just begun in this window among its own. */
   shop: ShopData
@@ -36,6 +36,8 @@ export default function Shop({ brand, shop, look, onLook, can, band, onOpen, onP
   can: boolean
   /** The series opened, over the list. */
   band: ReactNode
+  /** The way to the photos drivers took of them: here where the bar has no room for it. */
+  deliveries: ReactNode
   onOpen: (r: ProductRow) => void
   /** Pointed at: it is read already. */
   onPoint: (r: ProductRow) => void
@@ -129,6 +131,7 @@ export default function Shop({ brand, shop, look, onLook, can, band, onOpen, onP
   return (
     <div className={brand.id === 'carres' ? s.carres : undefined} {...clicks}>
       <Search className={s.searchPhone} q={look.q} onQ={q => onLook({ q })} />
+      {deliveries ? <div className={s.photosPhone}>{deliveries}</div> : null}
       {many ? (
         <section className={`${s.series}${own ? ` ${s.serOwn}` : ''}`} aria-label="Series">
           {series.map(tile)}

@@ -1,0 +1,118 @@
+/* From deliveries (2027-01-01): whose photos they are at the left; then one of them, large, what may be done with it and what is known of the home. Drawn
+   with the frame's own parts, in Product's green. */
+
+.desk { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(240px, 300px) minmax(0, 1fr); gap: 12px; }
+.left, .right { min-width: 0; min-height: 0; border-radius: var(--mv-out); background: rgb(var(--mv-sheet)); }
+
+/* ── Whose they are ── */
+.left { display: flex; flex-direction: column; padding: 12px 8px 10px; }
+.left > h2 { flex: none; margin: 0 10px 10px; font-size: 17px; line-height: 24px; font-weight: 650; letter-spacing: -.016em; }
+.tabs { flex: none; margin: 0 2px 8px; }
+.tabs > button { flex: 1; justify-content: center; padding: 0 6px; }
+.tabs small { font-size: var(--mv-s); font-weight: 400; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.pickRow { display: none; }
+.rows { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.left:is(:hover, :focus-within) > .rows { scrollbar-color: rgb(var(--mv-black) / .2) transparent; }
+.row {
+  display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 0 12px; width: 100%; min-height: 60px; padding: 6px 12px 6px 6px; border-radius: var(--mv-in);
+  text-align: left; transition: background-color .12s;
+}
+.row:hover { background: rgb(var(--mv-black) / .04); }
+.row[aria-current] { background: color-mix(in srgb, var(--mv-pro) 13%, transparent); }
+.face { display: block; width: 48px; height: 48px; overflow: hidden; border-radius: 12px; background: rgb(var(--mv-shelf)); }
+.desk :is(.face, .thumbs span) > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; }
+.who { display: grid; min-width: 0; line-height: 20px; }
+.who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who > b { font-weight: 600; }
+.who > small { font-size: var(--mv-s); color: rgb(var(--mv-grey)); }
+.desk [data-none] { color: var(--mv-wait); }
+.many { color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.more { display: block; height: 36px; margin: 4px auto 0; padding: 0 16px; border-radius: 18px; color: rgb(var(--mv-grey)); }
+.more:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .05); }
+
+/* ── One of them ── */
+/* What was just done is said at the foot of the window: under the two buttons, never on them — *Undo* would be where one presses next. */
+.right { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(220px, 292px); gap: 20px; padding: 12px 16px 68px 12px; }
+.view { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+/* All of it, however it was held: what is printed on a photo stands at its edge. The two buttons stay where they are. */
+.photo { position: relative; flex: 1; min-height: 180px; cursor: zoom-in; }
+.photo > img { position: absolute; inset: 0; display: block; width: auto; max-width: 100%; height: auto; max-height: 100%; margin: auto; border-radius: 18px; }
+.onWay {
+  position: absolute; left: 12px; top: 12px; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 14px; font-size: var(--mv-s); font-weight: 600;
+  color: rgb(var(--mv-ink)); background: rgb(var(--mv-white) / .9);
+}
+.onWay > svg { width: 14px; height: 14px; animation: dlTurn 1.4s linear infinite; }
+@keyframes dlTurn { to { transform: rotate(360deg); } }
+.strip { display: flex; align-items: center; gap: 12px; flex: none; min-height: 60px; }
+.spot { flex: none; padding-left: 4px; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.spot > b { font-weight: 600; color: rgb(var(--mv-ink)); }
+.thumbs { display: flex; gap: 8px; min-width: 0; padding: 4px; overflow: auto hidden; scrollbar-width: none; }
+.thumbs > button { position: relative; flex: none; width: 52px; height: 52px; border-radius: 12px; }
+.thumbs span { display: block; width: 100%; height: 100%; overflow: hidden; border-radius: 12px; background: rgb(var(--mv-shelf)); }
+.thumbs > button[aria-pressed='true'] { box-shadow: 0 0 0 2px rgb(var(--mv-sheet)), 0 0 0 4px rgb(var(--mv-ink)); }
+/* Pressed on already. */
+.thumbs > [data-is] img { filter: brightness(.45); }
+.thumbs > [data-is] > svg { position: absolute; inset: 0; width: 18px; height: 18px; margin: auto; color: rgb(var(--mv-white)); }
+.press { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 10px; flex: none; }
+.press > button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 56px; border-radius: var(--mv-in); font-size: var(--mv-l); font-weight: 600; transition: background-color .15s, opacity .15s; }
+.press > button:disabled { opacity: .3; cursor: default; }
+.press > .no { background: rgb(var(--mv-black) / .06); }
+.press > .no:hover:not(:disabled) { background: rgb(var(--mv-black) / .1); }
+.press > .yes { color: rgb(var(--mv-white)); background: var(--mv-pro); }
+.press > .yes:hover { background: color-mix(in srgb, var(--mv-pro) 86%, rgb(var(--mv-black))); }
+
+/* ── What is known of the home ── */
+.about { min-width: 0; min-height: 0; padding: 4px 0; overflow: hidden auto; scrollbar-width: none; }
+.about > h2 { margin: 2px 0 10px; }
+.about .name { height: 36px; margin-left: -10px; padding: 0 10px; border-radius: 18px; font-size: 20px; line-height: 36px; font-weight: 650; letter-spacing: -.018em; }
+.about > h2.name { margin-left: 0; padding: 0; }
+.about > .which { margin: -4px 0 10px -8px; color: var(--mv-wait); }
+.facts, .fixed { display: grid; gap: 6px; margin: 0; }
+.facts > div, .fixed > div { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; }
+.facts dt, .fixed dt { color: rgb(var(--mv-grey)); }
+.facts dd { display: flex; gap: 6px; min-width: 0; margin: 0; }
+.facts dd > :is(input, span) { flex: 1 1 0; width: 0; min-width: 0; height: 38px; padding: 0 12px; border-radius: 12px; }
+/* A town is a longer word than what stands before it. */
+.facts dd > [data-long] { flex-grow: 1.7; }
+.facts dd > span { overflow: hidden; padding: 0; line-height: 38px; text-overflow: ellipsis; white-space: nowrap; }
+.facts dd > input { background: rgb(var(--mv-black) / .04); transition: background-color .15s; }
+.facts dd > input::placeholder { color: rgb(var(--mv-grey)); opacity: .8; }
+.facts dd > input:hover { background: rgb(var(--mv-black) / .06); }
+.facts dd > input:focus-visible { outline: 2px solid var(--mv-pro); outline-offset: 0; background: rgb(var(--mv-sheet)); }
+.fixed { margin-top: 12px; gap: 0; }
+.fixed > div { min-height: 32px; }
+.fixed dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+
+/* Nothing to look at. */
+.empty { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; align-content: center; gap: 12px; color: rgb(var(--mv-grey)); }
+.empty > .wait { width: 100%; height: 100%; min-height: 240px; border-radius: 18px; background: rgb(var(--mv-shelf)); animation: dlWait 1.4s ease-in-out infinite; }
+@keyframes dlWait { 50% { opacity: .45; } }
+
+@container mv (max-width: 1020px) {
+  .desk { grid-template-columns: 232px minmax(0, 1fr); }
+  .tabs > button { gap: 4px; padding: 0 4px; }
+  .right { grid-template-columns: minmax(0, 1fr) 256px; gap: 14px; padding-right: 12px; }
+  .facts > div, .fixed > div { grid-template-columns: 62px minmax(0, 1fr); }
+  .facts dd > input { padding: 0 10px; }
+}
+/* One below the other: the photo first, its two buttons always under the thumb. */
+@container mv (max-width: 860px) {
+  .desk { display: block; }
+  .left { margin-bottom: 8px; padding: 8px; }
+  .tabs { margin: 0; --mv-c: 44px; }
+  .rows { display: none; }
+  .pickRow { display: inline-flex; width: 100%; height: 44px; margin: 6px 0 0; padding: 0 12px; border-radius: var(--mv-in); font-size: 15px; font-weight: 600; }
+  .pickRow > span { flex: 1; text-align: left; }
+  .pickRow > svg { width: 14px; height: 14px; }
+  .right { display: flex; flex-direction: column; gap: 0; padding: 8px 8px 12px; }
+  .right.empty { min-height: 260px; }
+  .view { display: contents; }
+  .photo { flex: none; height: min(76cqw, 60svh); min-height: 0; }
+  .strip { min-height: 64px; }
+  .spot > span { display: none; }
+  .about { padding: 4px 8px 12px; overflow: visible; }
+  .facts dd > :is(input, span) { height: 44px; }
+  .facts dd > span { line-height: 44px; }
+  .press { order: 1; position: sticky; bottom: calc(10px + var(--mv-foot, 0px)); z-index: 1; padding: 6px; border-radius: 24px; background: rgb(var(--mv-sheet) / .86); box-shadow: 0 6px 24px -8px rgb(var(--mv-black) / .35); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+}
+@media (prefers-reduced-motion: reduce) { .onWay > svg, .empty > .wait { animation: none; } }

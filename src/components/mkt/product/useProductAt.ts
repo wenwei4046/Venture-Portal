@@ -5,12 +5,16 @@ import { useSearchParams } from 'next/navigation'
 import { brandOf, productHref, type BrandId } from '@/lib/marketing/stories'
 
 // Where one is on the Product page is in its address: whose products, and which one is open — `?brand=2990&model=2392`, the
-// address Performance › Products links to. A link opens the same product again; the browser's back takes one step back, and so
+// address Performance › Products links to —, or the photos drivers took of 2990's, `?brand=2990&deliveries=1`. A link opens the same product again; the browser's back takes one step back, and so
 // does ‹: a step deeper is a step of the history, another product in this one's place takes its place.
 
-export interface ProductAt { brand: BrandId | null; model: string }
-const read = (q: URLSearchParams): ProductAt => { const brand = brandOf(q.get('brand'))?.id ?? null; return { brand, model: brand ? q.get('model')?.trim() ?? '' : '' } }
-const write = (to: ProductAt) => productHref(to.brand, to.model ? { model: to.model } : {})
+export interface ProductAt { brand: BrandId | null; model: string; deliveries?: true }
+const read = (q: URLSearchParams): ProductAt => {
+  const brand = brandOf(q.get('brand'))?.id ?? null
+  const model = brand ? q.get('model')?.trim() ?? '' : ''
+  return { brand, model, ...(brand === '2990' && !model && q.has('deliveries') ? { deliveries: true } : {}) }
+}
+const write = (to: ProductAt) => productHref(to.brand, to.model ? { model: to.model } : { deliveries: to.deliveries })
 
 export function useProductAt() {
   const params = useSearchParams()

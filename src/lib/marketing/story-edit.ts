@@ -3,7 +3,10 @@
 // meanwhile: a field left alone is theirs, one changed here is ours, and a story goes item by item, field by field. Words are
 // kept as they are typed, spaces and all. Pure.
 
-import { arrange, faceOf, kindName, shortSeries, storyOf, toldOf, type Home, type ProductDoc, type Section, type Series, type Shot, type Shown, type SpecRow, type StoryItem } from './stories'
+import { homeWith } from './deliveries'
+import {
+  arrange, faceOf, homeFacts, kindName, shortSeries, storyOf, toldOf, type Home, type HomeFacts, type ProductDoc, type Section, type Series, type Shot, type Shown, type SpecRow, type StoryItem,
+} from './stories'
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
@@ -76,7 +79,7 @@ export interface ProductPatch {
   on?: boolean
   series?: string | null
   photos?: Sent[]
-  homes?: (Sent & Pick<Home, 'area' | 'lay' | 'say' | 'ok'>)[]
+  homes?: (Sent & Pick<Home, 'area' | 'lay' | 'say' | 'ok' | 'facts'>)[]
   hero?: string | null
   items?: StoryItem[]
   secs?: Section[] | null
@@ -97,7 +100,7 @@ export function productPatch(was: ProductFields, now: ProductFields): ProductPat
   if (now.on !== was.on) p.on = now.on
   if (now.series !== was.series) p.series = now.series
   if (!same(now.photos.map(fileOf), was.photos.map(fileOf))) p.photos = now.photos.map(fileOf)
-  const home = (h: Home) => ({ ...fileOf(h), area: h.area, lay: h.lay, say: h.say, ok: h.ok })
+  const home = (h: Home) => ({ ...fileOf(h), area: h.area, lay: h.lay, say: h.say, ok: h.ok, ...(h.facts ? { facts: h.facts } : {}) })
   if (!same(now.homes.map(home), was.homes.map(home))) p.homes = now.homes.map(home)
   if (now.hero !== was.hero) p.hero = now.hero
   if (!same(now.items, was.items)) p.items = now.items
@@ -109,8 +112,8 @@ export function productPatch(was: ProductFields, now: ProductFields): ProductPat
   return p
 }
 
-/** A home as it stood before, put back over what stands there since: the yes its owner gave is not somebody's to put back. Taken back meanwhile,
- * or the home taken off, it comes with a new tick alone (mkt_product_stories.withdrawn has it so too). */
+/** A home as it stood before, put back over what stands there since: taken down meanwhile, or taken off, only a press on *Use* has it in use again
+ * (mkt_product_stories.withdrawn has it so too). */
 const withoutLostYes = (back: readonly Home[], since: readonly Home[]): Home[] => back.map(h => (h.ok && !since.find(x => x.id === h.id)?.ok ? { ...h, ok: false } : h))
 
 /** What *Undo changes* puts back: its words and pictures as they were, never where it stands (its series, published or not, its
@@ -142,6 +145,13 @@ function mergeSecs(mine: ProductFields, was: ProductFields, theirs: ProductField
   return both.length ? both : null
 }
 
+const FACTS: readonly (readonly [keyof HomeFacts, string])[] = [['layout', 'layout'], ['seatSize', 'seat size'], ['colour', 'colour'], ['fabricCode', 'fabric code'], ['leg', 'legs'], ['homeType', 'kind of home'], ['town', 'town']]
+/** Two wrote on what is known of one home: name by name, as on everything else. */
+function bothFacts(h: Home, own?: Home, old?: Home, now?: Home): Home {
+  if (!own || !old || !now || same(own.facts, old.facts) || same(now.facts, old.facts)) return h
+  const [m, w, n] = [own.facts ?? {}, old.facts ?? {}, now.facts ?? {}]
+  return homeWith(h, homeFacts(Object.fromEntries((Object.keys({ ...n, ...m, ...w }) as (keyof HomeFacts)[]).map(k => [k, same(m[k], w[k]) ? n[k] : m[k]]))) ?? {})
+}
 /** What stands on the screen (`mine`), changed over `was`, now that the product reads `theirs`. */
 export function rebaseProduct(mine: ProductFields, was: ProductFields, theirs: ProductFields): ProductFields {
   const one = <K extends keyof ProductFields>(k: K): ProductFields[K] => (same(mine[k], was[k]) ? theirs[k] : mine[k])
@@ -149,8 +159,11 @@ export function rebaseProduct(mine: ProductFields, was: ProductFields, theirs: P
     telling: one('telling'), name: one('name'), kind: one('kind'), on: one('on'), series: one('series'), hero: one('hero'), homesOn: one('homesOn'), live: one('live'), said: one('said'),
     secs: mergeSecs(mine, was, theirs), off: mergeMarks(mine.off, was.off, theirs.off),
     photos: mergeById(mine.photos, was.photos, theirs.photos),
-    // Written on here while they took it off: what was written stays, the yes does not.
-    homes: mergeById(mine.homes, was.homes, theirs.homes).map(h => (h.ok && was.homes.some(x => x.id === h.id) && !theirs.homes.some(x => x.id === h.id) ? { ...h, ok: false } : h)),
+    // Written on here while they took it down: what was written stays, its *Use* does not.
+    homes: mergeById(mine.homes, was.homes, theirs.homes).map(h => {
+      const [own, old, now] = [mine, was, theirs].map(d => d.homes.find(x => x.id === h.id))
+      return h.ok && old && !now ? { ...h, ok: false } : bothFacts(h, own, old, now)
+    }),
     items: mergeById(mine.items, was.items, theirs.items), rows: mergeById(mine.rows, was.rows, theirs.rows),
   }
 }
@@ -175,7 +188,15 @@ export function productClashes(mine: ProductFields, was: ProductFields, theirs: 
   lines<StoryItem>('items', [['name', 'name'], ['h', 'heading'], ['t', 'short text'], ['f', 'read more']], x => (x.name.trim() ? ` of ${x.name.trim()}` : ''))
   lines<SpecRow>('rows', [['v', '']], x => x.name.trim().toLowerCase() || 'spec')
   lines<Section>('secs', [['h', 'heading'], ['t', 'text']], () => ' of a section')
-  lines<Home>('homes', [['area', 'area'], ['lay', 'layout'], ['say', 'words']], () => ' of a home')
+  lines<Home>('homes', [['say', 'words']], () => ' of a home')
+  for (const x of theirs.homes) {
+    const [own, old] = [mine, was].map(d => d.homes.find(h => h.id === x.id))
+    if (!own || !old) continue
+    for (const [k, name] of FACTS) {
+      if (!both(own.facts?.[k], old.facts?.[k], x.facts?.[k])) continue
+      out.push({ field: `${name} of a home`, words: cut(String(x.facts?.[k] ?? '')), take: now => ({ homes: now.homes.map(h => (h.id === x.id ? homeWith(h, homeFacts({ ...h.facts, [k]: x.facts?.[k] }) ?? {}) : h)) }) })
+    }
+  }
   return out
 }
 
