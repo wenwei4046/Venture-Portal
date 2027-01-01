@@ -213,11 +213,11 @@ export function useDeliveries(say: Tell, { only, onProduct }: { only?: string; o
     void inLine([photo.id], () => pressMktDelivery(photo.id, 'pin', '', { pin: on }, 'use')).catch(lost).then(r => {
       if (r.ok && r.home) { const { home } = r; setDesk(was => ({ ...was, homes: { ...was.homes, [photo.id]: home } })) }
       setPins(was => (was[photo.id] === on ? Object.fromEntries(Object.entries(was).filter(([id]) => id !== photo.id)) : was))
-      if (!r.ok) return tell(r.reason)
+      if (!r.ok) { if (r.stale) void load('use'); return tell(r.reason) }
       if (photo.key) { forget('2990', photo.key); live.current.onProduct?.(photo.key) }
     })
     tell(on ? 'Pinned: shown and sent first' : 'Not pinned any more', () => pin(photo, !on))
-  }, [tell])
+  }, [load, tell])
 
   const unsaved = useRef<Record<string, HomeFacts>>({})
   const timer = useRef(0)

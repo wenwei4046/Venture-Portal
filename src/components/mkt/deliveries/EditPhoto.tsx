@@ -95,7 +95,10 @@ export default function EditPhoto({ now, own, name, left, onDone, onClose }: {
   /** Changed in another program, and put back. */
   const put = async (f2: File | undefined) => {
     if (!f2 || busy) return
+    // Nothing else is done to it meanwhile: *Done* would keep it without this file.
+    setBusy(true)
     const p = await pictureOf(f2)
+    setBusy(false)
     if (p) add({ do: 'put', pic: p })
     else setWhy('That file cannot be opened here. A JPG, PNG or WebP can')
   }

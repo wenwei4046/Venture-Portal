@@ -160,7 +160,7 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
 .item[data-on] .body dd > input { background: rgb(var(--mv-sheet)); }
 .lost { padding: 0 4px; color: rgb(var(--mv-grey)); }
 /* What its drivers brought, nobody pressed on yet. */
-.fresh { margin: 0 4px 12px; padding: 10px; border-radius: var(--mv-in); background: color-mix(in srgb, var(--mv-pro) 10%, transparent); }
+.fresh { margin: 0 4px 12px; padding: 10px; border-radius: var(--mv-in); background: color-mix(in srgb, var(--mv-pro) 10%, transparent); -webkit-touch-callout: none; }
 .fresh > h3 { display: flex; align-items: center; gap: 8px; margin: 0 4px 8px; font-weight: 600; }
 .fresh > h3 > small { font-size: var(--mv-s); font-weight: 400; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 .fresh > h3 > span { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: var(--mv-s); font-weight: 400; color: rgb(var(--mv-grey)); }

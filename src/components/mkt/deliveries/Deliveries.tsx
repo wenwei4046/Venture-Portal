@@ -136,8 +136,7 @@ export default function Deliveries({ products, can, say, onOpen, onFoot }: {
       ...(mine && used ? [{ name: pinned ? 'Unpin' : 'Pin', icon: 'pin' as const, do: () => pin(p, !pinned) }] : []),
       ...(mine && !used ? [{ name: 'Edit', icon: 'pencil' as const, do: () => editing.open(p, name) }] : []),
       { name: 'Download', icon: 'dl', do: () => save(p, name) },
-      ...(mine && used ? [{ name: 'Take down', icon: 'eyeoff' as const, gap: true, do: () => notInUse(row, p) }] : []),
-      ...(mine && !used ? [{ name: 'Delete', icon: 'trash' as const, gap: true, do: () => { if (p.id === photo?.id) on(); remove(row, p) } }] : []),
+      ...(mine ? [{ name: used ? 'Take down' : 'Delete', icon: used ? 'eyeoff' as const : 'trash' as const, gap: true, do: () => { if (p.id === photo?.id) on(); (used ? notInUse : remove)(row, p) } }] : []),
     ]
     return { el: on2, list: { label: name, items } }
   })
