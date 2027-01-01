@@ -12,8 +12,8 @@
   "workers_dev": false,
   "preview_urls": false,
 
-  // `npx wrangler d1 create venture-watch` prints the id to put here (README.md › Going live).
-  "d1_databases": [{ "binding": "DB", "database_name": "venture-watch", "migrations_dir": "migrations" }],
+  // The id says which database it is, not how to open it: that takes a sign-in to the account.
+  "d1_databases": [{ "binding": "DB", "database_name": "venture-watch", "database_id": "5f9e08ae-8bce-40dc-bd1c-94448c4826b9", "migrations_dir": "migrations" }],
 
   // Addresses, all public already. Nothing here is a key.
   "vars": {

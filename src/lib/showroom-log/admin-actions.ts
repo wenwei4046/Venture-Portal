@@ -66,6 +66,14 @@ export async function setLogShop(branch: string, log: 'sheet' | 'link'): Promise
   revalidatePath('/marketing/showroom')
   return { ok: true }
 }
+/** Why said aloud: taken on its link, or not. */
+export async function setLogVoice(branch: string, on: boolean): Promise<SetupDone> {
+  await requireActionOn('/marketing/showroom', 'marketing', 'manage')
+  const { error } = await (await client()).rpc('showroom_log_voice_set', { p_branch: String(branch), p_on: on === true })
+  if (error) return { ok: false, reason: words(error) }
+  revalidatePath('/marketing/showroom')
+  return { ok: true }
+}
 export async function saveLogStaff(p: { id: string | null; branch: string; name: string; active: boolean }): Promise<SetupDone> {
   await requireActionOn('/marketing/showroom', 'marketing', 'manage')
   const { error } = await (await client()).rpc('showroom_log_staff_save', 
