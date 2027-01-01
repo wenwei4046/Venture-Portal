@@ -2015,6 +2015,7 @@ Marketing's own pages (Marketing's view, above), each at its own address and fol
 ---
 
 ## Part IV — Version index
+- **v4.403** · 2027-01-01 · **Lead View — a box of words says how much it holds** (the user: "让人在页面上看得到有没有被切掉") — AI Agent: under every long box, at its right edge, *961 / 2,000* in `--lv-fg-4`; over its limit the count and the box's edge turn `--lv-accent` (*2,140 / 2,000 · 140 too many*) and Save says which box, in a line that stays in view. No `maxLength` on a box of words: a browser cuts a long paste without telling. A box grows with its words to 420px; a memory line counts only once it is too long.
 - **v4.402** · 2027-01-01 · **The visit link asks why** (the owner: "为什么买 / 为什么还没买 / 为什么不买"; "旧的原因要留着，新的另外写") — choices to press and a line to write on, under the status; what was said before stays in sight. Part III › The showrooms' visit link.
 - **v4.401** · 2027-01-01 · **Performance — the visit rate is the ads' alone** (the owner: "visit rate = 广告来的 visit ÷ 广告的 inquiries") — *Visits* says *Ads · Organic · Other* under its number. Part III › Marketing › Performance.
 - **v4.400** · 2026-12-31 · **The visit link by its name, and practice before it counts** (the owner: "不用，就名字就好"; "现在就能打开，只是计算的时候 1/1 开始") — `/marketing/showroom/kelanajaya`, one amber line till the first day, a phone by its last four.

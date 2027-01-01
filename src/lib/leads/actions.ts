@@ -11,7 +11,7 @@ import { answerLeads } from './ai-answer'
 import type { FollowUpStep } from './follow-up'
 import type { RuleOf } from './rule-of'
 import type { FileQuestion, MemoryLine } from './agent-memory'
-import { type DataFile, type FixedAnswer, type KnowledgePick, type PlaySituation } from './agent'
+import { settingsOf, tooLong, type DataFile, type FixedAnswer, type KnowledgePick, type PlaySituation } from './agent'
 import { fetchMetaAds } from './ads-server'
 import { managedPages, subscribePage } from './pages-server'
 import type { ManagedPage, PageChannel, StaffLeave } from './pages'
@@ -516,7 +516,8 @@ export async function removeLibraryItem(itemId: string) {
 
 /**
  * AI Agent's Save for one brand (also AI corrections' "Save as fixed answer"): settings, fixed answers, playbook and —
- * from AI Agent only — Knowledge (mig 20261102140000); a save without it leaves Knowledge as it is.
+ * from AI Agent only — Knowledge (mig 20261102140000); a save without it leaves Knowledge as it is. A box that holds too much
+ * is refused, never cut.
  */
 export async function saveAgent(brandId: string, data: {
   settings: unknown; answers: FixedAnswer[]; playbook: PlaySituation[]; knowledge?: KnowledgePick[]
@@ -524,6 +525,8 @@ export async function saveAgent(brandId: string, data: {
   memory?: MemoryLine[]; fileQs?: FileQuestion[]; suggestions?: Array<{ id: string; status: 'used' | 'dismissed' }>
 }) {
   await requireActionOn(['/leads/ai', '/leads/corrections'], 'leads', 'manage')
+  const long = tooLong({ ...data, settings: settingsOf(data.settings) })
+  if (long) return { ok: false as const, reason: long }
   return call<null>('lead_save_ai', {
     p_brand: brandId,
     p_data: {

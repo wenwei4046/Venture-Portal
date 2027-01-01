@@ -46,7 +46,9 @@
 .save[data-dirty] { background: rgb(var(--lv-accent)); color: rgb(var(--lv-surface)); }
 .save:disabled { cursor: default; }
 .body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 24px 24px; }
-.error { margin: 10px 0 0; font-size: 13px; color: rgb(var(--lv-accent)); }
+/* Why Save did not go through: in view however far down the box it speaks of is */
+.error { position: sticky; top: -4px; z-index: 2; padding: 10px 0 6px; background: rgb(var(--lv-surface)); font-size: 13px; color: rgb(var(--lv-accent)); }
+.error ~ * .nav { top: 32px; }
 
 /* Every tab: a 170px list on the left, the content on the right */
 .split { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 40px; padding-top: 20px; }
@@ -87,6 +89,17 @@
   font-family: inherit; font-size: 14px; line-height: 1.5; color: rgb(var(--lv-fg)); outline: none; resize: vertical;
 }
 .area:focus { border-color: rgb(var(--lv-accent)); }
+/* A box of words and how many letters are in it (2027-01-01) */
+.words { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.askEdit > .words { flex: 1; }
+.words > textarea[aria-invalid] { border-color: rgb(var(--lv-accent)); }
+/* As tall as its words, from the height drawn for it */
+.words > .area { field-sizing: content; min-height: 64px; max-height: 420px; }
+.words > .area[rows='3'] { min-height: 85px; }
+.words > .area[data-tall] { min-height: 180px; }
+.wordN { align-self: flex-end; font-size: 12px; line-height: normal; color: rgb(var(--lv-fg-4)); font-variant-numeric: tabular-nums; }
+.wordN[data-over] { font-weight: 600; color: rgb(var(--lv-accent)); }
+.team { width: 100%; max-width: 280px; }
 .area::placeholder, .input::placeholder { color: rgb(var(--lv-fg-4)); opacity: 1; }
 .goals { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; }
 .goal { cursor: pointer; padding: 0; border: none; background: transparent; font-family: inherit; font-size: 12px; line-height: normal; color: rgb(var(--lv-fg-4)); }
