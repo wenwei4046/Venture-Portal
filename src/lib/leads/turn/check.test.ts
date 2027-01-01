@@ -113,6 +113,14 @@ describe('made wrong on purpose (the rehearsal of 2027-01-02, each of its replie
 })
 
 describe('false alarms of the rehearsal of 2027-01-02', () => {
+  it('“RM2,500 in half leather” is no size, and a TV corner no corner sofa', () => {
+    expect(wrong('Our MERANTI is a 3-seater. It starts from RM3,500 in half leather. Is it for a living room or somewhere cosier, like a TV corner?')).toEqual([])
+    expect([wrong('The corner sofa is RM2,500.'), wrong('Sofa sudut dari RM2,500.'), wrong('The 3-seater is RM2,500 with a 30 inch seat.')]).toEqual([['price'], ['price'], ['price']])
+  })
+  it('delivery asked for in a photo of a note is asked for', () => {
+    const fee = 'Delivery is usually RM200, our showroom colleague will confirm it.', note = (words: string) => ({ turns: [{ who: 'customer' as const, text: '', photos: [{ shows: 'other' as const, name: '', words }] }] })
+    expect([wrong(fee, [FEE], 'x', note('A note that asks for a discount and free delivery.')), wrong(fee, [FEE], 'x', note('A thumbs-up.'))]).toEqual([[], ['delivery']])
+  })
   it('the brand’s own name is no figure', () => expect([wrong('Hi, welcome to 2990 Home! 😊', [], 'hi'), wrong("2990's 欢迎您", [], 'hi'), wrong('It is 2990 for the sofa, RM2,990', [], 'hi')]).toEqual([[], [], ['price']]))
   it('a product named after its price in the same sentence is the one it is of', () => {
     expect(wrong('The TENUN-FIRM in king is RM2,300. For queen our lowest is RM1,200, for the RUSA bed frame.', [FIRM, RUSA], 'king?')).toEqual([])

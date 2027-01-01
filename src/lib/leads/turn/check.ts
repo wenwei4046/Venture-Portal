@@ -106,7 +106,8 @@ function moneyIn(text: string): Figure[] {
   return out
 }
 
-const INCH = /(\d{2}(?:\.\d+)?)\s*(?:″|"|”|“|''|’’|-?\s?inch(?:es)?\b|\bin\b(?!\s+(?:the|our|a|your)\b)|英寸|寸|吋|inci\b)/gi
+/** “RM1,890 in half leather” is no 90 inches. */
+const INCH = /(?<![\d,.])(\d{2}(?:\.\d+)?)\s*(?:″|"|”|“|''|’’|-?\s?inch(?:es)?\b|\bin\b(?!\s+(?:the|our|a|your)\b)|英寸|寸|吋|inci\b)/gi
 const inches = (s: string) => [...s.matchAll(INCH)].map(m => parseFloat(m[1]))
 const beds = (s: string) => {
   const t = s.toLowerCase().replace(/超级单人|超級單人|超单|超單/g, ' super single ').replace(/单人|單人/g, ' single ').replace(/皇后/g, ' queen ').replace(/国王|國王/g, ' king ')
@@ -114,11 +115,11 @@ const beds = (s: string) => {
   return [...big, ...[...rest.matchAll(/\b(king|queen|single)\b/g)].map(m => m[1])]
 }
 const COUNT: Record<string, string> = { one: '1', two: '2', three: '3', four: '4', five: '5', satu: '1', dua: '2', tiga: '3', 一: '1', 二: '2', 两: '2', 兩: '2', 三: '3', 四: '4', 五: '5', 单: '1', 單: '1', 双: '2', 雙: '2' }
-/** What a text says of a sofa: for how many, which shape, whether it moves. And of its covering. */
+/** What a text says of a sofa: for how many, which shape, whether it moves. And of its covering. “A TV corner” is no corner sofa. */
 const seats = (s: string) => [...s.matchAll(/(\d|\b(?:one|two|three|four|five|satu|dua|tiga)\b|[一二两兩三四五]|[单單双雙](?=人[座位沙]))\s*-?\s*(?:seater|seats\b|people\b|pax\b|人座|人位|人坐|人沙[发發]|(?:个|個)人|座位(?!\s*(?:尺|size))|座(?![位椅垫墊深高宽寬])|tempat duduk|orang\b)|\b(?:seats|for)\s+(\d)\b(?!\s*(?:x|%|inch|in\b|cm|″|"|year|month|week|day|night|unit))/gi)].map(m => m[1] ?? m[2]).map(x => COUNT[x.toLowerCase()] ?? x)
 /** Said by its pieces: “2A + L”. */
 const PIECES = /\b\d\s?(?:NA|A|B|S)(?:\(P\))?\s*\+|\+\s*(?:\d|L\b|CNR)/
-const shapes = (s: string) => [...(/\bL[\s-]?shaped?\b|L\s?型|L\s?形|贵妃|貴妃|\bchaise\b|bentuk\s+L/i.test(s) ? ['L'] : []), ...(/\bcorner\b|转角|轉角|sudut/i.test(s) ? ['corner'] : [])]
+const shapes = (s: string) => [...(/\bL[\s-]?shaped?\b|L\s?型|L\s?形|贵妃|貴妃|\bchaise\b|bentuk\s+L/i.test(s) ? ['L'] : []), ...(/\bcorner[\s-]+(?:sofa|one|unit|set|piece|layout|type|design|model|version|shape)s?\b|\b(?:sofa|l[\s-]?shaped?)\s+corner\b|转角|轉角|\bsofa\s+sudut\b/i.test(s) ? ['corner'] : [])]
 const MOVES = /reclin|\bpower\b|electric|电动|電動|可以躺|能躺|躺椅|机械|機械|elektrik/i
 const covers = (s: string) => [...(/leather|皮(?!肤|膚)|\bkulit\b/i.test(s) ? ['leather'] : []), ...(/\bfabric\b|布|\bkain\b/i.test(s) ? ['cloth'] : [])]
 const hides = (s: string) => [...(/\bhalf\b|半皮|半厚皮|厚的?半皮|separa/i.test(s) ? ['half'] : []), ...(/\bfull\b|全皮|全厚皮|厚的?全皮|penuh/i.test(s) ? ['full'] : [])]
@@ -335,7 +336,8 @@ export function checkReply(r: Reply, a: Against): { faults: Fault[]; traced: Tra
   const said = (re: RegExp, unless?: RegExp) => saying(text, re, unless)
   const free = said(FREE_DELIVERY, NOT)
   if (free) bad('delivery', `“${free}” promises or hints at free delivery: say the showroom colleague confirms the fee`)
-  if (!ASKED_DELIVERY.test(heard) && sentences(text).some(s => DELIVERY.test(s) && moneyIn(s).length)) bad('delivery', 'the customer has not asked about delivery: leave its fee out')
+  // Also where a photo of theirs asks for it, as a note they wrote.
+  if (!ASKED_DELIVERY.test([heard, ...a.turns.flatMap(t => t.photos ?? []).map(p => p.words)].join('\n')) && sentences(text).some(s => DELIVERY.test(s) && moneyIn(s).length)) bad('delivery', 'the customer has not asked about delivery: leave its fee out')
   const voucher = said(VOUCHER)
   if (voucher && !VOUCHER.test(heard)) bad('voucher', 'the customer has not asked about a voucher: leave it out')
   else if (voucher && /\d/.test(voucher)) bad('voucher', 'never say what a voucher is worth or how many there are: a showroom colleague can help with it')

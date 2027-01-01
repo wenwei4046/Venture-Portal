@@ -14,12 +14,17 @@ const reads = (...l: unknown[][]) => l.forEach(data => rpc.mockResolvedValueOnce
 beforeEach(() => { rpc.mockReset(); download.mockReset().mockResolvedValue({ data: new Blob([JPEG]), error: null }); vi.spyOn(console, 'error').mockImplementation(() => {}) })
 
 describe('a real chat’s photos', () => {
-  it('are the newest three that came since we last wrote; older ones are read from their notes', async () => {
+  it('are the newest three; older ones are read from their notes', async () => {
     reads([row(1, { due: false, note: { shows: 'room', name: '', words: 'Beige.' } }), row(2, { due: false }), row(3), row(4), row(5), row(6), { ...row(7), body: '[Voice message]', mime: 'video/mp4' }, { ...row(8), body: '[File] plan.pdf', mime: 'application/pdf' }])
     const r = await photosOf(db, 'c1', clock())
     expect(r).toMatchObject({ ok: true, ids: [4, 5, 6], pictures: Array.from({ length: PHOTOS_MAX }, () => ({ mime: 'image/jpeg' })) })
     expect(r.ok && [...r.notes]).toEqual([[1, { shows: 'room', name: '', words: 'Beige.' }]])
     expect([rpc.mock.calls, download.mock.calls.map(c => c.join('/'))]).toEqual([[['lead_photos', { p_contact: 'c1' }]], ['lead-media/chat/a/4.jpg', 'lead-media/chat/a/5.jpg', 'lead-media/chat/a/6.jpg']])
+  })
+  it('one that our own greeting came after is looked at all the same, and an old one that was never stored is let go', async () => {
+    reads([row(1, { due: false, path: null }), row(2, { due: false })])
+    const c = clock()
+    expect([await photosOf(db, 'c1', c), c.now()]).toMatchObject([{ ok: true, ids: [2] }, 0])
   })
   it('one with its note is not looked at again', async () => { reads([row(1, { note: { shows: 'ours', name: 'SELLAT', words: '' } })]); expect(await photosOf(db, 'c1', clock())).toMatchObject({ ok: true, ids: [], pictures: [] }); expect(download).not.toHaveBeenCalled() })
   it('not stored yet are waited for, and then a person takes over', async () => {

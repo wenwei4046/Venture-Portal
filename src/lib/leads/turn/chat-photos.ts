@@ -10,12 +10,13 @@ import type { Stop } from './why'
  * they were, until the step that is taken with Customer Service. Then a reply asks `photosOf` first and hands what it gets to the same loop as the
  * Test chat (`answerTurn`: `photos`), and `keepNotes` keeps what the loop saw. A photo that has its note is never looked at again.
  */
-/** Of several that came at once, the newest three. */
+/** The newest three of a chat: of five that came at once, and of all that came before. */
 export const PHOTOS_MAX = 3
 /** A photo is stored some seconds after its message: waited for this long, then a person takes over. */
 export const WAIT_MS = 12_000
 const EVERY_MS = 2_000
 
+/** `due`: it came since somebody of ours, or the AI, last wrote. */
 interface Row { id: number; body: string; path: string | null; mime: string | null; due: boolean; note: unknown }
 export type ChatPhotos = {
   ok: true
@@ -38,19 +39,20 @@ export async function photosOf(db: SupabaseClient, contactId: string, clock: { n
     // Understanding a video is the voice and video plan's: until then somebody looks at it.
     if (of('video').some(r => r.due)) return { ok: false, why: 'video' }
     const notes = new Map(of('image').flatMap(r => { const note = seenOf(r.note); return note ? [[r.id, note] as const] : [] }))
-    const due = of('image').filter(r => r.due && !notes.has(r.id)).slice(-PHOTOS_MAX)
-    if (due.some(r => !r.path)) {
+    // An old one that was never stored never will be: only a new one is waited for.
+    const wanted = of('image').slice(-PHOTOS_MAX).filter(r => !notes.has(r.id) && (r.path || r.due))
+    if (wanted.some(r => !r.path)) {
       if (clock.now() + EVERY_MS > until) return { ok: false, why: 'late' }
       await clock.wait(EVERY_MS)
       continue
     }
-    const files = await Promise.all(due.map(async r => {
+    const files = await Promise.all(wanted.map(async r => {
       const got = await db.storage.from('lead-media').download(r.path!)
       return got.error || !got.data ? null : new Uint8Array(await got.data.arrayBuffer())
     }))
     if (files.some(f => !f)) return { ok: false, why: 'late' }
     // One that Claude cannot open, as an iPhone's HEIC, is as good as unclear: another is asked for.
-    const read = due.map((r, i) => ({ id: r.id, picture: pictureOf(files[i]!) }))
+    const read = wanted.map((r, i) => ({ id: r.id, picture: pictureOf(files[i]!) }))
     for (const r of read) if (!r.picture) notes.set(r.id, { shows: 'unclear', name: '', words: '' })
     const ready = read.flatMap(r => (r.picture ? [{ id: r.id, picture: r.picture }] : []))
     return { ok: true, notes, ids: ready.map(r => r.id), pictures: ready.map(r => r.picture) }

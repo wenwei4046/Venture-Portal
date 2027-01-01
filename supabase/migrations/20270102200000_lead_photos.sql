@@ -1,4 +1,4 @@
--- 20270102180000_lead_photos.sql
+-- 20270102200000_lead_photos.sql
 -- 2027-01-02 — Lead View's AI Agent and photos (PR 5 of its plan). The owner's yes of 2027-01-02 ("continue with pr5") covers the two things here: one new table, and one rule of who may open a file.
 -- Nothing that runs today is changed: no live function, table or rule is touched.
 --
@@ -9,8 +9,8 @@
 --   Nobody calls the two yet: real chats are as they were, until the step that is taken with Customer Service (src/lib/leads/turn/chat-photos.ts).
 --
 -- 2. WHO MAY OPEN A PRODUCT'S PHOTOS. Until now Marketing · View alone: Customer Service saw "Your account cannot open this file" under a reply.
---   The rule on file_objects "product photos: lead view": whoever has Lead View · View may open the photos and videos of a product that is PUBLISHED, and no other file of Marketing's.
---   Taken back, or a photo taken off, it closes by itself. A customer's home is not in it. Its name stands after Marketing's own rules, so that whoever those let in is not asked twice.
+--   The rule on file_objects lead_product_photos_read: whoever has Lead View · View may open the photos and videos of a product that is PUBLISHED, and no other file of Marketing's.
+--   Taken back, or a photo taken off, it closes by itself. A customer's home is not in it. The database asks the rules of a table from the last name to the first: this one's name stands before Marketing's, so that whoever those let in is not asked again (5 ms a file, measured).
 --   lead_product_file(p_name)              what the rule asks: is that file shown by a published product?
 --
 -- Safe to run twice. PGlite: tests/member-sql/validate-lead-photos.mjs.
@@ -50,9 +50,9 @@ BEGIN
   END IF;
   RETURN (
     WITH m AS (SELECT x.* FROM public.lead_messages x WHERE x.contact_id = p_contact ORDER BY x.created_at DESC, x.id DESC LIMIT 30),
-         last AS (SELECT max(o.created_at) AS at FROM m o WHERE o.direction = 'out')
+         last AS (SELECT max(o.created_at) AS at FROM m o WHERE o.direction = 'out' AND o.sender NOT IN ('flow', 'campaign'))
     SELECT coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'body', m.body, 'path', m.media_path, 'mime', m.media_mime,
-             -- Since we last wrote: what the next reply answers.
+             -- Since somebody of ours, or the AI, last wrote: what the next reply answers. A template's greeting in between answers nothing.
              'due', last.at IS NULL OR m.created_at > last.at,
              'note', CASE WHEN w.message_id IS NOT NULL THEN jsonb_build_object('shows', w.label, 'name', w.name, 'words', w.words) END) ORDER BY m.created_at, m.id), '[]'::jsonb)
       FROM m CROSS JOIN last LEFT JOIN public.lead_media_words w ON w.message_id = m.id AND w.kind = 'photo'
@@ -89,7 +89,7 @@ BEGIN
      WHERE s.published AND s.written AND s.deleted_at IS NULL AND p_name IN (f.v ->> 'path', f.v ->> 'preview'));
 END
 $$;
-COMMENT ON FUNCTION public.lead_product_file(text) IS 'Is this file of the bucket marketing a photo or a video of a product that is published? Asked by the rule "product photos: lead view".';
+COMMENT ON FUNCTION public.lead_product_file(text) IS 'Is this file of the bucket marketing a photo or a video of a product that is published? Asked by the rule lead_product_photos_read.';
 
 REVOKE ALL ON FUNCTION public.lead_photos(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.lead_photos_seen(uuid, jsonb, text) FROM PUBLIC, anon;
@@ -98,8 +98,8 @@ GRANT EXECUTE ON FUNCTION public.lead_photos(uuid) TO authenticated, service_rol
 GRANT EXECUTE ON FUNCTION public.lead_photos_seen(uuid, jsonb, text) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.lead_product_file(text) TO authenticated, service_role;
 
-DROP POLICY IF EXISTS "product photos: lead view" ON public.file_objects;
-CREATE POLICY "product photos: lead view" ON public.file_objects FOR SELECT TO authenticated
+DROP POLICY IF EXISTS lead_product_photos_read ON public.file_objects;
+CREATE POLICY lead_product_photos_read ON public.file_objects FOR SELECT TO authenticated
   USING ((bucket_id = 'marketing'::text) AND (SELECT public.has_any_action(ARRAY['leads.view'::text])) AND public.lead_product_file(name));
 
 COMMIT;

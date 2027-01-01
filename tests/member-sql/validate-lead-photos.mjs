@@ -1,4 +1,4 @@
-// Local PostgreSQL check of 20270102180000 (2027-01-02 — Lead View's AI Agent and photos). The migration is run verbatim, twice, over stand-ins
+// Local PostgreSQL check of 20270102200000 (2027-01-02 — Lead View's AI Agent and photos). The migration is run verbatim, twice, over stand-ins
 // for what it calls (each tested where it lives). Under test: that a chat's photos are read only by whoever may see the chat, with what came since
 // we last wrote told apart; that a note is made once, of a customer's stored photo in that chat and of nothing else; and that the new rule opens a
 // PUBLISHED product's photos to Lead View, closes them with it, and opens nothing else of Marketing's to anybody. No live I/O.
@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 
-const MIG = new URL('../../supabase/migrations/20270102180000_lead_photos.sql', import.meta.url)
+const MIG = new URL('../../supabase/migrations/20270102200000_lead_photos.sql', import.meta.url)
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const B = { home: id(1), carres: id(2) }, C = { one: id(21), other: id(22) }, ME = id(11), J = JSON.stringify
 const db = new PGlite()
@@ -20,7 +20,7 @@ await db.exec(`
   CREATE ROLE authenticated; CREATE ROLE anon; CREATE ROLE service_role;
   GRANT USAGE ON SCHEMA public TO authenticated, anon, service_role;
   CREATE TABLE public.lead_contacts (id uuid PRIMARY KEY, brand_id uuid NOT NULL, outlet_by text NOT NULL DEFAULT '', outlet_id uuid, ad_id text);
-  CREATE TABLE public.lead_messages (id bigint PRIMARY KEY, contact_id uuid NOT NULL REFERENCES public.lead_contacts(id) ON DELETE CASCADE, direction text NOT NULL, body text NOT NULL DEFAULT '', media_path text, media_mime text, media_url text, media_id text, created_at timestamptz NOT NULL);
+  CREATE TABLE public.lead_messages (id bigint PRIMARY KEY, contact_id uuid NOT NULL REFERENCES public.lead_contacts(id) ON DELETE CASCADE, direction text NOT NULL, sender text NOT NULL DEFAULT 'customer', body text NOT NULL DEFAULT '', media_path text, media_mime text, media_url text, media_id text, created_at timestamptz NOT NULL);
   INSERT INTO public.lead_contacts (id, brand_id) VALUES ('${C.one}', '${B.home}'), ('${C.other}', '${B.carres}');
   CREATE TABLE public.audited (t text PRIMARY KEY, mode text, reason text);
   CREATE FUNCTION public.audit_register(p_table text, p_label text, p_area text, p_read text[], p_mode text DEFAULT 'all', p_reason text DEFAULT NULL) RETURNS void LANGUAGE sql AS $$ INSERT INTO public.audited VALUES (p_table, p_mode, p_reason) ON CONFLICT (t) DO NOTHING $$;
@@ -61,9 +61,10 @@ const seen = (rows, contact = C.one, by = 'claude-opus-5-5') => one('SELECT publ
 
 // ── The chat: 1 photo, 2 ours, 3 a photo not stored yet, 4 words, 5 a photo with words, 6 another chat's ──
 await owner()
-const msg = (n, contact, dir, minute, more = {}) => q(`INSERT INTO public.lead_messages (id, contact_id, direction, body, media_path, media_mime, media_url, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, timestamptz '2027-01-02 10:00+08' + $8 * interval '1 minute')`, [n, contact, dir, more.body ?? '', more.path ?? null, more.mime ?? null, more.url ?? null, minute])
+const msg = (n, contact, dir, minute, more = {}) => q(`INSERT INTO public.lead_messages (id, contact_id, direction, sender, body, media_path, media_mime, media_url, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, timestamptz '2027-01-02 10:00+08' + $9 * interval '1 minute')`, [n, contact, dir, more.sender ?? (dir === 'in' ? 'customer' : 'cs'), more.body ?? '', more.path ?? null, more.mime ?? null, more.url ?? null, minute])
 await msg(1, C.one, 'in', 1, { body: '[Photo]', path: 'chat/a/1.jpg', mime: 'image/jpeg', url: 'https://x' }); await msg(2, C.one, 'out', 2, { body: 'Nice', path: 'chat/a/2.jpg', mime: 'image/jpeg' })
 await msg(3, C.one, 'in', 3, { body: '[Photo]', url: 'https://x' }); await msg(4, C.one, 'in', 4, { body: 'hello' }); await msg(5, C.one, 'in', 5, { body: 'this one?', path: 'chat/a/5.png', mime: 'image/png' }); await msg(6, C.other, 'in', 5, { body: '[Photo]', path: 'chat/b/6.jpg' })
+await msg(7, C.one, 'out', 6, { body: 'Hi! Welcome', sender: 'flow' })
 
 // ── Who ──
 for (const role of ['authenticated', 'anon']) { await as(ALL, { role }); await refuses('SELECT * FROM public.lead_media_words', [], /permission denied/, `${role} reaches the notes through the functions alone`) }
@@ -81,7 +82,7 @@ await refuses('SELECT public.lead_photos_seen($1, $2)', [C.one, J([{ id: 1, show
 
 // ── What a chat's photos are ──
 await as('leads.view,leads.create')
-check((await photos()).map(p => [p.id, p.path, p.mime, p.due, p.note]), [[1, 'chat/a/1.jpg', 'image/jpeg', false, null], [3, null, null, true, null], [5, 'chat/a/5.png', 'image/png', true, null]], 'the customer’s own, oldest first; what came since we last wrote is due; one not stored yet has no place')
+check((await photos()).map(p => [p.id, p.path, p.mime, p.due, p.note]), [[1, 'chat/a/1.jpg', 'image/jpeg', false, null], [3, null, null, true, null], [5, 'chat/a/5.png', 'image/png', true, null]], 'the customer’s own, oldest first; what came since somebody of ours wrote is due, a template’s greeting after it or not; one not stored yet has no place')
 check((await photos())[2].body, 'this one?', 'with the words it came with')
 check(await seen([{ id: 1, shows: 'room', name: '', words: 'A bright room.' }, { id: 5, shows: 'ours', name: 'SELLAT', words: 'A grey sofa.' }, { id: 2, shows: 'room' }, { id: 3, shows: 'room' }, { id: 4, shows: 'room' }, { id: 6, shows: 'room' }, { id: 99, shows: 'room' }]), 2, 'noted: a customer’s stored photo of this chat, and nothing else')
 check((await photos()).map(p => p.note), [{ name: '', shows: 'room', words: 'A bright room.' }, null, { name: 'SELLAT', shows: 'ours', words: 'A grey sofa.' }], 'and read from then on')
@@ -122,6 +123,6 @@ await as('leads.view', { role: 'anon' }); check(await opens(), [], 'nobody who i
 await owner(); await q(`UPDATE public.mkt_product_stories SET published = false WHERE id = 1`)
 await as('leads.view'); check(await opens(), [], 'taken back, it closes at once')
 await owner()
-check((await q(`SELECT polname, polcmd, polpermissive FROM pg_policy WHERE polrelid = 'public.file_objects'::regclass ORDER BY polname`)).map(r => Object.values(r)), [['mkt_library_files_read', 'r', true], ['product photos: lead view', 'r', true]], 'one rule more, for reading alone, after Marketing’s own')
+check((await q(`SELECT polname, polcmd, polpermissive FROM pg_policy WHERE polrelid = 'public.file_objects'::regclass ORDER BY polname`)).map(r => Object.values(r)), [['lead_product_photos_read', 'r', true], ['mkt_library_files_read', 'r', true]], 'one rule more, for reading alone; asked after Marketing’s own, as the last name is asked first')
 
 console.log(`lead-photos: ${checks} checks passed`)

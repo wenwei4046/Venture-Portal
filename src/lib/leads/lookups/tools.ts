@@ -6,7 +6,7 @@ import { fold, homesOf, isFilm, rowsSeen, shortSeries, told, type Home, type Pro
 import { infoBody, isLive, type InfoCard } from '../info'
 import { LEVELS, meant, nameless, type About, type Catalogue, type Product, type Promotion } from './catalogue'
 import { fileOf } from './files'
-import { KINDS, SIZE_OF, toolOf, type Answer, type Media, type Missing, type Part, type Source, type Table, type ToolId } from './list'
+import { KINDS, SIZE_OF, toolOf, type Answer, type Missing, type Part, type Source, type Table, type ToolId } from './list'
 import { findModule } from './pos-pricing.mjs'
 import {
   BED_SIZES, addOnRM, bedQuote, bedSizes, flatPrice, fromPrice, groupsOf, layoutOf, layoutsOf, piecesAsked, piecesWords, seatSizes, seatWords, sizesOf, sofaQuote, type Group, type Layout, type Quote, type Wants,
@@ -139,8 +139,14 @@ const LAYOUTS_SHOWN = 12
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 const levelWords = (g: Group) => { const l = LEVELS.find(x => x.level === g.level)!; return `${l.name}, ${l.made}` }
 
-/** The fabrics that fit what was said: a series, a colour, leather. `no`: it does not come in that. */
-function fabricAsked(groups: Group[], words: string): { groups: Group[]; no: boolean } {
+/** Customers ask for beige, and no fabric is called that, but Sand and Cream are: what colours near each other go by. */
+const SHADES: ReadonlyArray<readonly string[]> = [
+  ['beige', 'cream', 'sand', 'sandy', 'oat', 'ivory', 'khaki', 'wheat', 'biscotti', 'biscuit', 'desert', 'nude'], ['grey', 'gray', 'silver', 'ash', 'fog', 'charcoal', 'iron', 'stone', 'smoke'], ['white', 'ivory', 'pearl', 'snow'],
+  ['brown', 'caramel', 'mocha', 'espresso', 'coffee', 'chocolate', 'taupe', 'bronze', 'oak', 'walnut', 'wood', 'tan'], ['green', 'olive', 'forest', 'mint', 'sage', 'moss', 'emerald'], ['blue', 'navy', 'sky', 'aegean', 'aqua', 'teal', 'denim'],
+  ['black', 'ink', 'charcoal', 'shadow'], ['red', 'maroon', 'rosewood', 'wine', 'burgundy'], ['yellow', 'gold', 'amber', 'mustard'], ['orange', 'amber', 'peach', 'rust', 'terracotta'], ['pink', 'peach', 'rose', 'blush'],
+]
+/** The fabrics that fit what was said: a series, a colour, leather. `no`: it does not come in that, and these are all it comes in. `near`: no colour goes by that name, and these are near it. */
+function fabricAsked(groups: Group[], words: string): { groups: Group[]; no: boolean; near?: string[] } {
   const w = fold(words)
   if (!w) return { groups, no: false }
   // "Full leather" is both of them, the thick one too: a customer who says it has to hear of both.
@@ -148,14 +154,19 @@ function fabricAsked(groups: Group[], words: string): { groups: Group[]; no: boo
   const byKind = level ? groups.filter(g => g.level === level.level) : /^(thick)?(half|full)?(thick)?leather(thick)?$/.test(w) || w === 'kulit'
     ? groups.filter(g => { const made = LEVELS.find(l => l.level === g.level)!; return made.leather && (!w.includes('half') || made.made.startsWith('half')) && (!w.includes('full') || made.made.startsWith('full')) && (!w.includes('thick') || made.made.includes('thick')) })
     : /^(fabric|cloth|kain|ordinary|normal)/.test(w) ? groups.filter(g => !LEVELS.find(l => l.level === g.level)!.leather) : null
-  if (byKind) return { groups: byKind, no: !byKind.length }
+  if (byKind) return byKind.length ? { groups: byKind, no: false } : { groups, no: true }
   // A name as a word of what was said, or a long one inside it: a series called D is not in "friendly".
   const said = words.split(/[\s,/()-]+/).map(fold), isSaid = (name: string) => { const n = fold(name); return n === w || said.includes(n) || (n.length > 3 && w.includes(n)) }
   const narrowed = (keep: (s: Group['series'][number]) => boolean) => groups.map(g => ({ ...g, series: g.series.filter(keep) })).filter(g => g.series.length)
   const bySeries = narrowed(s => isSaid(s.name) || (w.length > 3 && fold(s.name).startsWith(w)))
   const hit = bySeries.length ? bySeries : narrowed(s => s.colours.some(c => isSaid(c) || c.split(/\s+/).map(fold).includes(w)))
-  return hit.length ? { groups: hit, no: false } : { groups, no: true }
+  if (hit.length) return { groups: hit, no: false }
+  const shades = SHADES.filter(f => said.some(x => f.includes(x))).flat(), isNear = (c: string) => c.split(/\s+/).some(x => shades.includes(fold(x))), like = shades.length ? narrowed(s => s.colours.some(isNear)) : []
+  return like.length ? { groups: like, no: false, near: [...new Set(like.flatMap(g => g.series.flatMap(s => s.colours.filter(isNear))))] } : { groups, no: true }
 }
+/** What is said first of a fabric that was asked for and is not there as it was asked. */
+const fabricSaid = (p: Product, words: string, { no, near }: { no: boolean; near?: string[] }): Part[] => (no ? [{ title: 'That fabric', lines: [`${p.name} does not come in ${words}. These are the fabrics it comes in.`] }]
+  : near ? [{ title: 'That colour', lines: [`No colour of ${p.name} is called ${words}. Near it, by their names: ${list(near, 12)}.`] }] : [])
 /** The sofas that fit what was said: pieces, a number of seats, a shape. null: it is sold as none like that. */
 function layoutsAsked(cat: Catalogue, p: Product, words: string): Layout[] | null {
   const all = layoutsOf(cat, p)
@@ -198,9 +209,8 @@ function fabricLines(cat: Catalogue, p: Product, groups: Group[], colours: boole
 
 /** A sofa's prices: every sofa it is sold as, in every size and every fabric it comes in. */
 function sofaParts(cat: Catalogue, p: Product, a: Asked, missing: Missing[]): { parts: Part[]; rules: string[] } {
-  const all = groupsOf(cat, p), { groups, no } = fabricAsked(all, a.text('fabric'))
-  const parts: Part[] = [], rules: string[] = []
-  if (no) parts.push({ title: 'That fabric', lines: [`${p.name} does not come in ${a.text('fabric')}. These are the fabrics it comes in.`] })
+  const fits = fabricAsked(groupsOf(cat, p), a.text('fabric')), { groups, no } = fits
+  const parts: Part[] = fabricSaid(p, a.text('fabric'), fits), rules: string[] = []
   const asked = a.text('layout'), pieces = /^(single )?pieces?$|^parts?$|^modules?$/i.test(asked)
   const layouts = pieces ? [] : layoutsAsked(cat, p, asked)
   if (!layouts) parts.push({ title: 'That sofa', lines: [`${p.name} is not sold as ${asked} at a price in the system. These are the sofas it is sold as.`] })
@@ -247,8 +257,8 @@ function bedParts(cat: Catalogue, p: Product, a: Asked, missing: Missing[]): { p
     if (p.options.thick) parts.push({ title: 'Thickness', lines: [`${p.options.thick} cm`] })
     return { parts, rules: [] }
   }
-  const all = groupsOf(cat, p), { groups, no } = fabricAsked(all, a.text('fabric'))
-  if (no) parts.push({ title: 'That fabric', lines: [`${p.name} does not come in ${a.text('fabric')}. These are the fabrics it comes in.`] })
+  const fits = fabricAsked(groupsOf(cat, p), a.text('fabric')), { groups, no } = fits
+  parts.push(...fabricSaid(p, a.text('fabric'), fits))
   const rows = at.map(s => [s.name, ...groups.map(g => cell(bedQuote(cat, p, s, g)))]).filter(r => r.slice(1).some(c => c !== '-'))
   parts.push({ title: 'Fabrics it comes in', lines: fabricLines(cat, p, groups, !!a.text('fabric') && !no) })
   if (rows.length) parts.push({ title: 'Price in RM, by fabric; an add-on is in it already. The mattress is not in it', table: { head: ['Size', ...groups.map((_, i) => LETTERS[i])], rows, rm: 1 } })
@@ -263,9 +273,11 @@ function bedParts(cat: Catalogue, p: Product, a: Asked, missing: Missing[]): { p
 
 /** The frame of a 2990's sofa is covered for life, the frame alone (Loo, 2027-01-01). The rest is as Marketing wrote it of the product, or a colleague's to say. */
 const FRAME = 'Frame: lifetime warranty. That is the frame alone.'
+/** No longer than that, in whole sentences where there are any. */
+const cut = (s: string, most: number) => (s.length <= most ? s : /^[\s\S]*(?:[.!?](?=\s|$)|[。！？])/.exec(s.slice(0, most))?.[0] ?? `${s.slice(0, most).replace(/\s+\S*$/, '')}…`)
 function storyParts(cat: Catalogue, p: Product, missing: Missing[]): Part[] {
   const d = p.doc?.live ? p.doc : null, series = d?.series ? cat.series.get(d.series) : undefined
-  const items = d ? told(d).flatMap(x => { const t = written(x.t), h = written(x.h), more = written(x.f); return t ? [`${x.name.trim()}: ${[h && !t.startsWith(h) ? `${h.replace(/[.。]$/, '')}.` : '', t, more].filter(Boolean).join(' ').slice(0, 900)}`] : [] }) : []
+  const items = d ? told(d).flatMap(x => { const t = written(x.t), h = written(x.h), more = written(x.f); return t ? [`${x.name.trim()}: ${cut([h && !t.startsWith(h) ? `${h.replace(/[.。]$/, '')}.` : '', t, more].filter(Boolean).join(' '), 900)}`] : [] }) : []
   const rows = d ? rowsSeen(d).flatMap(r => (written(r.name) && written(r.v) ? [{ name: r.name.trim(), v: written(r.v) }] : [])) : []
   const cover = rows.filter(r => /warrant|保修|保养期|jaminan|waranti/i.test(r.name)), spec = rows.filter(r => !cover.includes(r))
   const about = series ? [[written(series.text), written(series.features)].filter(Boolean).join(' ')].filter(Boolean).map(t => `${shortSeries(series.name)} series: ${t}`) : []
