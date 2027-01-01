@@ -88,6 +88,8 @@
 .aside { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .toCover { padding: 0 14px 0 11px; font-weight: 550; }
 .toCover > svg { width: 16px; height: 16px; color: rgb(var(--mv-grey)); }
+.photosBar { display: contents; }
+.toCover > b { font-weight: 650; color: var(--mv-pro); font-variant-numeric: tabular-nums; }
 .facts { display: flex; gap: 2px; }
 .fact { display: inline-flex; align-items: center; height: var(--mv-c); padding: 0 10px; border-radius: var(--mv-in); font-variant-numeric: tabular-nums; white-space: nowrap; transition: background-color .15s; }
 .fact:hover { background: rgb(var(--mv-black) / .05); }
@@ -147,8 +149,8 @@
 .add { display: inline-flex; align-items: center; gap: 8px; height: 36px; margin: 6px 0 0 2px; padding: 0 12px 0 8px; border-radius: 18px; color: rgb(var(--mv-grey)); transition: background-color .15s; }
 .add:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .05); }
 .add > svg { width: 16px; height: 16px; }
-/* The page's search on a phone: under the bar. */
-.searchPhone { display: none; }
+/* The page's search on a phone, and the way to the photos from deliveries: under the bar. */
+.searchPhone, .photosPhone { display: none; }
 
 /* ── What every one of its places draws the same ── */
 .pic { position: relative; display: grid; place-items: center; overflow: hidden; border-radius: 18px; color: rgb(var(--mv-black) / .2); background: rgb(var(--mv-shelf)); }
@@ -246,6 +248,8 @@
   .filter { flex-wrap: nowrap; flex-direction: column; align-items: stretch; }
   .fact { flex: none; }
   .searchPhone { display: flex; width: 100%; margin-bottom: 12px; }
+  .photosBar { display: none; }
+  .photosPhone { display: grid; margin-bottom: 12px; }
   .list, .list tbody { display: block; }
   .list thead { display: none; }
   .list tbody tr { display: grid; grid-template: 'pic name state' auto 'pic ser state' 30px / 58px minmax(0, 1fr) 24px; gap: 0 14px; padding: 9px 12px 6px 10px; border-radius: var(--mv-in); }

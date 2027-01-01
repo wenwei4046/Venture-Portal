@@ -230,6 +230,7 @@ export default function MktShell({
   }
 
   const fresh = (shell?.notices ?? 0) + memo.count
+  const photos = shell?.counts.product ?? 0
   const frame = useMemo<Frame>(
     () => ({
       menu: phone ? null : () => setPanel('menu'),
@@ -237,9 +238,10 @@ export default function MktShell({
       make: tab ? NOTHING : make,
       bell: { fresh, open: panel === 'bell', press: () => setPanel(p => (p === 'bell' ? 'none' : 'bell')) },
       came,
+      photos,
       app: appOn(tab),
     }),
-    [phone, tab, make, fresh, panel, came, appOn],
+    [phone, tab, make, fresh, panel, came, photos, appOn],
   )
   // A task opened from here leads back to where one is; the one before it is known once it is here.
   const next = to ? { ...frame, make: toTab ? NOTHING : make, came, app: appOn(toTab, true) } : null

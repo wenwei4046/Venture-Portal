@@ -6,6 +6,20 @@ history (`git log -p -- TODOS.md`).
 
 ---
 
+## Owed — the photos drivers take (2027-01-01)
+
+- **The 2990s logo is not on them yet.** Loo sends it: white, an SVG or a
+  transparent PNG of 600 px and more. Then the file goes into `public/`, its
+  address into `LOGO` (`src/components/mkt/deliveries/make.ts`, which draws it
+  bottom right, a tenth of the width, on a light shadow), and **every home put
+  in use until then is made again**: from the driver's own photo, or, of one
+  Marketing brought itself, from the version it has. Until then they go out
+  without a logo.
+- **No *Edit* on a photo yet.** Loo, 1 January in the evening: before *Use* is
+  pressed, Marketing can edit the photo by hand — cover a printed address or a
+  map —, so that no AI has to look. Until it is there, a photo that shows an
+  address is *Don't use*. It comes before the ERP's switch is opened.
+
 ## Found — while every page got a tool of the AI connector (2026-12-26)
 
 Seen while the tools were checked against the pages; the tools say them as the

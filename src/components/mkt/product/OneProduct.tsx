@@ -11,8 +11,10 @@ import {
 } from '@/lib/marketing/stories'
 import { moves, productFields, productPatch, rebaseProduct, standing, undone, withoutPhotos, type ProductFields } from '@/lib/marketing/story-edit'
 import { officeDay, officeTime, officeToday } from '@/lib/office-time'
+import { fileRoute } from '@/lib/storage/browser'
 import { useFiles } from '../campaign/useFiles'
 import type { Tell } from '../campaign/useTell'
+import { makeHome } from '../deliveries/make'
 import { useDrop, type DropItem, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
@@ -156,38 +158,53 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
   }, [busy])
   /** Only what a tablet can show, where there are any. */
   const tablets = !d.typed
-  const bring = async (files: File[], home: boolean, to: (shots: Shot[]) => void) => {
-    const room = MAX_PHOTOS - (home ? now.homes : now.photos).length
+  const bring = async (files: File[], to: (shots: Shot[]) => void) => {
+    const room = MAX_PHOTOS - now.photos.length
     if (files.length > room) edit.tell(`At most ${MAX_PHOTOS} photos`)
     setBusy(n => n + 1)
     try {
-      const shots = await sendPhotos(files.slice(0, Math.max(0, room)), edit.tell, !home, tablets)
+      const shots = await sendPhotos(files.slice(0, Math.max(0, room)), edit.tell, true, tablets)
       if (shots.length) to(shots)
+    } finally {
+      setBusy(n => n - 1)
+    }
+  }
+  /** Photos of a home it stands in: what goes on the product is the version customers see, made here, one after another (deliveries/make.ts); the file itself stays where it
+   * was. */
+  const bringHomes = async (files: readonly { name: string; blob: () => Promise<Blob> }[]) => {
+    const room = Math.max(0, MAX_PHOTOS - now.homes.length)
+    if (files.length > room) edit.tell(`At most ${MAX_PHOTOS} homes`)
+    setBusy(n => n + 1)
+    try {
+      for (const file of files.slice(0, room)) {
+        const made = await file.blob().then(b => makeHome(b, file.name)).catch(() => ({ ok: false as const, why: 'it could not be read. Please try again' }))
+        if (made.ok) put(here => ({ homes: [...here.homes, { ...made.home, mime: 'image/jpeg', area: '', lay: '', say: '', ok: false }] }))
+        else edit.tell(`${file.name} is not added: ${made.why}`)
+      }
     } finally {
       setBusy(n => n - 1)
     }
   }
   /** Its first picture is its main one. */
   const first = (here: ProductFields, shots: readonly Shot[]) => ({ photos: [...here.photos, ...shots], hero: here.hero ?? (faceOf(here) ? null : shots.find(x => !isFilm(x))?.id ?? null) })
-  const toPhotos = (files: File[]) => void bring(files, false, shots => put(here => first(here, shots)))
-  const toHomes = (files: File[]) => void bring(files, true, shots => put(here => ({ homes: [...here.homes, ...shots.map(x => ({ ...x, area: '', lay: '', say: '', ok: false }))] })))
+  const toPhotos = (files: File[]) => void bring(files, shots => put(here => first(here, shots)))
+  const toHomes = (files: File[]) => void bringHomes(files.map(x => ({ name: x.name, blob: async () => x })))
   const toItem = (item: StoryItem, files: File[]) => {
     const side = item.two && v.side === 1 ? 'p1' : 'm'
-    void bring(files, false, shots => put(here => ({ ...first(here, shots), items: here.items.map(x => (x.id === item.id ? { ...x, [side]: shots[0].id } : x)) })))
+    void bring(files, shots => put(here => ({ ...first(here, shots), items: here.items.map(x => (x.id === item.id ? { ...x, [side]: shots[0].id } : x)) })))
   }
-  // Out of the Library: its one copy, named here. One the product has already is not put on it twice.
+  // Out of the Library: its one copy, named here — of a home's, the version customers see is made. One the product has already is not put on it twice.
   const [picking, setPicking] = useState<Into | null>(null)
   const libs = (l: readonly Shot[]) => l.flatMap(x => x.lib ?? [])
   const picked = (into: Into, add: readonly LibFile[], off: readonly string[], late: readonly string[]) => {
     setPicking(null)
     if (late.length) edit.tell(leftBehind(late, 'product'))
-    const home = into === 'homes'
-    const room = MAX_PHOTOS - (home ? now.homes : now.photos).length + off.length
+    if (into === 'homes') return void bringHomes(add.flatMap(x => (x.path ? [{ name: x.name, blob: () => fetch(fileRoute('marketing', x.path!), { cache: 'no-store' }).then(r => (r.ok ? r.blob() : Promise.reject(new Error(x.name)))) }] : [])))
+    const room = MAX_PHOTOS - now.photos.length + off.length
     if (add.length > room) edit.tell(`At most ${MAX_PHOTOS} photos`)
-    const shots = shotsOf(add.slice(0, Math.max(0, room)), edit.tell, !home, tablets)
+    const shots = shotsOf(add.slice(0, Math.max(0, room)), edit.tell, true, tablets)
     if (!shots.length && !off.length) return
     put(here => {
-      if (home) return { homes: [...here.homes.filter(h => !h.lib || !off.includes(h.lib)), ...shots.map(x => ({ ...x, area: '', lay: '', say: '', ok: false }))] }
       const left = { ...here, ...(off.length ? withoutPhotos(here, here.photos.flatMap(p => (p.lib && off.includes(p.lib) ? p.id : []))) : {}) }
       const next = { items: left.items, ...(left.secs === here.secs ? {} : { secs: left.secs }), ...first(left, shots.filter(x => !libs(left.photos).includes(x.lib!))) }
       const one = typeof into === 'object' && shots[0] ? next.photos.find(p => p.lib === shots[0].lib) : undefined
@@ -315,7 +332,7 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
           {v.tab === 'story' ? <StoryTab d={d} can={can} v={v} go={go} put={put} cut={cut} names={names[d.kind] ?? []} onName={(name, on) => onName(d.kind, name, on)} onAdd={addItem} onFiles={toItem} onLibrary={x => setPicking({ item: x.id, side: x.two && v.side === 1 ? 'p1' : 'm' })} busy={!!busy} />
             : v.tab === 'spec' ? <SpecTab d={d} can={can} put={put} cut={cut} onWarranty={() => onWarranty(d.kind)} />
               : v.tab === 'photos' ? <PhotosTab d={d} can={can} put={put} cut={cut} onFiles={toPhotos} onLibrary={() => setPicking('photos')} busy={!!busy} />
-                : <HomesTab d={d} can={can} put={put} cut={cut} onFiles={toHomes} onLibrary={() => setPicking('homes')} busy={!!busy} />}
+                : <HomesTab d={d} can={can} put={put} cut={cut} tell={edit.tell} onFiles={toHomes} onLibrary={() => setPicking('homes')} busy={!!busy} onAgain={onAgain} />}
         </div>
       </section>
       <section className={s.right} aria-label="What customers see">
@@ -341,7 +358,7 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
       </section>
       {picking ? (
         <Pick
-          co={co || null} several={typeof picking === 'string'} kinds={picking === 'homes' ? ['photo'] : ['photo', 'video']} taken={typeof picking === 'string' ? libs(now[picking]) : undefined}
+          co={co || null} several={typeof picking === 'string'} kinds={picking === 'homes' ? ['photo'] : ['photo', 'video']} taken={picking === 'photos' ? libs(now.photos) : undefined}
           onDone={(add, off, late) => picked(picking, add, off, late)}
         />
       ) : null}

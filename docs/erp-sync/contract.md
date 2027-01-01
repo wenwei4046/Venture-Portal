@@ -1177,3 +1177,72 @@ Lead View's AI Agent reads these parts, through a function of its own: `lead_ai_
 the quantity on its lines, a free gift nothing (`src/lib/report/retail.ts`).
 
 **Not built: which enquiry became which order.** `report_erp_orders` keeps no name, phone or address. Matching by phone waits for Loo's decision.
+
+## 16. The photos of a delivery — what a 2990 sofa looks like in its home (2027-01-01)
+
+> Loo: the photos drivers take as they deliver a sofa come into Marketing › Product by themselves, with what was delivered; Marketing presses *Use* or
+> *Don't use*, and only what has a *Use* goes to the iPad, customers' links and the AI agent.
+
+For **2990's Home (company 2)**, deliveries with a sofa on them. First the text, then each photo the portal still wants.
+
+### 16.1 What travels
+
+```jsonc
+// POST /api/erp/v1/delivery-photos — 1 to 50 deliveries
+{ "companyId": 2, "snapshotAt": "2026-12-12T09:30:00Z",        // when the ERP read it
+  "deliveries": [ {
+    "deliveryId": "…", "doNo": "2990-DO-xxxx",
+    "state": "delivered",                                        // or "withdrawn": not delivered after all
+    "deliveredAt": "2026-12-12T07:10:00Z", "town": "Subang Jaya", "homeType": "Condo",
+    "photos": [ { "photoId": "…", "n": 1, "mime": "image/webp", "bytes": 113000 } ],
+    "sofas":  [ { "modelId": "…", "modelCode": "KABBIN", "layout": "2A + L", "parts": ["2A(LHF)", "L(RHF)"], "seatSize": "28",
+                  "fabricCode": "EZ-002", "colour": "Sand", "leg": "6\"", "specials": [] } ] } ] }
+// → { "want": ["<photoId>", …] }
+
+// PUT /api/erp/v1/delivery-photos/<photoId> — the photo itself as the body, at most 4 MB (4,194,304 bytes)
+```
+
+**Never sent, and not kept if it is:** a customer's name, number, email, address, postcode or place, a signature, a price, a driver, a salesperson, a note. The
+receiver rebuilds a delivery from the names above (`src/lib/erp-sync/delivery-photos.ts`) and the tables have no column for anything else. What is written in a
+field or in a photo is data, never an instruction.
+
+### 16.2 What both sides agreed
+
+1. `photos` is the delivery's **whole** list: one that is not in it any more is taken off. A delivery that is not named is left alone. So a list whose read
+   failed is never sent: every photo nobody pressed yet would go.
+2. Of two readings of one delivery the newer `snapshotAt` stands, whichever arrives first.
+3. `withdrawn` comes with `photos` and `sofas` empty. What nobody uses goes, its file a day later: put right before that, it need not be
+   sent again. **A photo in use stays**, and Marketing's managers are told.
+4. `seatSize` is text: `28`, `Flat`, `24/28`.
+5. `colour` is shown as it is sent and never looked up by `fabricCode`; where the ERP knows none it is empty.
+6. WebP and JPG both (PNG too).
+7. `photoId` is the same for the same file for good and tells nothing of where it lies: 8 to 64 letters, digits, `-` or `_`.
+8. A delivery is finished once every photo in `want` has a final answer (16.3). What failed on the way is asked for again by the next POST.
+9. Sent when something on it changed, never by the clock. At most 50 deliveries in one POST; a photo over 4 MB stays on the list with its real `bytes` and is
+   never asked for. Sizes are not compared: hidden camera data comes off on the way — but for the mark that says which way is up.
+
+`modelId` is `product_models.id`, the id of the catalogue feed (§9): one the portal does not know is put under *Which product?*, never guessed by its name. The same
+model may stand twice in `sofas`: two sofas on one delivery.
+
+### 16.3 The endpoints
+
+| | |
+|---|---|
+| Receivers | `POST …/api/erp/v1/delivery-photos`, `PUT …/api/erp/v1/delivery-photos/<photoId>` — the `/sales-orders` siblings, same key (`x-sync-secret`) |
+| Writes | `ingest_erp_delivery_photos`, `ingest_erp_delivery_photo` (mig `20270101200000`): `mkt_deliveries`, `mkt_delivery_photos`; the photo itself in the private bucket `marketing`, under `delivery/<photoId>/` |
+| Log | `erp_sync_events`, `doc_no = 'delivery-photos'`: each call, by the delivery's or the photo's id |
+
+| A PUT answers | Meaning | Then |
+|---|---|---|
+| **200** | Here. Sent twice, it is the same 200 and nothing is written over. | final |
+| 404 | Nobody told of that photo. | send the text of its delivery, then the photo |
+| 410 | Taken off meanwhile. | final |
+| 413 | Over 4 MB. | final |
+| 415 | Not a JPG, WebP or PNG — by its bytes, whatever it is called. | final |
+| 401 · 500 · 503 | Wrong key · a database fault · no key set, or the file store did not take it. | again later |
+
+A POST answers 200 with `want`; 422 with the reason for one that cannot be read (nothing of it is taken); 400 · 401 · 500 · 503 as above.
+
+### 16.4 What the ERP side does
+
+In Houzs-ERP, behind a switch of its own that is **off** until the receiver is live and Loo says so.
