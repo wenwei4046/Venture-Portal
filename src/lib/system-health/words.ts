@@ -1,5 +1,5 @@
 import { officeTime } from '@/lib/office-time'
-import { PLACES, type Part, type Place, type Problem, type Saw } from './reading'
+import { PLACES, type Part, type Place, type Problem, type Said, type Saw } from './reading'
 
 // What the System Health page says of the watch's facts. The causes and the steps come in the watch's own words (watch/src/cause.ts).
 
@@ -39,6 +39,9 @@ export function downNow(p: Problem): { places: Place[]; since: number } | null {
   return down.length ? { places: down.map(x => x.place), since: Math.min(...down.map(x => x.from)) } : null
 }
 
+/** How far what it says reaches: to when it was asked, or only to its last look where it has stopped looking. */
+export const knownTo = (said: Said, at: number): number => (said.watch.quiet ? said.watch.looked ?? at : at)
+
 /** The watch's first look (watch/README.md › Live since). What stopped before it nobody counted. */
 export const WATCH_BEGAN = Date.UTC(2027, 0, 1, 16, 54)
 /** How far back the new versions are kept: two weeks of minutes, and none before the watch. */
@@ -67,8 +70,9 @@ export function versionsByDay(releases: readonly number[]): { day: string; times
   return [...days].map(([day, times]) => ({ day, times }))
 }
 
-/** Who feels it. The portal and the database are everybody's; the sign-in alone is not. */
-export function affects(places: readonly Place[], over = false): string {
+/** Who feels it. The portal and the database are everybody's; the sign-in alone is not; and where it may be the watch's own check alone that fails, nobody can say. */
+export function affects(p: Problem, places: readonly Place[], over = false): string {
+  if (p.causes.length && p.causes.every(c => c.maybeWell)) return over ? 'Not known. Venture itself may have been well.' : 'Not known. Venture itself may be well.'
   if (places.includes('web') || places.includes('db')) {
     return over ? 'Everybody. No page worked, and orders and customers’ messages did not come in.' : 'Everybody. No page works, and orders and customers’ messages do not come in.'
   }
@@ -89,8 +93,8 @@ export interface Line {
 }
 
 /** What it rests on, a line a place: what each answered, what was down beside it, what was not, and a new version shortly before. */
-export function evidence(p: Problem, now: number): Line[] {
-  const at = (ms: number) => stamp(ms, now)
+export function evidence(p: Problem, today: number): Line[] {
+  const at = (ms: number) => stamp(ms, today)
   const mine = placesOf(p)
   const others = PLACES.flatMap(place => p.beside.filter(x => x.place === place).slice(-1))
   const well = PLACES.filter(place => !mine.includes(place) && !others.some(x => x.place === place))
@@ -103,7 +107,7 @@ export function evidence(p: Problem, now: number): Line[] {
         ...(x.to === null ? [] : [`back ${at(x.to)}`]),
       ].join(' · '),
     })),
-    ...others.map(x => ({ what: NAME[x.place], words: `down as well, ${at(x.from)} to ${x.to === null ? 'now' : at(x.to)}` })),
+    ...others.map(x => ({ what: NAME[x.place], words: x.to === null ? `down as well since ${at(x.from)}` : `down as well, ${at(x.from)} to ${at(x.to)}` })),
     ...(well.length ? [{ what: names(well), words: 'did not stop' }] : []),
     ...(p.release === null ? [] : [{ what: 'New version', words: `went live ${span(p.from - p.release).toLowerCase()} before` }]),
   ]

@@ -120,7 +120,7 @@ describe('a problem on the page', () => {
     expect(page).toContain('<h2>网页</h2><span class="chip bad">停了 20 分钟</span>')
     expect(page).not.toMatch(/连线全被占住|Restart project/)
     expect(page).toMatch(/<li>资料库：10:43 HTTP 504 PGRST003；.*；10:46 恢复<\/li>/)
-    expect(page).toContain('现在：网页还没好')
+    expect(page).toMatch(/到 1 Jan 2027 \d\d:\d\d 为止：网页还没好。先查现在好了没有。/)
   })
 
   it('two at once: each says of the other that it is down, never that it did not stop', async () => {

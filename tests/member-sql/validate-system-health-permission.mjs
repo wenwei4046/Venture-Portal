@@ -1,8 +1,8 @@
-// Local PostgreSQL regression for 20270103020000 (2027-01-02 — System Health, a page for the owner first: "先只开给我"). Production's
-// own permission readers run here (current-caller-production.sql), the tables stand in with production's shape, and the migration
-// runs VERBATIM, twice. Under test: nobody is given the page by a title or by their kind, Ultimate full access and the shared
-// Principal login included; the owner's own tick, as People › Permissions writes it, opens it to that account alone; a template's
-// tick opens it to everybody of that title; the key is no domain's, so no row policy opens by it. No live I/O.
+// Local PostgreSQL regression for 20270103020000 and 20270103030000 (2027-01-02 — System Health: first "先只开给我", then "有 access full
+// access 的人全部开"). Production's own permission readers run here (current-caller-production.sql), the tables stand in with
+// production's shape, and both migrations run VERBATIM, twice. Under test: the first gives the page to nobody, and a person's own tick
+// opens it to that account alone; the second opens it to both full-access templates and to the Principal's login with no title, moves
+// their version once, and gives it to nobody else; the key is no domain's, so no row policy opens by it. No live I/O.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
@@ -23,17 +23,17 @@ try {
     GRANT USAGE ON SCHEMA auth, public TO anon, authenticated, service_role;
     CREATE TYPE public.user_role AS ENUM ('principal', 'finance', 'hr', 'dept_manager', 'revenue_member', 'staff');
     CREATE TABLE public.users(id uuid PRIMARY KEY, role public.user_role, is_active boolean NOT NULL DEFAULT true);
-    CREATE TABLE public.permission_templates(id uuid PRIMARY KEY, base_role public.user_role);
+    CREATE TABLE public.permission_templates(id uuid PRIMARY KEY, key text UNIQUE, base_role public.user_role, version integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now());
     CREATE TABLE public.titles(id uuid PRIMARY KEY, template_id uuid);
     CREATE TABLE public.hr_staff_costs(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, title_id uuid, status text DEFAULT 'active');
-    CREATE TABLE public.permission_template_grants(template_id uuid, function_key text, action text, scope text);
+    CREATE TABLE public.permission_template_grants(template_id uuid, function_key text, action text, scope text, PRIMARY KEY (template_id, function_key, action));
     CREATE TABLE public.user_permission_cells(user_id uuid, function_key text, action text, scope text);
     CREATE TABLE public.permission_template_sensitive(template_id uuid, field text);
     CREATE TABLE public.user_permission_sensitive(user_id uuid, field text, granted boolean);
     CREATE TABLE public.title_permissions(title_id uuid, permission_key text);
-    CREATE TABLE public.role_default_permissions(role public.user_role, permission_key text);
+    CREATE TABLE public.role_default_permissions(role public.user_role, permission_key text, PRIMARY KEY (role, permission_key));
     CREATE TABLE public.user_permissions(user_id uuid, permission_key text, granted boolean);
-    CREATE TABLE public.permission_template_tabs(template_id uuid, tab_id text, action text);
+    CREATE TABLE public.permission_template_tabs(template_id uuid, tab_id text, action text, PRIMARY KEY (template_id, tab_id, action));
     CREATE TABLE public.user_permission_tabs(user_id uuid, tab_id text, action text, granted boolean);
     -- As 20260901040000, 20261008120000, 20261008200000 and 20261011220000 made them.
     CREATE TABLE public.permission_functions(key text PRIMARY KEY, label text NOT NULL, section text NOT NULL CHECK (section IN ('Daily', 'People', 'Departments', 'Reports', 'Admin')),
@@ -55,21 +55,24 @@ try {
     INSERT INTO role_default_permissions VALUES ('principal', 'settings');
   `)
   await db.exec(await text('current-caller-production.sql'))
-  const ULTIMATE = id(1)
-  const [OWNER, DIRECTOR, SHARED] = [id(11), id(12), id(13)]
-  await q(`INSERT INTO permission_templates VALUES ($1, 'principal')`, [ULTIMATE])
-  await q(`INSERT INTO permission_template_grants VALUES ($1, 'settings', 'view', 'all')`, [ULTIMATE])
-  await q(`INSERT INTO permission_template_tabs VALUES ($1, 'pri.settings', 'view')`, [ULTIMATE])
-  for (const [n, u] of [OWNER, DIRECTOR].entries()) {
-    await q(`INSERT INTO users VALUES ($1, 'principal')`, [u])
-    await q('INSERT INTO titles VALUES ($1, $2)', [id(21 + n), ULTIMATE])
+  const [ULTIMATE, FULL, OFFICE] = [id(1), id(2), id(3)]
+  const [OWNER, DIRECTOR, SHARED, FULL_ONE, OFFICE_ONE, FINANCE] = [id(11), id(12), id(13), id(14), id(15), id(16)]
+  for (const [t, key, kind] of [[ULTIMATE, 'ultimate', 'principal'], [FULL, 'full', 'principal'], [OFFICE, 'office', 'staff']]) {
+    await q(`INSERT INTO permission_templates(id, key, base_role) VALUES ($1, $2, $3)`, [t, key, kind])
+    await q(`INSERT INTO permission_template_grants VALUES ($1, 'settings', 'view', 'all')`, [t])
+  }
+  // The boxes of a template saved by boxes; Full access has never been, and is read off its cells.
+  for (const t of [ULTIMATE, OFFICE]) await q(`INSERT INTO permission_template_tabs VALUES ($1, 'pri.settings', 'view')`, [t])
+  for (const [n, [u, t, kind]] of [[OWNER, ULTIMATE, 'principal'], [DIRECTOR, ULTIMATE, 'principal'], [FULL_ONE, FULL, 'principal'], [OFFICE_ONE, OFFICE, 'staff']].entries()) {
+    await q(`INSERT INTO users VALUES ($1, $2)`, [u, kind])
+    await q('INSERT INTO titles VALUES ($1, $2)', [id(21 + n), t])
     await q('INSERT INTO hr_staff_costs(user_id, title_id) VALUES ($1, $2)', [u, id(21 + n)])
   }
-  await q(`INSERT INTO users VALUES ($1, 'principal')`, [SHARED])
+  await q(`INSERT INTO users VALUES ($1, 'principal'), ($2, 'finance')`, [SHARED, FINANCE])
 
   const migration = await text('../../supabase/migrations/20270103020000_system_health_permission.sql')
   await db.exec(migration)
-  const rows = async () => Promise.all(['permission_functions', 'permission_defs', 'permission_cell_keys', 'permission_key_actions', 'permission_page_tabs', 'permission_tab_cells', 'role_default_permissions', 'permission_template_grants', 'permission_template_tabs', 'user_permission_cells'].map(t => one(`SELECT coalesce(json_agg(x ORDER BY x::text), '[]') FROM ${t} x`)))
+  const rows = async () => Promise.all(['permission_templates', 'permission_functions', 'permission_defs', 'permission_cell_keys', 'permission_key_actions', 'permission_page_tabs', 'permission_tab_cells', 'role_default_permissions', 'permission_template_grants', 'permission_template_tabs', 'user_permission_cells'].map(t => one(`SELECT coalesce(json_agg(x ORDER BY x::text), '[]') FROM ${t} x`)))
   const once = await rows()
   await db.exec(migration)
   check(await rows(), once, 'a second run changes nothing')
@@ -91,10 +94,22 @@ try {
   check(await holds(OWNER), { key: true, action: 'all', box: true, settings: true }, 'the owner’s tick opens it to the owner')
   for (const u of [DIRECTOR, SHARED]) check(await holds(u), SHUT, 'and to nobody else')
 
-  // And the template's, once the owner gives it to a title.
-  await q(`INSERT INTO permission_template_grants VALUES ($1, 'system_health', 'view', 'all')`, [ULTIMATE])
-  check((await holds(DIRECTOR)).key, true, 'a template’s tick opens it to everybody of that title')
-  check((await holds(SHARED)).key, false, 'not to an account with no title')
+  // Then the owner opened it to everybody with full access.
+  const before = await Promise.all([OFFICE_ONE, FINANCE].map(holds))
+  const opened = await text('../../supabase/migrations/20270103030000_system_health_full_access.sql')
+  await db.exec(opened)
+  const then = await rows()
+  await db.exec(opened)
+  check(await rows(), then, 'a second run of the second changes nothing either, no version again')
+  const OPEN = { key: true, action: 'all', settings: true }
+  for (const [who, u] of Object.entries({ 'another with Ultimate full access': DIRECTOR, 'one with Full access · no view switching': FULL_ONE, 'the shared Principal login': SHARED })) {
+    const { box, ...has } = await holds(u)
+    check([has, box], [OPEN, false], `${who} holds the page now, and no tick of their own`)
+  }
+  check(await holds(OWNER), { key: true, action: 'all', box: true, settings: true }, 'the owner’s own tick stands')
+  check(await Promise.all([OFFICE_ONE, FINANCE].map(holds)), before, 'nobody without full access moves')
+  check(await q('SELECT key, version FROM permission_templates ORDER BY key'), [{ key: 'full', version: 2 }, { key: 'office', version: 1 }, { key: 'ultimate', version: 2 }], 'an editor open on either must read it again')
+  check(await q(`SELECT template_id FROM permission_template_tabs WHERE tab_id = 'pri.system_health'`), [{ template_id: ULTIMATE }], 'its box goes where boxes are stored: of one read off its cells the others would close')
   console.log(`system health permission: ${checks} checks passed`)
 } finally {
   await db.close()

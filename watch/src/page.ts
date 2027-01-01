@@ -86,7 +86,7 @@ function toldWords(problem: Problem, sends: SendRow[], now: number): Html {
   return html`<ul class="plain">${lines}</ul>`
 }
 
-function details(problem: Problem, all: Problem[], sends: SendRow[], env: Env, now: number): Html {
+function details(problem: Problem, all: Problem[], sends: SendRow[], env: Env, now: number, looked: number): Html {
   const also = beside(problem, all)
   const causes = causesOf(problem, env, also)
   const steps = problem.closedAt === null ? causes.flatMap((c) => c.press) : []
@@ -104,7 +104,7 @@ function details(problem: Problem, all: Problem[], sends: SendRow[], env: Env, n
   ${problem.closedAt === null && !isSeen(problem) ? button('seen', { id: problem.notices.at(-1)!.id }, '收到', true) : ''}
   <button type="button" data-copy="${id}">Copy prompt</button>
 </div>
-<textarea id="${id}" readonly hidden aria-label="Prompt">${promptOf(problem, causes, now, also)}</textarea>`
+<textarea id="${id}" readonly hidden aria-label="Prompt">${promptOf(problem, causes, now, looked, also)}</textarea>`
 }
 
 function phoneRow(phone: PhoneRow, test: Tested | undefined, now: number): Html {
@@ -153,7 +153,7 @@ export async function statusPage(env: Env, now: number, join: string | null = nu
   })}</section>
 
 ${open.length ? html`<h3>现在</h3>` : ''}
-${open.map((p) => html`<article class="card"><div class="row"><h2>${names(stillDown(p))}</h2><span class="chip bad">停了 ${span(now - Math.min(...partsDown(p).map((x) => x.startedAt)))}</span></div>${details(p, all, sends, env, now)}</article>`)}
+${open.map((p) => html`<article class="card"><div class="row"><h2>${names(stillDown(p))}</h2><span class="chip bad">停了 ${span(now - Math.min(...partsDown(p).map((x) => x.startedAt)))}</span></div>${details(p, all, sends, env, now, checked ?? now)}</article>`)}
 
 <h3>手机</h3>
 ${phones.some((p) => p.gone_at === null) ? '' : html`<p><span class="chip bad">没有手机会收到通知</span></p>`}
@@ -161,7 +161,7 @@ ${join === null || joined ? '' : asking ? html`<div class="card row"><div><b>${a
 ${phones.map((p) => phoneRow(p, tested.find((t) => t.phone_id === p.id), now))}
 
 ${past.length ? html`<h3>之前</h3>` : ''}
-${past.map((p) => html`<details class="card"><summary>${stamp(p.startedAt, now)} · ${names(placesOf(p))} · ${span((p.endedAt ?? p.startedAt) - p.startedAt)}</summary>${details(p, all, sends, env, now)}</details>`)}
+${past.map((p) => html`<details class="card"><summary>${stamp(p.startedAt, now)} · ${names(placesOf(p))} · ${span((p.endedAt ?? p.startedAt) - p.startedAt)}</summary>${details(p, all, sends, env, now, checked ?? now)}</details>`)}
 `
   const nonce = crypto.randomUUID()
   const page = html`<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>${title} · Venture 看守</title><style nonce="${nonce}">${new Html(STYLE)}</style></head><body><main>${body}</main><script nonce="${nonce}">${new Html(SCRIPT)}</script></body></html>`
