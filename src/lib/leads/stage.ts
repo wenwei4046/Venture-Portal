@@ -9,7 +9,7 @@ import { formatPhone } from './phone'
 import type { LeadContact } from './types'
 
 export type LeadStage = 'nophone' | 'new' | 'handed' | 'contacted' | 'appt' | 'came' | 'closed' | 'lost'
-/** The steps CS sets on the drawer, after the hand-over. */
+/** The steps CS sets on the drawer. Appointment is a visit booked (lib/bookings, 2027-01-02): set here, it only goes back to the one there is. */
 export type SetStage = 'handed' | 'contacted' | 'appt' | 'came' | 'closed'
 
 export const STAGE_ORDER: readonly LeadStage[] = ['nophone', 'new', 'handed', 'contacted', 'appt', 'came', 'closed', 'lost']
@@ -43,11 +43,11 @@ export const PROGRESS: ReadonlyArray<{ id: LeadStage; label: string }> = [
 type Stageable = Pick<LeadContact, 'phone' | 'handedAt' | 'appt' | 'shown'> &
   Partial<Pick<LeadContact, 'contactedAt' | 'apptAt' | 'cameAt' | 'closedAt' | 'lostAt'>>
 
-/** The furthest step reached, a loss aside. The Inbox's Appointment / Came count as reached. */
+/** The furthest step reached, a loss aside. A visit booked and somebody who came count whether or not the lead was handed over, with a phone or without (twin: lead_stage_of, mig 20270106100000). */
 export function stageReached(c: Stageable): Exclude<LeadStage, 'lost'> {
   if (c.closedAt) return 'closed'
-  if (c.handedAt && (c.cameAt || c.shown === 'came')) return 'came'
-  if (c.handedAt && (c.apptAt || c.appt === 'booked')) return 'appt'
+  if (c.cameAt || c.shown === 'came') return 'came'
+  if (c.apptAt || c.appt === 'booked') return 'appt'
   if (c.handedAt && c.contactedAt) return 'contacted'
   if (c.handedAt) return 'handed'
   return c.phone ? 'new' : 'nophone'

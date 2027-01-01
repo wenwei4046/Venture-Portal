@@ -3,6 +3,8 @@
 import { CHANNEL_LABEL, CHANNEL_SHORT, channelOf } from '@/lib/leads/channel'
 import { useEffect, useMemo, useState, useTransition, type MouseEvent as ReactMouseEvent } from 'react'
 import { branchCounts, outletName, passesBranch, type LeadOutlet, type OutletFilter as Filter } from '@/lib/leads/outlets'
+import { whenWords } from '@/lib/bookings/model'
+import BookingForm from './BookingForm'
 import OutletFilter from './ui/OutletFilter'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -39,7 +41,8 @@ import s from './leads.module.css'
 
 type SortKey = 'name' | 'source' | 'interest' | 'sales' | 'status' | 'updated'
 const SIZES = [20, 50, 100] as const
-const SETTABLE: readonly LeadStage[] = ['handed', 'contacted', 'appt', 'came', 'closed']
+/** The steps pressed as they are. Appointment is none of them: it opens the booking window (2027-01-02). */
+const SETTABLE: readonly LeadStage[] = ['handed', 'contacted', 'came', 'closed']
 const tone = (t: string) => `rgb(var(--lv-${t}))`
 
 export default function LeadsView({ config, contacts, range, from, to, today, now, stagesReady, canEdit, openLead = null, outlets = [] }: {
@@ -309,7 +312,7 @@ export default function LeadsView({ config, contacts, range, from, to, today, no
           <div className={s.catcher} onClick={() => setMoveAt(null)} onContextMenu={e => { e.preventDefault(); setMoveAt(null) }} aria-hidden="true" />
           <div className={s.moveMenu} style={{ left: moveAt.x, top: moveAt.y }} role="menu">
             <span className={s.moveHead}>MOVE {moveAt.ids.length} {moveAt.ids.length === 1 ? 'LEAD' : 'LEADS'} TO</span>
-            {STAGE_ORDER.map(k => (
+            {STAGE_ORDER.filter(k => k !== 'appt').map(k => (
               <button key={k} type="button" role="menuitem" className={s.moveItem} onClick={() => moveTo(moveAt.ids, k)}>
                 <span className={s.moveDot} style={{ background: tone(STAGE_TONE[k].dot) }} />{STAGE_LABEL[k]}
               </button>
@@ -356,9 +359,14 @@ function LeadDrawer({ lead, brandName, salesPhone, canEdit, onClose, onSaved }: 
       else onSaved()
     })
   }
+  const [booking, setBooking] = useState(false)
+  // Booked already, or come: Appointment and Came are said of that visit, handed over or not.
+  const hasVisit = !!lead.apptAt
+  const may = (id: LeadStage) => canEdit && !busy && !(id === reached && st !== 'lost') && (id === 'appt' ? !lead.isTest : SETTABLE.includes(id) && (!!lead.handedAt || (id === 'came' && hasVisit)))
   const pick = (id: LeadStage) => {
-    if (!SETTABLE.includes(id) || !lead.handedAt || (id === reached && st !== 'lost')) return
-    run(() => setLeadStage(lead.id, id as SetStage))
+    if (!may(id)) return
+    if (id === 'appt' && reached !== 'came' && reached !== 'closed') setBooking(true)
+    else run(() => setLeadStage(lead.id, id as SetStage))
   }
   const lose = () => {
     const why = window.prompt('Why was it lost?', 'Bought elsewhere')
@@ -379,7 +387,7 @@ function LeadDrawer({ lead, brandName, salesPhone, canEdit, onClose, onSaved }: 
   // request and note, shown when set.
   const facts: Array<[string, string]> = ([
     ['Salesperson', handedTo(lead) ?? ''], ['Interest', lead.interest], ['Budget', lead.budget], ['Showroom', lead.showroom],
-    ['Visit', visitShown(lead.preferredTime)], ['Language', lead.language ?? ''], ['Special request', lead.specialRequest ?? ''], ['Note', lead.note],
+    ['Plans to come', visitShown(lead.preferredTime)], ['Language', lead.language ?? ''], ['Special request', lead.specialRequest ?? ''], ['Note', lead.note],
     ['Sale value', lead.saleValue == null || lead.saleValue === '' ? '' : `RM ${Number(lead.saleValue).toLocaleString('en-MY')}`], ['Lost because', lead.lostReason ?? ''],
   ] as Array<[string, string]>).filter(([k, v]) => v || k === 'Salesperson' || k === 'Budget')
 
@@ -399,11 +407,11 @@ function LeadDrawer({ lead, brandName, salesPhone, canEdit, onClose, onSaved }: 
           <div className={s.dSection}>
             <span className={s.dKicker}>Progress</span>
             {PROGRESS.map((x, i) => {
-              const done = i <= idx
+              const done = i === idx || (i < idx && !!days[x.id]) // a step skipped (booked before it was handed over) is not said to be done
               const nowStep = i === idx && st !== 'lost'
-              const settable = canEdit && !busy && !!lead.handedAt && SETTABLE.includes(x.id) && !(x.id === reached && st !== 'lost')
+              const settable = may(x.id)
               return (
-                <button key={x.id} type="button" className={s.step} data-settable={settable || undefined} disabled={!settable} onClick={() => pick(x.id)} title={settable ? `Set to: ${x.label}` : undefined}>
+                <button key={x.id} type="button" className={s.step} data-settable={settable || undefined} disabled={!settable} onClick={() => pick(x.id)} title={settable ? (x.id === 'appt' ? 'Book a visit' : `Set to: ${x.label}`) : undefined}>
                   <span className={s.stepRail}>
                     <span className={s.stepDot} data-done={done || undefined} data-now={nowStep || undefined} />
                     <span className={s.stepLine} data-done={i < idx || undefined} data-last={i === PROGRESS.length - 1 || undefined} />
@@ -448,6 +456,7 @@ function LeadDrawer({ lead, brandName, salesPhone, canEdit, onClose, onSaved }: 
           {canEdit && !['nophone', 'closed', 'lost'].includes(st) ? <button type="button" className={s.lose} onClick={lose} disabled={busy}>Mark as lost</button> : null}
         </div>
       </aside>
+      {booking ? <BookingForm visitor={lead} onClose={() => setBooking(false)} onSaved={b => { setBooking(false); flash(`Booked: ${whenWords(b.start)}`); onSaved() }} /> : null}
     </>
   )
 }

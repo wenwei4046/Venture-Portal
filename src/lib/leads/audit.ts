@@ -26,6 +26,7 @@ export const AUDIT_MODULES: Readonly<Record<string, { module: string; href: stri
   lead_ai_suggestions: { module: 'AI Agent', href: '/leads/ai' },
   lead_data_folders: { module: 'Data Center', href: '' },
   lead_business_hours: { module: 'Working hours', href: '/leads/hours' },
+  lead_calendar_shops: { module: 'Calendar', href: '/leads/calendar' },
   lead_staff_leave: { module: 'Working hours', href: '/leads/hours' },
   lead_pages: { module: 'Settings', href: '/leads/settings' },
   lead_agent_brands: { module: 'Settings', href: '/leads/settings' },

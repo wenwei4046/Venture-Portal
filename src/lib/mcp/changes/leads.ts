@@ -2,7 +2,7 @@ import { CHANNEL_LABEL } from '@/lib/leads/channel'
 import { handedTo, SALES_GROUP, visitDay } from '@/lib/leads/handoff'
 import { findPhone, formatPhone } from '@/lib/leads/phone'
 import type { Read } from '@/lib/leads/server'
-import { STAGE_LABEL, stageOf, stageReached, type SetStage } from '@/lib/leads/stage'
+import { STAGE_LABEL, stageOf, stageReached, type LeadStage, type SetStage } from '@/lib/leads/stage'
 import { LEAD_LANGUAGES, type LeadCardFields, type LeadContact, type LeadLabelChip, type LeadThread } from '@/lib/leads/types'
 import { VISIT_SOURCES, amountOf, blankVisit, draftOf, phoneText, sourceLabel, statusLabel, visitProblem, whySaid, type LeadVisit, type VisitDraft, type VisitStatus } from '@/lib/leads/visits'
 import { officeDay } from '@/lib/office-time'
@@ -58,8 +58,8 @@ const labelsNow = async () => got(await (await import('@/lib/leads/server')).loa
 
 // ── Status ──────────────────────────────────────────────────────────────────
 
-const STATUS = { handed_over: 'handed', contacted: 'contacted', appointment: 'appt', came: 'came', closed: 'closed' } as const satisfies Readonly<Record<string, SetStage>>
-const STEPS: readonly SetStage[] = ['handed', 'contacted', 'appt', 'came', 'closed']
+const STATUS = { handed_over: 'handed', contacted: 'contacted', came: 'came', closed: 'closed' } as const satisfies Readonly<Record<string, SetStage>>
+const STEPS: readonly LeadStage[] = ['handed', 'contacted', 'appt', 'came', 'closed']
 type Status = keyof typeof STATUS | 'lost' | 'open_again'
 
 /** What the database would refuse, said before anybody is asked for a yes (lead_set_stage, lead_mark_lost). */
@@ -238,7 +238,7 @@ export const LEAD_CHANGES: readonly PortalChange[] = [
     ...base,
     name: 'set_lead_status',
     title: 'Set how far a lead has got',
-    about: 'Moves a lead that was handed over: contacted, appointment, came, closed with its sale; or marks it lost, or open again.',
+    about: 'Moves a lead that was handed over: contacted, came, closed with its sale; or marks it lost, or open again. An appointment is a day and a time: a person books it on Lead View’s Calendar.',
     also: 'stage progress lost won sale closed reopen follow up',
     pages: LEADS_PAGE,
     may: editsList,
@@ -262,7 +262,7 @@ export const LEAD_CHANGES: readonly PortalChange[] = [
       const c = await leadNow(s.id)
       mustTake(c, s.status)
       const after = s.status === 'lost' ? 'lost' : s.status === 'open_again' ? stageReached(c) : STATUS[s.status]
-      const back = s.status in STATUS && STEPS.indexOf(after as SetStage) < STEPS.indexOf(stageReached(c) as SetStage)
+      const back = s.status in STATUS && STEPS.indexOf(after) < STEPS.indexOf(stageReached(c))
       return {
         title: `${nameOf(c)}: ${STAGE_LABEL[after]}`,
         lines: [

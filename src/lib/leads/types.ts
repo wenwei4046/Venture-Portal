@@ -1,5 +1,7 @@
 // Lead View (2026-10-16): the shapes the lead_* functions answer (mig 20261016300200) as the screens read them.
 
+import type { Booking } from '@/lib/bookings/model'
+
 /** `comment`: a comment on a post or an ad (mig 20261230010000) — a chat, never a Page's channel to set up. */
 export type LeadChannel = 'messenger' | 'instagram' | 'whatsapp' | 'comment'
 export type BrandTone = 'ink' | 'clay' | 'blue' | 'olive' | 'plum'
@@ -170,6 +172,8 @@ export interface LeadEvent {
 
 export interface LeadThread {
   contact: LeadContact
+  /** Their visit to come, else the last one (mig 20270106100000); null: never booked. */
+  booking?: Booking | null
   messages: LeadMessage[]
   events: LeadEvent[]
 }
