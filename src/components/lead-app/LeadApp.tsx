@@ -8,7 +8,6 @@ import { copyText } from '@/lib/leads/clipboard'
 import type { BusinessHours, LeadInfo } from '@/lib/leads/info'
 import type { PhoneInsight, PhonePeriod } from '@/lib/leads/insight'
 import type { StaffLeave } from '@/lib/leads/pages'
-import { insertQuick, quickMatches, type QuickReply } from '@/lib/leads/quick'
 import { insertAt } from '@/lib/leads/emoji'
 import { handoffText } from '@/lib/leads/handoff'
 import { phoneStage } from '@/lib/leads/inbox'
@@ -46,9 +45,9 @@ import EmojiSheet from './EmojiSheet'
 import CampaignsScreen from './CampaignsScreen'
 import InboxScreen from './InboxScreen'
 import InsightScreen from './InsightScreen'
-import { HoursBody, InfoBody, PushedPage, QuickRepliesBody } from './LeadPages'
+import { HoursBody, InfoBody, PushedPage } from './LeadPages'
 import LeadsScreen from './LeadsScreen'
-import { campaignCards, hoursNow, infoSections, leaveRows, quickRows, specialRows, weekRows } from './pages-vm'
+import { campaignCards, hoursNow, infoSections, leaveRows, specialRows, weekRows } from './pages-vm'
 import type { IconName } from './icons'
 import { meRows } from './me-rows'
 import ProfileScreen from './ProfileScreen'
@@ -78,8 +77,8 @@ type SheetKind = 'info' | 'brands' | 'channels' | 'emoji' | 'switch' | 'signout'
 const INSIGHT_FRESH_MS = 5 * 60_000
 
 /** Profile › Lead View's read-only pages (part ③). */
-type LeadPage = 'quick' | 'info' | 'hours'
-const LEAD_PAGE_TITLE: Record<LeadPage, string> = { quick: 'Quick replies', info: 'General info', hours: 'Working hours' }
+type LeadPage = 'info' | 'hours'
+const LEAD_PAGE_TITLE: Record<LeadPage, string> = { info: 'General info', hours: 'Working hours' }
 
 /** Profile's Me rows' glyphs: the HR set's four, and More's grid. */
 const ME_ICON: Record<Screen, IconName> = {
@@ -103,9 +102,8 @@ export interface LeadAppProps {
   canEdit: boolean
   /** Which tabs open — each as its desktop page would. */
   open: { inbox: boolean; leads: boolean; insight: boolean; campaigns: boolean; info: boolean; hours: boolean }
-  /** Part ③: the reads of the pages that open (the desktop pages' own) — the quick replies the Inbox uses, General info,
+  /** Part ③: the reads of the pages that open (the desktop pages' own) — General info,
    * the business hours and who is on leave, the campaigns. Insight's figures are read when its tab opens. */
-  quick: QuickReply[]
   info: LeadInfo | null
   hours: BusinessHours | null
   leave: StaffLeave[] | null
@@ -296,15 +294,6 @@ export default function LeadApp(p: LeadAppProps) {
   // ── Writes ──
   const draft = shownId ? drafts[shownId] ?? '' : ''
   const setDraft = (text: string) => { if (shownId) setDrafts(d => ({ ...d, [shownId]: text })) }
-  // A "/word" at the end of the reply box: the quick replies of the chat's brand (and every brand's), the desktop's rule.
-  const qm = useMemo(() => (chatContact ? quickMatches(draft, p.quick, chatContact.brandId) : null), [draft, p.quick, chatContact])
-  const pickQuick = (id: string) => {
-    const r = qm?.matches.find(x => x.id === id)
-    if (!r || !qm) return
-    setDraft(insertQuick(draft, qm.typed, r.body))
-    void act.quickReplyUsed(r.id)
-    boxRef.current?.focus()
-  }
   const send = () => {
     const id = chatId
     if (!id) return
@@ -578,9 +567,8 @@ export default function LeadApp(p: LeadAppProps) {
   useBackStep('lead-page', closeLeadPage, leadPage !== null)
   const today = p.config.today || officeToday()
   const hoursLine = p.hours ? hoursNow(p.hours, today, officeTime(now).format('HH:mm')).line : null
-  // Each row only where its desktop page opens (Quick replies are the Inbox's own tool); their lines are live or none.
+  // Each row only where its desktop page opens; their lines are live or none.
   const leadViewRows = [
-    ...(p.open.inbox ? [{ key: 'quick', label: 'Quick replies', icon: 'messageCircle' as const, n: String(p.quick.length), go: () => openLeadPage('quick') }] : []),
     ...(p.open.info && p.info ? [{ key: 'info', label: 'General info', icon: 'bookOpen' as const, go: () => openLeadPage('info') }] : []),
     ...(p.open.hours && p.hours ? [{ key: 'hours', label: 'Working hours', icon: 'clock' as const, sub: hoursLine ?? undefined, go: () => openLeadPage('hours') }] : []),
   ]
@@ -672,16 +660,14 @@ export default function LeadApp(p: LeadAppProps) {
           onToggleMenu={() => setMenu(m => !m)} onCloseMenu={() => { if (menu) setMenu(false) }} onBack={closeChat} onInfo={() => setSheet('info')}
           onConfirm={() => confirmPhone(chatContact)} onNotPhone={() => notPhone(chatContact)} onHand={() => handOver(chatContact)}
           draft={draft} onDraft={setDraft} onSend={send} onMicDown={micDown} onMicUp={() => micEnd(true)} onMicCancel={() => micEnd(false)} rec={rec}
-          onPickFile={pickFile} onPickCamera={pickFile} onEmoji={() => setSheet('emoji')} canReply={p.canReply} busy={busy} listRef={listRef} boxRef={boxRef}
-          quick={qm?.matches.slice(0, 8) ?? []} onQuick={pickQuick} />
+          onPickFile={pickFile} onPickCamera={pickFile} onEmoji={() => setSheet('emoji')} canReply={p.canReply} busy={busy} listRef={listRef} boxRef={boxRef} />
       ) : null}
 
       {/* Profile › Lead View's pages, slid in over Profile as Me's are (read only). */}
       {lastLeadPage ? (
         <PushedPage open={leadPage !== null} title={LEAD_PAGE_TITLE[lastLeadPage]} line={lastLeadPage === 'hours' ? hoursLine : null} onBack={closeLeadPage}>
-          {lastLeadPage === 'quick' ? <QuickRepliesBody rows={quickRows(p.quick, brandName)} />
-            : lastLeadPage === 'info' ? <InfoBody sections={p.info ? infoSections(p.info, today, brandName) : []} />
-              : <HoursBody week={p.hours ? weekRows(p.hours, today) : []} specials={p.hours ? specialRows(p.hours, today) : []} leave={p.leave ? leaveRows(p.leave, today) : null} />}
+          {lastLeadPage === 'info' ? <InfoBody sections={p.info ? infoSections(p.info, today, brandName) : []} />
+            : <HoursBody week={p.hours ? weekRows(p.hours, today) : []} specials={p.hours ? specialRows(p.hours, today) : []} leave={p.leave ? leaveRows(p.leave, today) : null} />}
         </PushedPage>
       ) : null}
 

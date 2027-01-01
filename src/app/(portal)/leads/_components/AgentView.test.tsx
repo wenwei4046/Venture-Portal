@@ -6,7 +6,7 @@ import type { Persona } from '@/lib/leads/ai'
 const router = vi.hoisted(() => ({ refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 const act = vi.hoisted(() => ({ saveAgent: vi.fn(async (): Promise<{ ok: true; data: null } | { ok: false; reason: string }> => ({ ok: true, data: null })) }))
-vi.mock('@/lib/leads/actions', () => ({ ...act, addAgentLink: vi.fn(), openDataFile: vi.fn(), saveAgentPersona: vi.fn(async () => ({ ok: true, data: null })), setDataFileUntil: vi.fn(), tryAgent: vi.fn(async () => ({ ok: true, data: { reply: 'From the files', used: [], handoff: false, note: '' } })) }))
+vi.mock('@/lib/leads/actions', () => ({ ...act, saveAgentPersona: vi.fn(async () => ({ ok: true, data: null })), tryAgent: vi.fn(async () => ({ ok: true, data: { reply: 'The old way', used: [], handoff: false, note: '' } })) }))
 const turns = vi.hoisted(() => ({ tryTurn: vi.fn(), readVersion: vi.fn(), tickGap: vi.fn() }))
 vi.mock('@/lib/leads/turn-actions', () => turns)
 
@@ -24,10 +24,9 @@ import AgentView from './AgentView'
 import type { Book } from './RepliesPanes'
 
 const persona = (brandId: string, brandName: string) => ({ brandId, brandName, agentName: '', personality: '', tone: 'warm', goal: 'Get the number', dos: '', donts: '', examples: '', mode: 'copilot' }) as unknown as Persona
-const more = (settings: unknown, over = {}) => ({ settings, answers: [], playbook: [], knowledge: [], memory: [], fileQs: [], suggestions: [], ...over }) as unknown as AgentMore
+const more = (settings: unknown, over = {}) => ({ settings, answers: [], playbook: [], memory: [], suggestions: [], ...over }) as unknown as AgentMore
 const show = (settings: unknown = {}, over = {}) => render(
-  <AgentView personas={[persona('b1', '2990s'), persona('b2', 'Carres')]} more={{ b1: more(settings, over), b2: more({}) }} files={[]} folders={[]} foldersReady info={null} history={[]}
-    today="2027-01-01" connected ready canManage />)
+  <AgentView personas={[persona('b1', '2990s'), persona('b2', 'Carres')]} more={{ b1: more(settings, over), b2: more({}) }} connected ready canManage />)
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const TONE = 'Describe the tone in your own words'
 
@@ -59,13 +58,33 @@ describe('AI Agent › a box says how much it holds, and nothing is cut', () => 
     await waitFor(() => expect(act.saveAgent).toHaveBeenCalledTimes(1))
   })
   it('a memory line says it only once it is too long; a fixed answer always', () => {
-    show({}, { memory: [{ id: 'm1', kind: 'fixed', outletId: null, body: 'Never discount', status: 'on', dir: null, source: '', cases: 0, addedByName: 'Mei Ling', createdAt: '2026-10-02T03:00:00Z', chats: 0, reached: 0 }], answers: [{ id: 'a1', question: 'Can I pay by card?', answer: 'Yes' }] })
+    show({}, { memory: [{ id: 'm1', kind: 'fixed', body: 'Never discount', status: 'on', dir: null, source: '', cases: 0, addedByName: 'Mei Ling', createdAt: '2026-10-02T03:00:00Z', chats: 0, reached: 0 }], answers: [{ id: 'a1', question: 'Can I pay by card?', answer: 'Yes' }] })
     fireEvent.click(screen.getByRole('tab', { name: 'Memory' }))
     expect(screen.queryByText('14 / 1,000')).toBeNull()
     type('Fixed memory', 'x'.repeat(1_001))
     expect(screen.getByText('1,001 / 1,000 · 1 too many')).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: /Fixed answers/ }))
     expect(screen.getByText('3 / 2,000')).toBeTruthy()
+  })
+})
+
+// 2027-01-02: what the AI has to know it looks up, so Knowledge and the Data Center went.
+describe('AI Agent › its tabs', () => {
+  it('are these five; a link to Knowledge opens the first; nothing of it is saved', async () => {
+    render(<AgentView personas={[persona('b1', '2990s')]} more={{ b1: more({ toneNote: 'Kind', avoid: ['No other brands', 'Price from the files only'], infoOff: ['k1'] }) }} connected ready canManage initialTab="know" />)
+    expect(screen.getAllByRole('tab').map(t => [t.textContent, t.getAttribute('aria-selected')])).toEqual([['How it replies', 'true'], ['Fixed answers0', 'false'], ['Sales playbook0', 'false'], ['Memory', 'false'], ['Tools6', 'false']])
+    type(TONE, 'Warm')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(act.saveAgent).toHaveBeenCalledTimes(1))
+    const sent = (act.saveAgent.mock.calls[0] as unknown as [string, { settings: { avoid: string[] } }])[1]
+    expect([Object.keys(sent).sort(), sent.settings.avoid, 'infoOff' in sent.settings]).toEqual([['answers', 'memory', 'playbook', 'settings', 'suggestions'], ['No other brands'], false])
+  })
+  it('How it asks for the phone is there whenever it asks, also with no fixed moment to ask', () => {
+    show({ phone: { on: true, ask: 'May I have your number?', after: 10, afterOn: false, wordsOn: false } })
+    fireEvent.click(screen.getByRole('button', { name: 'When to hand over' }))
+    expect((screen.getByLabelText('How it asks') as HTMLTextAreaElement).value).toBe('May I have your number?')
+    fireEvent.click(screen.getByRole('switch', { name: 'Ask for the mobile number' }))
+    expect(screen.queryByLabelText('How it asks')).toBeNull()
   })
 })
 
@@ -99,8 +118,7 @@ describe('AI Agent › Tools', () => {
   const cat = catalogueOf(LIST_2990)!
   const reads = Object.fromEntries(TOOLS.map(t => [t.id, readsOf(cat, t.id)])) as Record<ToolId, Source[]>
   const open = (settings: unknown = {}, over: { canManage?: boolean; reads?: typeof reads | null } = {}) => {
-    render(<AgentView personas={[persona('b1', '2990s'), persona('b2', 'Carres')]} more={{ b1: more(settings), b2: more({}) }} files={[]} folders={[]} foldersReady info={null} history={[]}
-      today="2027-01-02" connected ready canManage={over.canManage ?? true} toolReads={{ b1: over.reads === undefined ? reads : over.reads }} initialTab="tools" />)
+    render(<AgentView personas={[persona('b1', '2990s'), persona('b2', 'Carres')]} more={{ b1: more(settings), b2: more({}) }} connected ready canManage={over.canManage ?? true} toolReads={{ b1: over.reads === undefined ? reads : over.reads }} initialTab="tools" />)
   }
   it('says where a tool reads and when that changed, on the office’s clock', () => {
     open()
@@ -124,12 +142,12 @@ describe('AI Agent › Tools', () => {
   })
   it('looks it up by hand: what was asked goes whole, and what comes back is shown as the AI reads it', async () => {
     tool.tryTool.mockResolvedValueOnce({ ok: true, data: { answer: look(cat, 'search_products', { kind: 'sofa', seats: 3, shape: 'L-shape' }), ms: 12 } })
-    open({ infoOff: ['k2'] })
+    open()
     fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'sofa' } })
     fireEvent.change(screen.getByLabelText('Seats'), { target: { value: '3 pax' } })
     fireEvent.click(screen.getByRole('button', { name: 'Look it up' }))
     const sheet = await screen.findByRole('region', { name: 'What it answers' })
-    expect(tool.tryTool.mock.calls[0]).toEqual(['b1', 'search_products', { words: '', kind: 'sofa', seats: 3, shape: 'any', size: 'any', covered: '', budget: 0 }, ['k2']])
+    expect(tool.tryTool.mock.calls[0]).toEqual(['b1', 'search_products', { words: '', kind: 'sofa', seats: 3, shape: 'any', size: 'any', covered: '', budget: 0 }])
     expect(within(sheet).getByText('Found')).toBeTruthy()
     expect(within(sheet).getAllByRole('row')[1].textContent).toBe('MERANTI (7101)sofaRM2,900L-shape for 3 (2-seater and a chaise), seat 24″, ordinary fabricseat 24″, seat 30″')
     expect(within(sheet).getByText('12 ms')).toBeTruthy()
@@ -159,7 +177,7 @@ describe('AI Agent › Tools', () => {
 const spend = { day: 0.42, month: 3.5, learn: 0, max: { day: 20, month: 600, learn: 150 }, stop: null }
 const book = (o: Partial<Book['lists']> = {}, sp: Partial<Book['spend']> = {}): Book => ({ spend: { ...spend, ...sp }, lists: { gaps: [], versions: [], ends: {}, ...o } })
 const page = (settings: unknown = {}, b: Book | null = book(), over = {}) => render(
-  <AgentView personas={[persona('b1', '2990s')]} more={{ b1: more(settings, over) }} files={[]} folders={[]} foldersReady info={null} history={[]} today="2027-01-02" connected ready canManage toolReads={{ b1: null }} books={{ b1: b }} initialTab="tools" />)
+  <AgentView personas={[persona('b1', '2990s')]} more={{ b1: more(settings, over) }} connected ready canManage toolReads={{ b1: null }} books={{ b1: b }} initialTab="tools" />)
 const cat2990 = catalogueOf(LIST_2990)!
 const tried = (o: Partial<Tried> = {}): Tried => ({
   reply: 'The MERANTI L-shape for 3 is RM2,900.', buttons: ['Weekday', 'Weekend'], media: [], photos: [], handed: null, note: '', stopped: [], traced: [{ rm: 2900, from: 'MERANTI, 24″' }], used: [], missing: [], asked: 2, model: 'claude-opus-5-5', ms: 8123, words: '', cost: 0.0412,
@@ -222,7 +240,7 @@ describe('AI Agent › Test, with the look-ups', () => {
   it('switched off, it answers from the files as before', async () => {
     page({ lookUp: false })
     say('hi')
-    expect(await chat().findByText('From the files')).toBeTruthy()
+    expect(await chat().findByText('The old way')).toBeTruthy()
     expect([turns.tryTurn.mock.calls.length, chat().queryByText(/used today/), chat().queryByLabelText('Send a photo as the customer')]).toEqual([0, null, null])
   })
 })

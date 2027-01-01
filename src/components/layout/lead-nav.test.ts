@@ -3,11 +3,12 @@ import { leadNavSections, leadPageTitle, showsLeadSearch } from './lead-nav'
 import { clampToWindow } from '@/app/(portal)/leads/_components/ui/ContextMenu'
 
 describe("Lead View's rail — the v2 handoff's NAV", () => {
-  it('lists the fourteen rows in the drawn order and names', () => {
+  // The drawn fourteen less the Data Center, which went on 2027-01-02.
+  it('lists its thirteen rows in the drawn order and names', () => {
     expect(leadNavSections().map(s => s.items.map(i => i.label))).toEqual([
       ['Inbox', 'Leads', 'Insight', 'Campaigns'],
       ['Reply rules', 'Reply templates', 'Step library', 'AI Agent'],
-      ['General info', 'Data Center', 'AI corrections'],
+      ['General info', 'AI corrections'],
       ['Working hours', 'Audit log', 'Settings'],
     ])
   })
@@ -15,7 +16,6 @@ describe("Lead View's rail — the v2 handoff's NAV", () => {
   it("titles the header with the page's row", () => {
     expect(leadPageTitle('/leads')).toBe('Inbox')
     expect(leadPageTitle('/leads/hours')).toBe('Working hours')
-    expect(leadPageTitle('/leads/knowledge')).toBe('Data Center')
     expect(leadPageTitle('/leads/somewhere')).toBe('Lead View')
   })
 

@@ -1,5 +1,5 @@
 // Lead View › AI Agent (2026-10-16, the base — the user: "把基础做好，细节再调"). The agent writes DRAFTS for
-// Customer Service from the brand's soul (lead_personas) and its Data Center (lead_knowledge); a person sends,
+// Customer Service from the brand's soul (lead_personas) and its cards (General info, its fixed answers); a person sends,
 // edits or dismisses each one. This file is the prompt and the reading of the answer — no I/O, so it is tested
 // as it is (ai.test.ts). The model is called in ai-model.ts, on the server only.
 
@@ -98,7 +98,7 @@ export const DRAFT_SCHEMA = {
   type: 'object',
   properties: {
     reply: { type: 'string', description: 'The message to send the customer.' },
-    usedCardIds: { type: 'array', items: { type: 'string' }, description: 'The ids of the Data Center cards the reply relies on.' },
+    usedCardIds: { type: 'array', items: { type: 'string' }, description: 'The ids of the cards the reply relies on.' },
     handoff: { type: 'boolean', description: 'True when a person should take over.' },
     note: { type: 'string', description: 'A short note to customer service in English; empty when there is nothing to say.' },
   },
@@ -141,7 +141,7 @@ export function systemPrompt(persona: Persona, cards: KnowledgeCard[], today: st
     section('Always', persona.dos),
     section('Never', persona.donts),
     section('Replies written the way the brand writes (copy the voice, not the facts)', persona.examples),
-    `# What you know — the Data Center, today ${today}\n${knowledge}\n`,
+    `# What you know, today ${today}\n${knowledge}\n`,
     '# Rules',
     alone
       ? '- Prices, promotions, stock, addresses, opening hours and policies come ONLY from the cards above. If the answer is not there, do not guess.'

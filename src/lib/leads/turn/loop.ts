@@ -70,7 +70,7 @@ const again = (faults: Fault[]) => `The check stopped this message before it wen
 
 export async function answerTurn(t: TurnIn): Promise<Answered> {
   const now = t.now ?? Date.now, from = now(), until = from + LIMIT_MS, s = t.rules.settings
-  const off = new Set(s.infoOff), cat = { ...t.cat, info: { ...t.cat.info, cards: t.cat.info.cards.filter(c => !off.has(c.id)) } }
+  const cat = t.cat
   const open = new Set<string>(TOOLS.filter(x => !s.toolsOff.includes(x.id)).map(x => x.id))
   const out: Answered = { reply: '', buttons: [], media: [], photos: [], handed: null, note: '', looks: [], stopped: [], traced: [], used: [], missing: [], tokens: { fresh: 0, kept5: 0, kept60: 0, read: 0, out: 0 }, cost: 0, asked: 0, model: '', ms: 0, words: '' }
   const done = (more: Partial<Answered>): Answered => ({ ...out, ...more, ms: now() - from })

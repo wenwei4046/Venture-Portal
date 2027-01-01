@@ -56,12 +56,9 @@ ${Object.entries(HANDS).map(([k, v]) => `- ${k}: ${v[0].toLowerCase()}${v.slice(
 
 What follows is this brand's own way of working. Where it does not agree with the above, the above holds.`
 
-/** One of the page's chips that the look-ups have taken the place of. */
-const REPLACED = 'Price from the files only'
-
 /** The two blocks of the system prompt: the house's rules, and the brand's. They change only when somebody changes them, so the API keeps them. */
 export function rulesPrompt(r: Rules): [string, string] {
-  const s = { ...r.settings, avoid: r.settings.avoid.filter(x => x !== REPLACED) }, p = r.persona
+  const s = r.settings, p = r.persona
   const own = [['Who you write as', p.agentName && `You write as ${p.agentName}.`], ['How you come across', p.personality], ['Always', p.dos], ['Never', p.donts], ['Replies written the way the brand writes (copy the voice, not the facts)', p.examples]]
   return [houseRules(p.brandName), [
     ...own.flatMap(([title, text]) => (text?.trim() ? [`# ${title}\n${text.trim()}`] : [])),
@@ -72,7 +69,7 @@ export function rulesPrompt(r: Rules): [string, string] {
 }
 /** The lines a reply may say it follows, by their ids. */
 export const rulesUsed = (r: Rules, ids: string[]) => [
-  ...linesFor(r.memory, null).map(m => ({ id: `mem-${m.id}`, title: m.body })), ...r.answers.map(a => ({ id: `answer-${a.id}`, title: a.question })), ...r.playbook.filter(p => p.active).map(p => ({ id: p.name, title: p.name })),
+  ...linesFor(r.memory).map(m => ({ id: `mem-${m.id}`, title: m.body })), ...r.answers.map(a => ({ id: `answer-${a.id}`, title: a.question })), ...r.playbook.filter(p => p.active).map(p => ({ id: p.name, title: p.name })),
 ].filter(x => ids.includes(x.id))
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']

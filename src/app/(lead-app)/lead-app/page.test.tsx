@@ -13,7 +13,7 @@ vi.mock('@/lib/leads/meta-sync', () => ({ metaUnread: async () => new Map() }))
 vi.mock('@/lib/leads/server', () => {
   const ok = (data: unknown) => async () => ({ ok: true, data })
   return {
-    loadInbox: ok([{ id: 'newest' }, { id: 'second' }]), loadLeadConfig: ok({ brands: [] }), loadInfo: ok(null), loadQuickReplies: ok([]), loadHours: ok(null), loadLeave: ok([]),
+    loadInbox: ok([{ id: 'newest' }, { id: 'second' }]), loadLeadConfig: ok({ brands: [] }), loadInfo: ok(null), loadHours: ok(null), loadLeave: ok([]),
     loadCampaigns: ok([]), loadLabels: ok([]), loadUnreadMarks: ok([]), loadOutlets: ok([]), loadInboxTotals: ok({ groups: [], waiting: [] }), loadThread: mocks.loadThread,
   }
 })

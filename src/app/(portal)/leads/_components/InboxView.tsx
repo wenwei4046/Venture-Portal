@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { assignLead, blockLead, draftLeadReply, forwardMessage, giveToAi, readAdChats, readRuleOf, leadAgents, leadMediaLinks, markUnread, readMoreChats, quickReplyUsed, reactToMessage, readThread, replyToLead, replyToMessage, sendLeadMedia, setDraftOutcome, startOver, type DraftForInbox } from '@/lib/leads/actions'
+import { assignLead, blockLead, draftLeadReply, forwardMessage, giveToAi, readAdChats, readRuleOf, leadAgents, leadMediaLinks, markUnread, readMoreChats, reactToMessage, readThread, replyToLead, replyToMessage, sendLeadMedia, setDraftOutcome, startOver, type DraftForInbox } from '@/lib/leads/actions'
 import { FILE_LIMIT, TOO_BIG } from '@/lib/leads/messenger'
 import { createClient } from '@/lib/supabase/client'
 import { useUpdateOnPlace } from '@/components/pwa/useUpdateOnPlace'
 import { isTypingField } from '@/lib/app-update'
 import { updateHere } from '@/lib/update-moment'
-import { insertQuick, quickMatches, type QuickReply } from '@/lib/leads/quick'
+import { insertQuick, quickMatches, type Shortcut } from '@/lib/leads/quick'
 import { outcomeOf } from '@/lib/leads/ai'
 import { adLabel, adsManagerLink } from '@/lib/leads/ads'
 import { inboxState, type InboxState } from '@/lib/leads/handoff'
@@ -88,7 +88,6 @@ export default function InboxView({
   aiBrands,
   aiConnected,
   info,
-  quick = [],
   labels = [],
   marked = [],
   outlets = [],
@@ -115,8 +114,6 @@ export default function InboxView({
   aiConnected: boolean
   /** General info (null before its migration): the composer's book. */
   info: LeadInfo | null
-  /** The Data Center's shortcuts: typing "/" in the reply box offers them. */
-  quick?: QuickReply[]
   /** Customer Service's labels (mig 20261027190000; empty before it). */
   labels?: LeadLabel[]
   /** The chats this person marked unread to answer later (mig 20261028110000). */
@@ -513,7 +510,7 @@ export default function InboxView({
       <section className={s.card} aria-label="Chat">
         {contact ? (
           <Chat key={contact.id} contact={contact} thread={thread} brand={brandOf} csName={csName}
-            canReply={canReply} canManage={canManage} aiOn={aiBrands.includes(contact.brandId)} aiConnected={aiConnected} info={info} quick={quick} today={config.today}
+            canReply={canReply} canManage={canManage} aiOn={aiBrands.includes(contact.brandId)} aiConnected={aiConnected} info={info} today={config.today}
             loading={loading && !thread} onSent={() => load(contact.id)}
             others={contacts.filter(c => c.id !== contact.id)} brands={brands} onMarkUnread={() => markLater(contact.id)} canEdit={canEdit}
             viewOnly={va && !previewReplies(va) ? va.name : null} />
@@ -564,7 +561,7 @@ export default function InboxView({
   )
 }
 
-function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, aiOn, aiConnected, info, quick, today, loading, onSent, others, brands, onMarkUnread, viewOnly = null }: {
+function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, aiOn, aiConnected, info, today, loading, onSent, others, brands, onMarkUnread, viewOnly = null }: {
   contact: LeadContact
   thread: LeadThread | null
   brand: LeadBrand | undefined
@@ -574,7 +571,6 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
   aiOn: boolean
   aiConnected: boolean
   info: LeadInfo | null
-  quick: QuickReply[]
   today: string
   loading: boolean
   onSent: () => void
@@ -600,20 +596,16 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
     setText(r.text.slice(0, 2000))
     requestAnimationFrame(() => { box?.focus(); box?.setSelectionRange(r.caret, r.caret) })
   }
-  // "/word" at the end of the reply box: the Data Center's shortcuts it may mean.
-  // General info's shortcuts are offered beside them, with their pictures (2026-12-14).
+  // "/word" at the end of the reply box: General info's shortcuts it may mean, with their pictures (2026-12-14).
   const infoList = useMemo(() => (info ? infoEntries(info, contact.brandId, today) : []), [info, contact.brandId, today])
-  const shortcuts = useMemo(() => [...quick, ...infoShortcuts(infoList)], [quick, infoList])
-  const qm = useMemo(() => quickMatches(text, shortcuts, contact.brandId), [text, shortcuts, contact.brandId])
+  const qm = useMemo(() => quickMatches(text, infoShortcuts(infoList)), [text, infoList])
   /** Pictures of a General info card waiting to go after the words. */
   const [attached, setAttached] = useState<StepFile[]>([])
   const attach = (files: StepFile[]) => setAttached(a => [...a, ...files.filter(f => !a.some(x => x.path === f.path))].slice(0, FILES_MAX))
-  const putQuick = (r: QuickReply) => {
+  const putQuick = (r: Shortcut) => {
     if (!qm) return
-    const card = infoList.find(e => r.id === `info:${e.card.id}`)
-    if (card) { setText(t => insertQuick(t, qm.typed, card.message).slice(0, 2000)); attach(card.files); return }
-    setText(t => insertQuick(t, qm.typed, r.body))
-    void quickReplyUsed(r.id)
+    const card = infoList.find(e => r.id === e.card.id)
+    if (card) { setText(t => insertQuick(t, qm.typed, card.message).slice(0, 2000)); attach(card.files) }
   }
   const [sending, startSending] = useTransition()
   const [error, setError] = useState<string | null>(null)

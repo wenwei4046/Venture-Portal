@@ -71,7 +71,7 @@ describe('Lead View’s links between its pages', () => {
   it('every sidebar row opens a page', () => {
     const nav = readFileSync(join(ROOT, 'components/layout/lead-nav.ts'), 'utf8')
     const rows = [...nav.matchAll(/link\('[^']*',\s*'[^']*',\s*'[^']*',\s*'(\/leads[^']*)'/g)].map(m => m[1])
-    expect(rows.length).toBeGreaterThanOrEqual(14)
+    expect(rows.length).toBeGreaterThanOrEqual(13)
     expect(rows.filter(r => !pageOf(r))).toEqual([])
   })
 

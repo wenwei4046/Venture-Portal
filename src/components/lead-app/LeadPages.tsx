@@ -4,11 +4,11 @@ import type { ReactNode } from 'react'
 import { Ic } from './icons'
 import RichText from '@/app/(portal)/leads/_components/RichText'
 import { EASE, ONE_LINE, TITLE, lv } from './parts'
-import type { InfoSection, QuickRow } from './pages-vm'
+import type { InfoSection } from './pages-vm'
 
 /**
- * Profile › Lead View's three pages (2026-11-28, part ③ — the user: "做手机只读页"; the handoff draws their rows only):
- * Quick replies, General info and Working hours, read only, pushed over Profile as Me's pages are (the whole width,
+ * Profile › Lead View's two pages (2026-11-28, part ③ — the user: "做手机只读页"; the handoff draws their rows only):
+ * General info and Working hours, read only, pushed over Profile as Me's pages are (the whole width,
  * .32s on the house curve; *‹ Profile* rust 14/600; the title Georgia 28). Changing any of them is the computer's.
  */
 
@@ -49,25 +49,6 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <span style={LABEL}>{label}</span>
       <div style={CARD}>{children}</div>
-    </div>
-  )
-}
-
-/** Quick replies: the shortcut in rust, the brand it is for, the words — the most used first, as the reply box offers them. */
-export function QuickRepliesBody({ rows }: { rows: QuickRow[] }) {
-  if (!rows.length) return <div style={{ fontSize: 14, color: lv('fg-3') }}>No quick replies yet</div>
-  return (
-    <div style={CARD}>
-      {rows.map((r, k) => (
-        <div key={r.id} style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '12px 16px', borderTop: k ? `1px solid ${lv('line-2')}` : 0 }}>
-          <span style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-            <span style={{ fontSize: 14, fontWeight: 600, color: lv('accent') }}>{r.shortcut}</span>
-            <span style={{ ...ONE_LINE, flex: 1, minWidth: 0, fontSize: 12, color: lv('fg-4') }}>{r.brand}</span>
-            <span style={{ flex: 'none', fontSize: 12, color: lv('fg-4'), fontVariantNumeric: 'tabular-nums' }}>{r.used}×</span>
-          </span>
-          <span style={{ fontSize: 14, lineHeight: 1.45, color: lv('fg-2'), whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{r.body}</span>
-        </div>
-      ))}
     </div>
   )
 }
