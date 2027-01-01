@@ -3,9 +3,9 @@
 -- Homes 也看得到自己的新照片，可以排先后 … 自己 upload 的顾客家照片，也是按 Use"). SECOND OF THREE, over 20270101200000.
 --
 -- USE IS THE ONLY GATE. A photo in use is a home of its product (mkt_product_stories.homes) with its *Use* (`ok`) — no customer is asked any more, and nothing of it is noted.
--- What customers see is another file than the driver's, made as Use is pressed: at most 2000 px, without what a phone hides in it, a printed address, map or GPS covered (Loo:
--- "照片上印着的地址、地图和 GPS，做给顾客看的版本时自动盖掉，iPad 和 AI 都用这一版。原图留着"). It is called home.jpg, and ONLY A HOME ON SUCH A FILE CAN HAVE A USE: one on anything else —
--- a file of before, one of the Library's own — stays without, whatever is sent.
+-- What customers see is another file than the driver's, made as Use is pressed: at most 2000 px, without what a phone hides in it — where it was taken, for one. It is called
+-- home.jpg, and ONLY A HOME ON SUCH A FILE CAN HAVE A USE: one on anything else — a file of before, one of the Library's own — stays without, whatever is sent. What can be seen on
+-- the photo is Marketing's to see to: nothing looks it over.
 --
 -- A delivery of two models shows its photos under both: *Don't use* is said of one of them, and the photo stays new under the other (`passed`); said of all, it is not used. *Use*
 -- is of the photo itself: it is new nowhere any more.
@@ -95,7 +95,7 @@ BEGIN
   RETURN (p_file - '{facts,from}'::text[]) || jsonb_strip_nulls(jsonb_build_object('from', v_from, 'facts', nullif(v_facts, '{}'::jsonb)))
       || jsonb_build_object('area', CASE WHEN v_facts IS NOT NULL THEN coalesce(v_facts ->> 'town', '') ELSE coalesce(p_sent ->> 'area', '') END,
            'lay', CASE WHEN v_facts IS NOT NULL THEN coalesce(v_facts ->> 'layout', '') ELSE coalesce(p_sent ->> 'lay', '') END, 'say', coalesce(p_sent ->> 'say', ''),
-           -- Never on a file nobody made for customers: an address may be printed on it.
+           -- Never on a file nobody made for customers: where it was taken may stand in it.
            'ok', coalesce(p_ok, false) AND (p_file ? 'pos' OR coalesce(p_file ->> 'path', '') ~ '^product/[0-9a-f-]{36}/home\.jpg$'));
 END
 $fn$;

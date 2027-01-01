@@ -70,7 +70,7 @@ beforeEach(() => {
   mocks.press.mockImplementation(database)
   mocks.make.mockImplementation(() => new Promise(done => {
     const n = makes.length + 1
-    makes.push({ done: async (ok = true) => { await act(async () => { done(ok ? { ok: true, home: { id: `m${n}`, path: `product/m${n}/home.jpg` } } : { ok: false, why: 'an address or a map on it could not be covered' }); await vi.advanceTimersByTimeAsync(0) }) } })
+    makes.push({ done: async (ok = true) => { await act(async () => { done(ok ? { ok: true, home: { id: `m${n}`, path: `product/m${n}/home.jpg` } } : { ok: false, why: 'this browser cannot open it' }); await vi.advanceTimersByTimeAsync(0) }) } })
   }))
   vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob(['x'], { type: 'image/webp' }))))
 })
@@ -137,11 +137,11 @@ describe('pressed through', () => {
     await key('ArrowRight')
     expect([sent().length, makes.length]).toEqual([1, 1])
   })
-  it('it cannot be covered: it is not put in use, goes back among the new ones, and why is said', async () => {
+  it('the version customers see cannot be made: it is not put in use, goes back among the new ones, and why is said', async () => {
     await draw()
     await press(button('Use'))
     await makes[0].done(false)
-    expect([tabs(), said(), sent()]).toEqual([['New8', 'In use2', 'Not used1'], 'KABBIN, photo 1, is not in use: an address or a map on it could not be covered', []])
+    expect([tabs(), said(), sent()]).toEqual([['New8', 'In use2', 'Not used1'], 'KABBIN, photo 1, is not in use: this browser cannot open it', []])
     // Refused by the database: what was made for it is taken away again.
     mocks.press.mockResolvedValueOnce({ ok: false, reason: 'At most 80 homes.' })
     await press(button('Use'))

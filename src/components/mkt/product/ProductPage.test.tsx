@@ -845,10 +845,10 @@ describe('its photos', () => {
     await add('Upload photos from customers’ homes', [file('ipoh.jpg', 'image/jpeg')])
     expect(made.makeHome.mock.calls.map(c => c[1])).toEqual(['kajang.jpg', 'ipoh.jpg'])
     expect(docOf('Annsa').homes.map(h => [h.lib, h.path, h.ok, h.area])).toEqual([1, 2].map(n => [undefined, `product/m${n}/home.jpg`, false, '']))
-    // One that cannot be covered is not there at all.
-    made.makeHome.mockResolvedValueOnce({ ok: false, why: 'an address or a map on it could not be covered' })
+    // One that cannot be opened is not there at all.
+    made.makeHome.mockResolvedValueOnce({ ok: false, why: 'this browser cannot open it' })
     await add('Upload photos from customers’ homes', [file('klang.jpg', 'image/jpeg')])
-    expect([said(), docOf('Annsa').homes.length]).toEqual(['klang.jpg is not added: an address or a map on it could not be covered', 2])
+    expect([said(), docOf('Annsa').homes.length]).toEqual(['klang.jpg is not added: this browser cannot open it', 2])
   })
   it('a file no tablet shows is said, and nothing goes; Carres has no tablets: only what no browser draws', async () => {
     await draw('?brand=2990&model=2392')
