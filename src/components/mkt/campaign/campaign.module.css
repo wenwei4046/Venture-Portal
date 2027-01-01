@@ -19,7 +19,7 @@
 .ai { width: 28px; height: 28px; margin: 0 0 0 -4px; color: var(--mv-camp); }
 /* Customers may be told of it: a green dot, beside the spark. */
 .ai[data-told] { position: relative; }
-.ai[data-told]::after { content: ''; position: absolute; top: 2px; right: 1px; width: 7px; height: 7px; border-radius: 50%; background: var(--mv-done); }
+.ai[data-told]::after { content: ''; position: absolute; inset: 2px 1px auto auto; width: 7px; height: 7px; border-radius: 50%; background: var(--mv-done); }
 /* The minutes it is linked to, under its name. */
 .mins { margin: 0 0 14px; }
 

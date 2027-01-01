@@ -12,6 +12,7 @@ const act = vi.hoisted(() => ({
   sendLeadTemplate: vi.fn(async () => ({ ok: true, data: { id: 1, notSent: null } })),
 }))
 vi.mock('@/lib/leads/actions', () => ({ ...act, disconnectPage: vi.fn(), fetchAdNames: vi.fn(), nameAd: vi.fn(), saveLeadBrand: vi.fn(), saveOutlets: vi.fn(), sendTestEnquiry: vi.fn(), setAdOutlet: vi.fn(), setPage: vi.fn(), saveTeamMember: vi.fn(), removeTeamMember: vi.fn(), setAdAccountOutlet: vi.fn() }))
+vi.mock('@/lib/leads/ad-actions', () => ({ adProducts: vi.fn(), setAdProducts: vi.fn() }))
 
 import SettingsView from './SettingsView'
 import WhatsAppTemplates from './WhatsAppTemplates'
