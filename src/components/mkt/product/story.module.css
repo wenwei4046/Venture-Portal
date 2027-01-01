@@ -164,9 +164,14 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
 .fresh > h3 > span { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: var(--mv-s); font-weight: 400; color: rgb(var(--mv-grey)); }
 .fresh > h3 > span > svg { width: 13px; height: 13px; animation: prTurn 1.4s linear infinite; }
 .fresh > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.fresh figure { margin: 0; }
+.fresh figure { position: relative; margin: 0; }
 .fresh figure > a { display: block; overflow: hidden; aspect-ratio: 4 / 3; border-radius: 14px; background: rgb(var(--mv-shelf)); }
 .fresh figure > a > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; }
+.fresh figure > .change {
+  position: absolute; right: 6px; top: 6px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: rgb(var(--mv-ink)); background: rgb(var(--mv-white) / .9); transition: background-color .15s;
+}
+.fresh figure > .change:hover { background: rgb(var(--mv-white)); }
+.fresh figure > .change > svg { width: 15px; height: 15px; }
 .fresh figcaption { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
 .fresh figcaption > button { display: grid; place-items: center; height: 36px; border-radius: 12px; font-weight: 550; white-space: nowrap; background: rgb(var(--mv-sheet)); transition: background-color .15s; }
 .fresh figcaption > button:hover { background: rgb(var(--mv-white) / .6); }

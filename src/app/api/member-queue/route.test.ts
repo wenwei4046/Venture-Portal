@@ -10,6 +10,7 @@ const answers = vi.hoisted(() => ({
   purge: { data: null as null, error: null as { code: string } | null },
   products: { data: null as null, error: null as { code: string } | null },
   copies: { data: null as object | null, error: null as { code: string } | null },
+  delivered: { data: null as string[] | null, error: null as { code: string } | null },
   runs: { data: 2 as number | null, error: null as { code: string } | null },
   adsDue: { data: 1 as number | null, error: null as { code: string } | null },
   overdue: { data: 2 as number | null, error: null as { code: string } | null },
@@ -24,6 +25,7 @@ vi.mock('@/lib/supabase/admin', () => ({
       if (name === 'mkt_lib_purge') return answers.purge
       if (name === 'mkt_product_sweep') return answers.products
       if (name === 'mkt_product_copies') return answers.copies
+      if (name === 'mkt_delivery_leftovers') return answers.delivered
       if (name === 'mkt_product_runs_due') return answers.runs
       if (name === 'mkt_ads_due') return answers.adsDue
       if (name === 'mkt_overdue_sweep') return answers.overdue
@@ -50,6 +52,7 @@ beforeEach(() => {
   answers.purge = { data: null, error: null }
   answers.products = { data: null, error: null }
   answers.copies = { data: { make: [], drop: [] }, error: null }
+  answers.delivered = { data: [], error: null }
   answers.runs = { data: 2, error: null }
   answers.adsDue = { data: 1, error: null }
   answers.overdue = { data: 2, error: null }
@@ -101,6 +104,16 @@ describe('the hourly sweep', () => {
     answers.products = { data: null, error: { code: '42883' } }
     expect((await sweep()).status).toBe(200)
     expect(error).toHaveBeenCalledWith('Marketing product sweep failed', '42883')
+  })
+
+  // 2 January 2027: not used for ninety days, a driver's photo goes, whether or not anybody opens the page.
+  it('lets go of the photos drivers took that nobody needs any more; a failure stops nothing', async () => {
+    expect((await sweep()).status).toBe(200)
+    expect(calls).toContain('mkt_delivery_leftovers')
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    answers.delivered = { data: null, error: { code: '42883' } }
+    expect((await sweep()).status).toBe(200)
+    expect(error).toHaveBeenCalledWith('Delivery photos not looked after')
   })
 
   // 27 December 2026: a photo a tablet shows no more does not stay public because a save could not see to it.

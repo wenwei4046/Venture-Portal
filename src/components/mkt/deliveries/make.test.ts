@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ upload: vi.fn(), remove: vi.fn(), drawn: vi.fn() }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ storage: { from: () => ({ upload: mocks.upload, remove: mocks.remove }) } }) }))
 
-import { makeHome, takeBack } from './make'
+import { keepEdit, makeHome, takeBack } from './make'
 
 const size = { w: 400, h: 300 }
 const asked = vi.fn()
@@ -53,6 +53,13 @@ describe('makeHome', () => {
     mocks.upload.mockReset().mockResolvedValueOnce({ error: null }).mockResolvedValueOnce({ error: { message: 'no' } })
     const r = await makeHome(photo())
     expect(r.ok && 'preview' in r.home).toBe(false)
+  })
+  it('one that was changed by hand is kept under a name of its own, which is never what customers see', async () => {
+    const c = Object.assign(document.createElement('canvas'), { width: 300, height: 400 })
+    const r = await keepEdit(c)
+    expect([await sent(), r]).toEqual([[['product/<id>/edit.jpg', '300x400', 'image/jpeg']], { ok: true, path: mocks.upload.mock.calls[0][0] }])
+    mocks.upload.mockResolvedValueOnce({ error: { message: 'The file could not be sent. Check the connection and try again.' } })
+    expect(await keepEdit(c)).toEqual({ ok: false, why: 'The file could not be sent. Check the connection and try again.' })
   })
   it('made for nothing, both files are taken out again', async () => {
     await takeBack({ id: 'a', path: 'product/a/home.jpg', preview: 'product/a/small.jpg' })
