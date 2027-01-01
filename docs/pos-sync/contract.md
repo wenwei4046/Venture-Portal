@@ -48,7 +48,8 @@ together (`tests/member-sql/validate-marketing-products-to-the-pos.mjs`). `2990s
   - `stamp` changes when anything of the product changes: put in only those.
 - `gone`: every product a word of which was given once and that is told no more, in every answer from then on: taking one off that is not there is nothing to do.
 - **What is in neither list stays as it is**: words being typed, a story whose photos are still being copied.
-- **No price, ever**: not a series', not a design's own; nor a combo, a size, a compartment, a leg, a fabric. The portal's suite looks at every key of an answer.
+- **No price, ever**: not a series', not a design's own; nor a combo, a size, a compartment, a leg, a fabric. The portal's suite looks at every key of an answer. What a home's
+  `facts` say of those is of the one sofa that stands there: it offers nothing.
 - Nobody's name, no draft, no home nobody put in use; of a delivery neither its order's number nor the photo as the driver took it: a home's is the version made for customers, with
   a printed address, a map and GPS covered.
 - Photos: `product-stories/<uuid>.<ext>`, as the POS names its own. What came from the POS stays in its bucket; the portal's are at `mediaBase` + `/<uuid>.<ext>`, and the

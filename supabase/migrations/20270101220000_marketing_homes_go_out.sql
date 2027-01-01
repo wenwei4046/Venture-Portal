@@ -96,8 +96,9 @@ SELECT pg_temp.swap_check('public.mkt_product_tablet(jsonb)',
 $q$SELECT h.v, true FROM jsonb_array_elements(v_homes) h(v)) f(v, home)$q$,
 $q$SELECT h.v, true FROM jsonb_array_elements(v_homes) h(v)
               UNION ALL
-              -- …each with its small picture, a copy of its own.
-              SELECT jsonb_build_object('id', (h.v ->> 'id') || '/small', 'path', h.v -> 'preview', 'mime', 'image/jpeg'), true FROM jsonb_array_elements(v_homes) h(v) WHERE h.v ->> 'preview' ~ '\.jpg$') f(v, home)$q$);
+              -- …each with its small picture, a copy of its own: the one made with the large one, no other file.
+              SELECT jsonb_build_object('id', (h.v ->> 'id') || '/small', 'path', h.v -> 'preview', 'mime', 'image/jpeg'), true FROM jsonb_array_elements(v_homes) h(v)
+               WHERE h.v ->> 'preview' = replace(h.v ->> 'path', '/home.jpg', '/small.jpg')) f(v, home)$q$);
 SELECT pg_temp.swap_check('public.mkt_product_tablet(jsonb)',
 $q$'homes', coalesce((SELECT jsonb_agg(jsonb_build_object('id', h.v -> 'id', 'no', h.o, 'photo', v_media -> (h.v ->> 'id'), 'area', public.mkt_product_fit(h.v ->> 'area', 200),
                                    'lay', public.mkt_product_fit(h.v ->> 'lay', 200), 'say', public.mkt_product_fit(h.v ->> 'say', 1000), 'ok', true) ORDER BY h.o)$q$,

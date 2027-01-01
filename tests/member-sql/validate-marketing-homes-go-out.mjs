@@ -247,6 +247,15 @@ a = await ask(a.version)
 check(of(a, K.kabbin).story.homes.map(h => h.id), [F(7)], 'once it is there, it goes')
 await puts(a)
 
+// Another file beside it is no small picture of it: whoever made that one did not make it for customers.
+await file(`product/${F(8)}/door.jpg`)
+await now(K.kabbin, { homes: [{ ...(await home(8)), preview: `product/${F(8)}/door.jpg` }] })
+check((await sync(K.kabbin))[0], [`product/${F(8)}/home.jpg`], 'only the picture made with it is ever public')
+await later()
+a = await ask(a.version)
+check(of(a, K.kabbin).story.homes.map(h => [h.id, 'small' in h.photo]), [[F(8), false]], 'and the home goes without a small one')
+await puts(a)
+
 // ── It says it no more ──────────────────────────────────────────────────────────────────────────────────────────────
 await ask(null, false)
 check((await peek(`SELECT homes FROM public.pos_feed_state`))[0].homes, true, 'a look by hand takes nothing away')
@@ -257,6 +266,6 @@ await pq(`SELECT vp_feed.apply_portal_products($1::jsonb)`, [J(a)])
 await ask(a.version, false)
 check([await there(K.kabbin), await there(K.draft), (await there(K.story)).items.length], [undefined, undefined, 1], 'there too')
 const [, gone] = await sync()
-check([gone, (await peek(`SELECT DISTINCT model_key FROM public.mkt_product_copies WHERE home AND off_at IS NULL ORDER BY 1`)).map(r => r.model_key)], [6, [K.story, K.theirs]], 'and the public copies of their homes go within the hour, those of a product that shows none any more with them')
+check([gone, (await peek(`SELECT DISTINCT model_key FROM public.mkt_product_copies WHERE home AND off_at IS NULL ORDER BY 1`)).map(r => r.model_key)], [5, [K.story, K.theirs]], 'and the public copies of their homes go within the hour, those of a product that shows none any more with them')
 
 m.done('marketing homes go out')
