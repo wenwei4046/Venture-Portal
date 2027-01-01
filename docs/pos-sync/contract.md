@@ -14,7 +14,7 @@ The portal never writes to the POS: the POS's own database asks it, twice a minu
 | Portal's side | `src/lib/pos-sync/read.ts` → `pos_products_read` | `src/lib/pos-sync/stories.ts` → `pos_feed_heard` |
 | Key | `x-sync-secret`, for both the same: made inside the POS database's Vault (`vp_product_stories_key`) and never shown; the portal keeps its SHA-256 in `pos_feed_state` | |
 
-The POS's SQL is its migration `0240_products_from_marketing_view.sql`; the same file stands in `2990s-side/`, where the portal's suite runs both halves
+The POS's SQL is its migration `0241_products_from_marketing_view.sql` (`0240` until 1 January 2027: the POS used that number for another); the same file stands in `2990s-side/`, where the portal's suite runs both halves
 together (`tests/member-sql/validate-marketing-products-to-the-pos.mjs`). `2990s-side/01_product_stories_push.sql` is the first push, of 24 December, as it was applied.
 
 ## What the POS reads
