@@ -1,12 +1,12 @@
-// Local PostgreSQL check of 20270102200000 (2027-01-02 — Lead View's AI Agent and photos). The migration is run verbatim, twice, over stand-ins
+// Local PostgreSQL check of 20270102200000 and 20270102230000 (2027-01-02 — Lead View's AI Agent and photos). Each is run verbatim, twice, over stand-ins
 // for what it calls (each tested where it lives). Under test: that a chat's photos are read only by whoever may see the chat, with what came since
 // we last wrote told apart; that a note is made once, of a customer's stored photo in that chat and of nothing else; and that the new rule opens a
-// PUBLISHED product's photos to Lead View, closes them with it, and opens nothing else of Marketing's to anybody. No live I/O.
+// PUBLISHED product's photos to Lead View, and the homes Marketing put in use, closes them with it, and opens nothing else to anybody. No live I/O.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 
-const MIG = new URL('../../supabase/migrations/20270102200000_lead_photos.sql', import.meta.url)
+const MIG = new URL('../../supabase/migrations/20270102200000_lead_photos.sql', import.meta.url), HOMES = new URL('../../supabase/migrations/20270102230000_lead_homes_photos.sql', import.meta.url)
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const B = { home: id(1), carres: id(2) }, C = { one: id(21), other: id(22) }, ME = id(11), J = JSON.stringify
 const db = new PGlite()
@@ -39,7 +39,7 @@ await db.exec(`
   CREATE FUNCTION public.mkt_product_lib(p jsonb) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
     SELECT coalesce(jsonb_agg(e.v || jsonb_strip_nulls(jsonb_build_object('path', l.path, 'preview', l.preview)) ORDER BY e.o), '[]'::jsonb) FROM jsonb_array_elements(p) WITH ORDINALITY e(v, o)
       LEFT JOIN public.mkt_lib_files l ON l.id::text = e.v ->> 'lib' AND l.trashed_at IS NULL WHERE NOT e.v ? 'lib' OR l.id IS NOT NULL $$;
-  CREATE TABLE public.mkt_product_stories (id serial PRIMARY KEY, photos jsonb, homes jsonb, published boolean NOT NULL DEFAULT false, written boolean NOT NULL DEFAULT true, deleted_at timestamptz);
+  CREATE TABLE public.mkt_product_stories (id serial PRIMARY KEY, photos jsonb, homes jsonb, homes_on boolean NOT NULL DEFAULT true, published boolean NOT NULL DEFAULT false, written boolean NOT NULL DEFAULT true, deleted_at timestamptz);
   CREATE TABLE public.file_objects (bucket_id text, name text, PRIMARY KEY (bucket_id, name));
   ALTER TABLE public.file_objects ENABLE ROW LEVEL SECURITY; GRANT SELECT ON public.file_objects TO authenticated, anon;
   CREATE POLICY mkt_library_files_read ON public.file_objects FOR SELECT TO authenticated USING (bucket_id = 'marketing' AND (SELECT public.has_any_action(ARRAY['marketing.view'])));
@@ -107,12 +107,12 @@ await q(`DELETE FROM public.lead_messages WHERE id = 1`)
 check(await one('SELECT count(*)::int FROM public.lead_media_words'), 1, 'a message that goes takes its note along')
 
 // ── The rule: a published product's photos, and nothing else ──
-const files = ['product/a/1.jpg', 'product/a/1-small.jpg', 'product/a/film.mp4', 'product/b/draft.jpg', 'product/c/pos.jpg', 'library/sofa.jpg', 'library/sofa-small.jpg', 'library/gone.jpg', 'library/plan.pdf', 'product/a/home.jpg', 'mine/x/secret.jpg']
+const files = ['product/a/1.jpg', 'product/a/1-small.jpg', 'product/a/film.mp4', 'product/b/draft.jpg', 'product/b/home.jpg', 'product/c/pos.jpg', 'library/sofa.jpg', 'library/sofa-small.jpg', 'library/gone.jpg', 'library/plan.pdf', 'product/a/home.jpg', 'product/a/home-small.jpg', 'product/a/home-waits.jpg', 'mine/x/secret.jpg']
 for (const f of files) await q(`INSERT INTO public.file_objects VALUES ('marketing', $1)`, [f])
 await q(`INSERT INTO public.file_objects VALUES ('lead-media', 'product/a/1.jpg')`)
-await q(`INSERT INTO public.mkt_product_stories (photos, homes, published, written, deleted_at) VALUES ($1, $2, true, true, NULL), ($3, NULL, false, true, NULL), ($4, NULL, true, false, NULL), ($5, NULL, true, true, now()), (NULL, NULL, true, true, NULL)`, [
-  J([{ id: '1', path: 'product/a/1.jpg', preview: 'product/a/1-small.jpg' }, { id: '2', path: 'product/a/film.mp4' }, { id: '3', lib: id(91) }, { id: '4', lib: id(92) }, { id: '5', url: 'https://pos/x.jpg' }]), J([{ id: 'h', path: 'product/a/home.jpg', ok: true }]),
-  J([{ id: '1', path: 'product/b/draft.jpg' }]), J([{ id: '1', path: 'product/c/pos.jpg' }]), J([{ id: '1', path: 'library/plan.pdf' }])])
+await q(`INSERT INTO public.mkt_product_stories (photos, homes, published, written, deleted_at) VALUES ($1, $2, true, true, NULL), ($3, $6, false, true, NULL), ($4, NULL, true, false, NULL), ($5, NULL, true, true, now()), (NULL, NULL, true, true, NULL)`, [
+  J([{ id: '1', path: 'product/a/1.jpg', preview: 'product/a/1-small.jpg' }, { id: '2', path: 'product/a/film.mp4' }, { id: '3', lib: id(91) }, { id: '4', lib: id(92) }, { id: '5', url: 'https://pos/x.jpg' }]), J([{ id: 'h', path: 'product/a/home.jpg', preview: 'product/a/home-small.jpg', ok: true }, { id: 'i', path: 'product/a/home-waits.jpg', ok: false }]),
+  J([{ id: '1', path: 'product/b/draft.jpg' }]), J([{ id: '1', path: 'product/c/pos.jpg' }]), J([{ id: '1', path: 'library/plan.pdf' }]), J([{ id: 'j', path: 'product/b/home.jpg', ok: true }])])
 const opens = async () => (await q(`SELECT bucket_id || '/' || name AS f FROM public.file_objects ORDER BY 1`)).map(r => r.f.replace('marketing/', ''))
 const SHOWN = ['library/sofa-small.jpg', 'library/sofa.jpg', 'product/a/1-small.jpg', 'product/a/1.jpg', 'product/a/film.mp4']
 await as('leads.view')
@@ -122,7 +122,20 @@ await as('marketing.view'); check((await opens()).length, files.length, 'Marketi
 await as('leads.view', { role: 'anon' }); check(await opens(), [], 'nobody who is not signed in')
 await owner(); await q(`UPDATE public.mkt_product_stories SET published = false WHERE id = 1`)
 await as('leads.view'); check(await opens(), [], 'taken back, it closes at once')
+// Customers' homes (mig 20270102230000).
+await owner(); await q(`UPDATE public.mkt_product_stories SET published = true WHERE id = 1`)
+const homes = await readFile(HOMES, 'utf8')
+await db.exec(homes); await db.exec(homes)
+await as('leads.view')
+const WITH_HOMES = ['library/sofa-small.jpg', 'library/sofa.jpg', 'product/a/1-small.jpg', 'product/a/1.jpg', 'product/a/film.mp4', 'product/a/home-small.jpg', 'product/a/home.jpg']
+check(await opens(), WITH_HOMES, 'the homes in use of a published product open too; one that waits for its Use, and one of a product not published, do not')
+await as('treasury.view'); check(await opens(), [], 'to Lead View alone')
+await owner(); await q(`UPDATE public.mkt_product_stories SET homes_on = false WHERE id = 1`)
+await as('leads.view'); check(await opens(), SHOWN, 'a product that does not show its homes shows none here')
+await owner(); await q(`UPDATE public.mkt_product_stories SET homes_on = true, homes = $1 WHERE id = 1`, [J([{ id: 'h', path: 'product/a/home.jpg', ok: false }])])
+await as('leads.view'); check(await opens(), SHOWN, 'taken out of use, it closes at once')
 await owner()
+check((await q(`SELECT has_function_privilege('anon', 'public.lead_product_file(text)', 'EXECUTE') AS anon, has_function_privilege('authenticated', 'public.lead_product_file(text)', 'EXECUTE') AS signed`))[0], { anon: false, signed: true }, 'who may call it is as it was')
 check((await q(`SELECT polname, polcmd, polpermissive FROM pg_policy WHERE polrelid = 'public.file_objects'::regclass ORDER BY polname`)).map(r => Object.values(r)), [['lead_product_photos_read', 'r', true], ['mkt_library_files_read', 'r', true]], 'one rule more, for reading alone; asked after Marketing’s own, as the last name is asked first')
 
 console.log(`lead-photos: ${checks} checks passed`)
