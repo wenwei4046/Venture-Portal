@@ -61,7 +61,9 @@ function likeIt(cat: Catalogue, p: Product): Product[] {
   const has = (x: Product) => new Set([...x.options.pieces, ...x.options.sizes])
   const mine = has(p)
   const near = (x: Product) => { const o = has(x), both = [...o].filter(v => mine.has(v)).length; return both / Math.max(1, mine.size + o.size - both) }
-  return cat.products.filter(x => x.on && x.kind === p.kind && (cat.list !== '2990' || fromPrice(cat, x))).sort((a, b) => near(b) - near(a)).slice(0, 3)
+  // A pillow before a mattress protector, a firm mattress before a soft one.
+  const wordsOfName = (x: Product) => x.name.toLowerCase().split(/[^a-z]+/).filter(w => w.length > 3), own = wordsOfName(p), kin = (x: Product) => Number(wordsOfName(x).some(w => own.includes(w)))
+  return cat.products.filter(x => x.on && x.kind === p.kind && (cat.list !== '2990' || fromPrice(cat, x))).sort((a, b) => kin(b) + near(b) - kin(a) - near(a)).slice(0, 3)
 }
 function stopped(cat: Catalogue, p: Product): Answer {
   const others = cat.products.filter(x => x.on && x !== p && fold(x.name).startsWith(fold(p.name)))
@@ -427,7 +429,9 @@ function promotions(cat: Catalogue, a: Asked): Answer {
   ]
   const shown = lines.slice(0, 10)
   return lines.length ? answer('found', [{ title: p ? `Promotions with ${p.names}` : 'Promotions on today', lines: shown }, ...(lines.length > 10 ? [{ title: 'More', lines: [`${lines.length - 10} more. Ask with a product’s name.`] }] : [])],
-    ['Say what to buy and what is got, as it stands here. Promise no other discount, and no date it ends on: none is in the system. Nothing says whether two of them go together, or the size of a mattress that is got free: a colleague confirms that.'])
+    ['Say what to buy and what is got, as it stands here. Promise no other discount, and no date it ends on: none is in the system. Nothing says whether two of them go together, or the size of a mattress that is got free: a colleague confirms that.',
+      // “Buy our sofas and …” is untrue of those that are not in it.
+      ...(shown.some(l => /^Buy any one of the /.test(l)) ? ['Where products are named, it is for those alone: say “selected sofas” or “selected mattresses”, or name them, never “our sofas” or “any mattress”.'] : [])])
     : answer('none', [{ title: p ? `Promotions with ${p.names}` : 'Promotions on today', lines: ['None.'] }], ['Say there is no promotion on it now. Promise none.'])
 }
 

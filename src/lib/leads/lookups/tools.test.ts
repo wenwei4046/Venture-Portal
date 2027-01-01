@@ -339,12 +339,18 @@ describe('what the rehearsal of the exam showed (2027-01-03)', () => {
     expect([mattress.is, mattress.parts[0].title, mattress.parts[0].lines?.length, ask('get_promotions', { product: '床垫' }).parts[0].title]).toEqual(['found', 'Promotions with a mattress', 3, 'Promotions with a mattress'])
     expect([sofa.is, sofa.parts[0]]).toEqual(['none', { title: 'Promotions with a sofa', lines: ['None.'] }])
   })
+  it('for some of a kind, it says that it is for those alone', () => {
+    expect(ask('get_promotions').rules.at(-1)).toMatch(/say “selected sofas” or “selected mattresses”/)
+    expect(ask('get_promotions', { product: 'tenun firm' }).rules).toHaveLength(1)
+  })
   it('a name of two words is the product with both, before all that share one; no longer sold, it is said to be', () => {
     const l = structuredClone(LIST_2990)
     l.pos.models.push({ id: 'm-silk', code: 'SILK', name: 'SILK LATEX PILLOW', kind: 'ACCESSORY', on: false, o: {} } as never)
     const c = catalogueOf(l)!
     for (const product of ['latex pillow', 'pillow, latex']) expect(wordsOf(ask('get_product', { product }, c))).toMatch(/SILK LATEX PILLOW \(SILK\) is no longer sold/)
     expect(ask('get_product', { product: 'bantal pillow' }, c).is).toBe('found')
+    // What is offered in its place is a pillow, before whatever else is an accessory.
+    expect(part(ask('get_product', { product: 'latex pillow' }, c), /nearest/)?.lines?.[0]).toMatch(/^BANTAL PILLOW/)
   })
   it('what a fabric can do is not known, where a colour nobody has is a no', () => {
     const a = ask('search_products', { covered: 'anti scratch fabric' })
