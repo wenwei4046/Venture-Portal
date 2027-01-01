@@ -98,6 +98,10 @@ Each step is safe if the next one comes a week later.
   held against the POS's `SELECT series, name, description, tone, features FROM public.product_series WHERE series > 0 ORDER BY series;`. What is not meant for customers yet is put
   right on the series' page first.
 
+- **See whether a long page was arranged by hand in the POS.** The switch leaves it as it is, and the first change of that story in Marketing View puts it in order by itself
+  again: its own texts and photos go, and a part hidden there shows. Arrange it in Marketing View first. (None on 1 January 2027.) On the POS's database:
+  `SELECT model_name FROM public.product_stories WHERE archived_at IS NULL AND jsonb_typeof(content -> 'sections') = 'array';`
+
 What waits all the same: a spec that is a draft in Marketing View while the POS tells a story of that product. The story becomes Marketing's, published as it stands; the spec
 waits for *Publish* there. A home whose yes was taken back, in the POS or in Marketing View, comes over without it.
 
