@@ -118,6 +118,10 @@ describe('Lead View › answering one message, and reacting (mig 20261027220000)
     const off: Array<{ url: string; body?: string }> = []
     expect(await sendReaction({ pageId: '946946021838962', psid: '7654321', mid: 'm_c' }, null, 'SYS-y', page(off, {}))).toBe(null)
     expect(JSON.parse(off.find(c => c.url.endsWith('/messages'))!.body!)).toEqual({ recipient: { id: '7654321' }, sender_action: 'unreact', payload: { message_id: 'm_c' } })
+    // One photo of several is a row of its own here; Meta knows its message alone (more-files.ts).
+    const third: Array<{ url: string; body?: string }> = []
+    await sendReaction({ pageId: '946946021838962', psid: '7654321', mid: 'm_c#3' }, '👍', 'SYS-w', page(third)); await deliver({ pageId: '946946021838962', psid: '7654321', body: 'This one?', lastInAt: '2026-10-28T02:30:00Z', replyToMid: 'm_c#3' }, 'SYS-v', now, page(third))
+    expect(third.filter(c => c.url.endsWith('/messages')).map(c => JSON.parse(c.body!)).map(b => b.payload?.message_id ?? b.reply_to.mid)).toEqual(['m_c', 'm_c'])
     expect(await sendReaction({ pageId: null, psid: '1', mid: 'm' }, '👍', 'SYS-z')).toBe(NO_PAGE)
     expect(await sendReaction({ pageId: '1', psid: '1', mid: 'm' }, '👍', undefined)).toBe(NOT_CONNECTED)
   })

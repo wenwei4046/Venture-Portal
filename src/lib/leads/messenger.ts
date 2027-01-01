@@ -6,6 +6,7 @@
 
 import { HUMAN_AGENT_APPROVED, messengerError, messengerWindow, pageToken, sendMessengerAttachment, sendMessengerText } from '@/lib/messenger/send'
 import { GRAPH_VERSION } from '@/lib/whatsapp/send'
+import { metaMid } from './more-files'
 
 export interface Outgoing {
   pageId: string | null
@@ -69,7 +70,7 @@ export async function deliver(o: Outgoing, systemToken: string | undefined, now:
   if (!systemToken) return { error: NOT_CONNECTED }
   const token = await pageToken(o.pageId, systemToken, fetchImpl)
   if (!token) return { error: NO_PAGE_TOKEN }
-  const r = await sendMessengerText({ pageId: o.pageId, psid: o.psid, body: o.body, token, window, message: messageOf(o.body, o.buttons), replyToMid: o.replyToMid }, fetchImpl)
+  const r = await sendMessengerText({ pageId: o.pageId, psid: o.psid, body: o.body, token, window, message: messageOf(o.body, o.buttons), replyToMid: o.replyToMid && metaMid(o.replyToMid) }, fetchImpl)
   return r.ok ? { mid: r.mid } : { error: r.error }
 }
 
@@ -120,8 +121,8 @@ export async function sendReaction(
   const token = await pageToken(o.pageId, systemToken, fetchImpl)
   if (!token) return NO_PAGE_TOKEN
   const body = emoji
-    ? { recipient: { id: o.psid }, sender_action: 'react', payload: { message_id: o.mid, reaction: emoji } }
-    : { recipient: { id: o.psid }, sender_action: 'unreact', payload: { message_id: o.mid } }
+    ? { recipient: { id: o.psid }, sender_action: 'react', payload: { message_id: metaMid(o.mid), reaction: emoji } }
+    : { recipient: { id: o.psid }, sender_action: 'unreact', payload: { message_id: metaMid(o.mid) } }
   let res: Response
   try {
     res = await fetchImpl(`https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(o.pageId)}/messages`, {

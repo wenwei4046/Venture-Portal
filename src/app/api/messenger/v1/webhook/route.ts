@@ -15,7 +15,7 @@ import { answerLeads } from '@/lib/leads/ai-answer'
 import { adAccountName } from '@/lib/leads/ad-account'
 import { parseInstagramDelivery, takeInstagram } from '@/lib/leads/instagram'
 import { leadPageEvents } from '@/lib/leads/page-events'
-import { fillHistory } from '@/lib/leads/meta-sync'
+import { fillHistory, keepMore } from '@/lib/leads/meta-sync'
 import { keepMedia } from '@/lib/leads/media-keep'
 
 /**
@@ -92,8 +92,8 @@ export async function POST(request: Request) {
 
   // Instagram Direct (object "instagram") is Lead View's alone — the CRM takes no Instagram (lib/leads/instagram.ts).
   if ((body as { object?: string } | null)?.object === 'instagram') {
-    const { messages: said, replies } = parseInstagramDelivery(body, process.env.META_APP_ID?.trim())
-    const taken = await takeInstagram(client(), said, process.env.META_SYSTEM_USER_TOKEN?.trim(), job => after(() => job().then(() => undefined)), replies)
+    const { messages: said, replies, more } = parseInstagramDelivery(body, process.env.META_APP_ID?.trim())
+    const taken = await takeInstagram(client(), said, process.env.META_SYSTEM_USER_TOKEN?.trim(), job => after(() => job().then(() => undefined)), replies, more)
     if (!taken.ok) {
       console.error('lead_ingest_instagram failed:', taken.error)
       return NextResponse.json({ ok: false, error: 'ingest failed' }, { status: 500 })
@@ -109,7 +109,7 @@ export async function POST(request: Request) {
   const reads = ours(delivery.reads)
   // Every other Page's messages are Lead View's (a brand's Page) — standby ones too, and the Page's own replies sent from
   // Business Suite (lib/leads/page-events.ts); with no CRM Pages set, the CRM takes them all, as before.
-  const leadEvents = pages.size ? leadPageEvents(body, pages, process.env.META_APP_ID?.trim()) : { messages: [], replies: [], receipts: { delivered: [], reads: [] }, returns: [] }
+  const leadEvents = pages.size ? leadPageEvents(body, pages, process.env.META_APP_ID?.trim()) : { messages: [], replies: [], receipts: { delivered: [], reads: [] }, returns: [], more: [] }
   const leadMessages = leadEvents.messages
   const ignored = delivery.ignored + (delivery.reads.length - reads.length)
 
@@ -163,8 +163,9 @@ export async function POST(request: Request) {
       if (contacts.length) after(() => sendLeadOutbox(client(), contacts, process.env.META_SYSTEM_USER_TOKEN?.trim())
         .then(() => answerLeads(client(), contacts, process.env.META_SYSTEM_USER_TOKEN?.trim())).then(() => undefined))
       // A conversation Lead View has never filled in gets its earlier messages from Meta (lib/leads/meta-sync.ts).
-      // …then every photo, video and file still only at Meta's address is copied into lead-media (lib/leads/media-keep.ts).
-      if (contacts.length) after(() => fillHistory(client(), contacts, process.env.META_SYSTEM_USER_TOKEN?.trim()).then(() => keepMedia(client())).then(() => undefined))
+      // …then the other files of a message that came with several; then every photo, video and file still only at Meta's
+      // address is copied into lead-media (lib/leads/media-keep.ts).
+      if (contacts.length) after(() => fillHistory(client(), contacts, process.env.META_SYSTEM_USER_TOKEN?.trim()).then(() => keepMore(client(), leadEvents.more)).then(() => keepMedia(client())).then(() => undefined))
     }
   }
   // The Page's own replies, after its customers' messages (a reply joins a conversation Lead View already has).

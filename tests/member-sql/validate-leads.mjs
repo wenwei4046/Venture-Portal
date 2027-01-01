@@ -3143,4 +3143,23 @@ await db.exec(`
   })
 }
 
+// ── One message with several photos (2027-01-02, lib/leads/more-files.ts): the first comes in as ever, the others beside it, and start nothing ──
+{
+  await as(null, [], 'service_role')
+  const photo = n => `https://scontent.xx.fbcdn.net/v/room-${n}.jpg`, at = new Date(Date.now() - 60000).toISOString()
+  const page = (await q(`select fb_page_id from public.lead_brands where fb_page_id is not null and deleted_at is null order by name limit 1`))[0].fb_page_id
+  const got = (await q(`select public.lead_ingest_messenger($1::jsonb) r`, [JSON.stringify([{ externalId: 'room.1', pageId: page, psid: '7709901', name: 'Room', kind: 'image', body: null, mediaUrl: photo(1), sentAt: at, ad: null }])]))[0].r
+  const chat = got.contacts[0], first = (await q(`select created_at from public.lead_messages where external_id = 'room.1'`))[0].created_at
+  // A template waits on them, and the AI Agent has the chat.
+  const flow = (await q(`select id from public.lead_flows order by created_at limit 1`))[0].id
+  await q(`update public.lead_contacts set flow_state = 'running', flow_id = $2, flow_step = 'a', ai_on = true where id = $1`, [chat, flow])
+  const state = async () => (await q(`select flow_state, flow_step, ai_on, last_text, (select count(*)::int from public.lead_messages m where m.contact_id = c.id and m.direction = 'out') as out from public.lead_contacts c where id = $1`, [chat]))[0]
+  const was = await state(), more = [2, 3].map(n => ({ mid: `room.1#${n}`, in: true, at: first, body: '[Photo]', mediaUrl: photo(n) }))
+  check((await q(`select public.lead_ingest_history($1, $2::jsonb) n`, [chat, JSON.stringify(more)]))[0].n, 2, 'both others are kept')
+  check(await state(), was, 'the template still waits, the AI Agent still has the chat, and nobody was answered')
+  check((await q(`select external_id, media_url from public.lead_messages where contact_id = $1 and direction = 'in' order by created_at, id`, [chat])).map(m => [m.external_id, m.media_url]), [['room.1', photo(1)], ['room.1#2', photo(2)], ['room.1#3', photo(3)]], 'in the order they were sent')
+  check((await q(`select public.lead_ingest_history($1, $2::jsonb) n`, [chat, JSON.stringify(more)]))[0].n, 0, 'found again by the check with Messenger, they are not kept twice')
+  check((await q(`select public.lead_media_to_keep() r`))[0].r.filter(k => k.contactId === chat).length, 3, 'and each is to be stored with us')
+}
+
 console.log(`validate-leads: ${checks} checks passed`)
