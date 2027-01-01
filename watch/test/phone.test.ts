@@ -94,6 +94,8 @@ describe('a phone the owner has taken in', () => {
     w.phones.push(renewed)
     expect((await hello(renewed)).body).toEqual({ state: 'on' })
     expect(await rows()).toMatchObject([{ endpoint: renewed.endpoint }])
+    // Tried at once, that the next to use it is not an alarm.
+    expect(w.rang.map((r) => r.message.watch.check)).toEqual([true])
     w.answers.db = late
     await w.minutes(2)
     expect(w.rang.at(-1)!.message.title).toBe('Venture 资料库停了')
@@ -147,6 +149,12 @@ describe('a phone the owner has taken in', () => {
     days(13)
     await hello(phone)
     expect(pushes(phone)).toBe(1)
+    // An alarm it took proves it as well.
+    await w.env.DB.prepare('UPDATE phones SET proved_at = 0').run()
+    w.answers.db = late
+    for (const minute of [0, 1]) await w.work(T0 + 13 * 1440 * MIN + minute * MIN)
+    await hello(phone)
+    expect(pushes(phone)).toBe(2)
     // Gone, or refused for good: either way a new address is the only cure. Busy, or no answer: not the phone's fault.
     for (const [status, state] of [[503, 'on'], [429, 'on'], [410, 'renew'], [403, 'renew']] as const) {
       await w.env.DB.prepare('UPDATE phones SET gone_at = NULL, proved_at = 0').run()

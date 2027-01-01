@@ -19,7 +19,7 @@ function see(saw: Saw[], miss: Miss, at: number, fell = false): Saw[] {
   const known = saw.some((s) => s.why === miss.why && s.status === miss.status && s.code === miss.code)
   if (!fell && (known || saw.length >= KINDS)) return saw
   const { why, status, code } = miss
-  return [...saw, { at, why, ...(status === undefined ? {} : { status }), ...(code === undefined ? {} : { code }) }].slice(-KINDS)
+  return [...saw, { at, why, ...(status === undefined ? {} : { status }), ...(code === undefined ? {} : { code }) }]
 }
 
 /** What the three answers change, written in one transaction: a run half recorded would ring twice, or never. */

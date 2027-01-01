@@ -104,23 +104,26 @@ describe('every minute', () => {
   })
 
   it('nor does one so slow to send wake what later ones have finished', async () => {
+    // The other phone is refused all the while, so the slow run ends with something still to send.
+    await w.accepted(await makePhone('Android', 'fcm.googleapis.com'))
+    w.push.reply = () => new Response(null, { status: 503 })
     w.answers.db = late
     await w.work(T0)
     let go!: () => void
     const held = new Promise<void>((done) => { go = done })
     const slow = minute(w.env, T0 + MIN, (async (input: RequestInfo, init?: RequestInit) => {
-      if (String(input) === phone.endpoint) await held
-      return w.fetcher(input, init)
+      if (String(input) !== phone.endpoint) return w.fetcher(input, init)
+      await held
+      return new Response(null, { status: 201 })
     }) as typeof fetch, T0 + MIN)
     await vi.waitFor(async () => expect(await open()).toHaveLength(1))
-    w.push.reply = () => new Response(null, { status: 503 })
     w.answers.db = WELL.db
     for (let i = 2; i < 5; i++) await w.work(T0 + i * MIN)
     go()
     await slow
     w.push.reply = () => new Response(null, { status: 201 })
     for (let i = 5; i < 9; i++) await w.work(T0 + i * MIN)
-    expect(w.titles()).toEqual(['Venture 资料库恢复了'])
+    expect(w.titles()).toEqual(['Venture 资料库恢复了', 'Venture 资料库恢复了'])
     expect(await w.env.DB.prepare('SELECT count(*) AS n FROM notices WHERE done_at IS NULL').first('n')).toBe(0)
   })
 
@@ -464,6 +467,24 @@ describe('the phone', () => {
     expect(await w.env.DB.prepare('SELECT count(*) AS n FROM notices WHERE done_at IS NULL').first('n')).toBe(0)
   })
 
+  it('what is down goes first, however much there is to say of what is back', async () => {
+    w.push.reply = () => new Response(null, { status: 503 })
+    for (let i = 0; i < 7; i++) {
+      w.answers.web = lost
+      await w.minutes(2)
+      w.answers.web = WELL.web
+      await w.minutes(3)
+    }
+    w.answers.db = late
+    await w.minutes(2)
+    w.push.reply = () => new Response(null, { status: 201 })
+    await w.minutes(1)
+    expect(w.titles()).toHaveLength(5)
+    expect(w.titles()).toContain('Venture 资料库停了')
+    await w.minutes(1)
+    expect(w.titles().filter((t) => t === 'Venture 网页恢复了')).toHaveLength(7)
+  })
+
   it('a push service that hangs holds up no other phone', async () => {
     await w.accepted(await makePhone('Android', 'fcm.googleapis.com'))
     w.answers.db = late
@@ -490,7 +511,10 @@ describe('the phone', () => {
     w.answers.db = WELL.db
     await w.minutes(4)
     w.push.reply = () => new Response(null, { status: 201 })
-    await w.env.DB.prepare(`UPDATE notices SET made_at = made_at - 86400000 WHERE kind = 'up'`).run()
+    await w.env.DB.batch([
+      w.env.DB.prepare(`UPDATE notices SET made_at = made_at - 86400000 WHERE kind = 'up'`),
+      w.env.DB.prepare('UPDATE phones SET joined_at = 0'),
+    ])
     await w.minutes(3)
     expect(w.titles()).toEqual(['Venture 资料库停了'])
     expect(await w.env.DB.prepare('SELECT count(*) AS n FROM notices WHERE done_at IS NULL').first('n')).toBe(0)

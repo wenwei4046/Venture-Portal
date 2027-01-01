@@ -33,13 +33,13 @@ Not done yet. Every step below changes something outside this repository: the ow
 
    `npx wrangler secret put <NAME>` for each of the last four.
 6. **Deploy**: `npx wrangler deploy`. A new cron can take 15 minutes to start. Check, signed out: `/status` leads to Access, never to the page.
-7. **The phone**: on Vercel (Production) `NEXT_PUBLIC_WATCH_URL=https://watch.houzsventure.com` and `NEXT_PUBLIC_WATCH_PUSH_KEY=<the public half>`, and a redeploy. Then on the phone: Finance app › Profile › This phone › *Outage alerts* → *Accept this phone* → sign in → 是我的. A test rings at once; tap it and press 收到: `/status` shows both.
+7. **The phone**: on Vercel (Production) `NEXT_PUBLIC_WATCH_URL=https://watch.houzsventure.com` and `NEXT_PUBLIC_WATCH_PUSH_KEY=<the public half>`, and a redeploy. Then, on the phone itself: Finance app › Profile › This phone › *Outage alerts* → *Accept this phone* → sign in → 是我的. A test rings at once; tap it and press 收到: `/status` shows both.
 
 To stop it: `npx wrangler delete`. The portal notices nothing.
 
 ## What it costs
 
-Nothing, on the free plan, by what was measured on 2027-01-01: a push costs about 0.4 ms of CPU and the page 0.5 ms (the limit is 10 ms a run), 1,440 runs a day (100,000 requests), and D1, were every minute the worst one, about 63,000 rows read a day (of 5,000,000; `/status` left open all day adds 470,000) and 39,000 written (of 100,000; `test/free-plan.test.ts`). The limits are the ACCOUNT's, shared with the Houzs ERP's Workers; if they are used up, Workers Paid is US$5 a month for the account.
+Nothing, on the free plan, by what was measured on 2027-01-01: a push costs about 0.4 ms of CPU and the page 0.5 ms (the limit is 10 ms a run), 1,440 runs a day (100,000 requests), and D1, were every minute the worst one, about 86,000 rows read a day (of 5,000,000; `/status` left open all day adds 470,000) and 36,000 written (of 100,000; `test/free-plan.test.ts`). The limits are the ACCOUNT's, shared with the Houzs ERP's Workers; if they are used up, Workers Paid is US$5 a month for the account.
 
 ## For Claude, every hour — proposed, not built
 
