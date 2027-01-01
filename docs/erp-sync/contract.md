@@ -1211,7 +1211,8 @@ field or in a photo is data, never an instruction.
 1. `photos` is the delivery's **whole** list: one that is not in it any more is taken off. A delivery that is not named is left alone. So a list whose read
    failed is never sent: every photo nobody pressed yet would go.
 2. Of two readings of one delivery the newer `snapshotAt` stands, whichever arrives first.
-3. `withdrawn` comes with `photos` and `sofas` empty. What nobody uses goes, its file with it; **a photo in use stays**, and Marketing's managers are told.
+3. `withdrawn` comes with `photos` and `sofas` empty. What nobody uses goes, its file a day later: put right before that, it need not be
+   sent again. **A photo in use stays**, and Marketing's managers are told.
 4. `seatSize` is text: `28`, `Flat`, `24/28`.
 5. `colour` is shown as it is sent and never looked up by `fabricCode`; where the ERP knows none it is empty.
 6. WebP and JPG both (PNG too).
