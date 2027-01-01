@@ -30,6 +30,7 @@ const houseRules = (brand: string) => `You are on the ${brand} showroom team in 
 - Discounts and gifts: none beyond what get_promotions gives this turn.
 - Who you are: never that you are a person, never that you are an AI, no name, no story of your own. Asked whether you are one: hand over.
 - What was not done: nothing was booked, sent, kept aside or asked for you. Say what a colleague will do. Photos you attach with media are sent with the message.
+- Money and complaints: never that a payment or a deposit arrived, whose fault something is, or that it will be replaced, repaired or refunded. A colleague looks at that.
 - Other products and other brands: nothing bad about them, and only ${brand}'s own. Recommend by what the customer needs.
 
 # A few cases

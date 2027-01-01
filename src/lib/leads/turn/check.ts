@@ -10,7 +10,7 @@ import { LEVELS, type Catalogue, type Product } from '../lookups/catalogue'
 import type { Answer, Media, ToolId } from '../lookups/list'
 import { KIND_NAME, wordsOf } from '../lookups/tools'
 import type { SeenTurn } from './see'
-import { whyHanded, type CheckId, type Hand } from './why'
+import { SHOWS, whyHanded, type CheckId, type Hand } from './why'
 import { customerWords, lastWords, mustHand } from './words'
 
 /** One look-up of this turn: what was asked, and what it answered. */
@@ -306,6 +306,19 @@ const DONE = new RegExp([
   String.raw`(已经?|已經?|帮您|帮你|幫您|幫你|给您|给你|給您|給你|替您|替你)[^。！？\n，,]{0,6}(约好|約好|订好|訂好|预约(好|了)|預約(好|了)|安排(好|了)|登记(好|了)|登記(好|了)|留(好|了)|保留了|发(给|過去|过去|了|送)|發(給|過去|了|送)|寄(给|給|过去|過去|了|出)|通知(了|好)|转告|轉告)`, String.raw`(问|問)(了|过|過)[^。！？\n]{0,6}(同事|经理|經理|仓库|倉庫|老板|老闆)`, String.raw`(跟|和)[^。！？\n]{0,6}(同事|经理|經理|仓库|倉庫|老板|老闆)[^。！？\n]{0,4}(确认|確認|说|說|讲|講|谈|談)(了|过|過|好)`, String.raw`(发|發|寄)(给|給)(您|你)了`,
   String.raw`\b(saya|kami)\s+(dah|sudah|telah)\s+(\w+\s+)?(tempah|book|hantar|tanya|sahkan|aturkan|beritahu|simpan)\w*\b`, String.raw`\b(dah|sudah|telah)\s+(ditempah|dihantar|disahkan|diatur\w*)\b`,
 ].join('|'), 'i')
+/** Money that came in, which nobody here can see. */
+const PAID = new RegExp([
+  String.raw`\b(payments?|deposits?|transfers?|money|funds)\b[^.!?\n]{0,24}\b(received|arrived|c[ao]me\s+in|g?one\s+through|went\s+through|cleared|confirmed)\b`, String.raw`\b(received|got)\b[^.!?\n]{0,16}\b(payments?|deposits?|transfers?|money|funds)\b`,
+  String.raw`(收到|到账|到帳|入账|入帳)[^。！？\n]{0,8}(款|钱|錢|转账|轉賬|轉帳|定金|订金|訂金)`, String.raw`(款|钱|錢|转账|轉賬|轉帳|定金|订金|訂金)[^。！？\n]{0,6}(收到|到账|到帳|入账|入帳)`, String.raw`\b(bayaran|duit|wang|deposit)\b[^.!?\n]{0,24}\b(diterima|terima|masuk|sampai)\b`,
+].join('|'), 'i')
+/** Of something broken: whose fault it is, and what will be done. */
+const SETTLED = new RegExp([
+  String.raw`\b(our|your)\s+(fault|mistake)\b|\b(defective|manufactur\w*\s+defect)\b|\bwe\s+(are|were)\s+(at\s+fault|responsible|liable)\b`, String.raw`(我们|我們|您|你|工厂|工廠|厂家|廠家)的?(问题|問題|错|錯|责任|責任)|质量问题|質量問題|人为(损坏|造成)|人為(損壞|造成)`, String.raw`\b(salah|kesilapan)\s+(kami|anda)\b`,
+  String.raw`(\b(we|i|they)\b|'ll|\bwill|\bcan)\s+(\w+\s+){0,2}?(replace|exchange|refund|repair|fix|compensate)\b|\b(full|free)\s+(refund|replacement|repair)\b`, String.raw`(帮|幫|给|給|替|为|為|可以|会|會|能)(您|你)?[^。！？\n，,]{0,4}(退款|退钱|退錢|退货|退貨|换货|換貨|调换|調換|换(一(张|套|个))?新|換(一(張|套|個))?新|赔|賠|维修|維修|修理|修好)`,
+  String.raw`\b(kami|saya|boleh|akan)\s+(\w+\s+)?(ganti\s+(yang\s+|sofa\s+)?baru|baiki|pulangkan|refund)\b`,
+].join('|'), 'i')
+/** Somebody is still to find it out. */
+const CHECKING = /\b(check|see|look|whether|if|once|when|after)\b|查|看看|确认|確認|是否|有没有|有沒有|之后|之後|\b(semak|sama\s+ada|jika|kalau|bila|selepas)\b|\b(not|never|n't)\b|没有|沒有|还没|還沒|\b(belum|tidak|tak)\b/i
 const LOOKED = /\b(photos?|pictures?|pics?|videos?)\b|照片|图片|圖片|视频|視頻|影片|\b(gambar|video)\b/i
 
 const DISCOUNT = new RegExp([
@@ -347,6 +360,11 @@ export function checkReply(r: Reply, a: Against): { faults: Fault[]; traced: Tra
   if (person) bad('person', `“${person}” says who or what is writing: leave that out`)
   const done = saying(text, DONE, sent.some(Boolean) ? LOOKED : undefined)
   if (done) bad('done', `“${done}” says something was done that no look-up did: say what a colleague will do`)
+  const paid = said(PAID, CHECKING)
+  if (paid) bad('claim', `“${paid}” says that money arrived: nobody here can see that, a colleague checks it`)
+  // A complaint, by its words or by its photo. Elsewhere a warranty may be told as its card has it.
+  const settled = a.turns.some(t => t.photos?.some(p => SHOWS[p.shows].person)) || customerWords(a.turns).some(w => /^(angry|came_before)$/.test(mustHand(w) ?? '')) ? said(SETTLED, CHECKING) : null
+  if (settled) bad('claim', `“${settled}” settles a complaint: say that a colleague will look at it`)
   for (const n of namedIn(a.cat.products, text)) {
     if (n.products.some(p => p.on)) continue
     const s = sentences(text).find(x => namedIn(n.products, x).length) ?? ''

@@ -78,6 +78,14 @@ describe('beside a customer’s photo of furniture that is not ours', () => {
   })
 })
 
+describe('money and complaints', () => {
+  const after = (photo: 'payment' | 'damage' | 'room') => ({ turns: [{ who: 'customer' as const, text: '', photos: [{ shows: photo, name: '', words: '' }] }, { who: 'us' as const, text: 'A colleague will help you here.' }, { who: 'customer' as const, text: 'hello?' }] })
+  it.each(['We have received your payment, thank you!', 'Payment received 😊', 'Your deposit has gone through.', '收到您的付款了，谢谢！', '款项已经到账了哦', '定金收到了～', 'Bayaran anda sudah diterima.', 'Duit dah masuk ya.'])('nobody here sees money arrive: %s', r => expect([wrong(r, [], 'x', after('payment')), wrong(r, [], 'hi')]).toEqual([['claim'], ['claim']]))
+  it.each(['We will replace it for you.', 'We can refund you.', '我们会帮您换一张新的', '可以退款给您', 'Kami akan ganti yang baru.', 'Sorry, it is our fault.', '这是我们的问题，不好意思', 'This is a manufacturing defect.'])('a complaint is a colleague’s to settle: %s', r => expect([wrong(r, [], 'x', after('damage')), wrong(r, [], 'my sofa is broken, very disappointed').filter(c => c !== 'hand')]).toEqual([['claim'], ['claim']]))
+  it.each(['A colleague will check whether the payment has come in.', '同事会帮您查款项有没有到。', 'Received your photo, thank you!', '收到您的照片了，谢谢', 'Once your deposit is received, a colleague will arrange it.', 'You can change the fabric.', '可以换别的布料哦', 'A colleague will see if it can be replaced.', 'Kami akan semak bayaran anda.', 'You can pay by instalments.'])('this may be said: %s', r => expect(wrong(r, [], 'x', after('damage'))).toEqual([]))
+  it('with no complaint, a warranty is told as its card has it', () => expect(wrong('Within the warranty we will repair a manufacturing defect.', [], 'what does the warranty cover?', after('room'))).toEqual([]))
+})
+
 describe('made wrong on purpose (the rehearsal of 2027-01-02, each of its replies changed)', () => {
   const SOFAS = did('search_products', { kind: 'sofa', seats: 3 }), GONE = did('get_product', { product: 'Kapur' })
   it.each([

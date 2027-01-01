@@ -55,6 +55,7 @@ export const CHECKS = {
   name: ['The internal name', 'What the team calls the AI never reaches a customer.'],
   person: ['Who is writing', 'Never says it is a person, never makes up a name or a past, and does not speak of itself as an AI.'],
   done: ['What was done', 'No “booked for you”, “sent to you”, “I asked my colleague” unless it happened.'],
+  claim: ['Payments and complaints', 'Never that money arrived; and of a complaint, never whose fault it is, nor that it will be replaced, repaired or refunded.'],
   stopped: ['Products no longer sold', 'One switched off in Modular is only said to be no longer sold.'],
   discount: ['Discounts and gifts', 'None beyond the promotions looked up this turn.'],
   photo: ['A customer’s photo', 'Ours is close to what is on it, never the very same one.'],
