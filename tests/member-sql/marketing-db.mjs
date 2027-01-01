@@ -71,6 +71,9 @@ export const CHAIN = ['20261023214100_marketing_core.sql', '20261023234000_marke
   '20261231034000_marketing_library_folder_in_folder.sql', '20261231040000_marketing_in_charge_and_day_kind.sql', '20261231050000_marketing_work_tags.sql', '20261231060000_marketing_own_stage_passed_on.sql', '20261231070000_marketing_default_warranty.sql',
   '20270101200000_marketing_delivery_photos.sql']
 
+/** Written over these: a suite that leaves one of them out, to run it by itself, leaves what stands on it out as well. */
+const OVER = { '20270101200000_marketing_delivery_photos.sql': ['20261227060000_marketing_minutes_v3.sql', '20261227110000_marketing_product_stories.sql'] }
+
 /** Finance's side as production keeps it (2026-12-27), as far as Marketing's billing touches it: its chart, its invoices with their lines, a month
  * closed, a receipt; mint_invoice_no and address_compose are production's own bodies, a company's receivable account is its lookup. */
 const FINANCE = `
@@ -321,7 +324,9 @@ export async function marketingDb({ until = '99999999999999', before = '', skip 
   }
   await run('20261023150000_file_storage_r2.sql')
   await db.exec(await functionOf('20261011220000_tabs_in_the_database.sql', 'tab_box_closed_in'))
-  for (const m of before ? CHAIN.slice(0, CHAIN.indexOf(before)) : CHAIN) if (m.slice(0, 14) <= until && !skip.includes(m) && (finance || !ON_FINANCE.includes(m))) await run(m)
+  const out = new Set(skip)
+  for (const [name, on] of Object.entries(OVER)) if (on.some(x => out.has(x))) out.add(name)
+  for (const m of before ? CHAIN.slice(0, CHAIN.indexOf(before)) : CHAIN) if (m.slice(0, 14) <= until && !out.has(m) && (finance || !ON_FINANCE.includes(m))) await run(m)
 
   // Suites count what they checked, and say it at the end.
   let checks = 0
