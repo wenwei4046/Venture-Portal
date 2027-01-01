@@ -15,7 +15,7 @@ import { mediaKindOf, mediaLimit, mediaPath } from "@/lib/member/crm-media";
 import { fetchWhatsAppMedia, messengerMediaAddress } from "@/lib/whatsapp/media";
 import { headerKind, importPlan, templateTail, type TemplateParts } from "@/lib/whatsapp/template-import";
 import { crmAdNumbers, crmPages, listMetaAds, metaAdDaily, metaAdThumbs, metaAdsFigures, type MetaAdRow, type MetaFig } from "@/lib/member/crm-ad-names-meta";
-import { fetchAllRows, fetchAllRowsAsWritten, fetchAllRowsParallel, fetchByKeys } from "@/lib/paginate";
+import { fetchAllRows, fetchAllRowsParallel, fetchByKeys } from "@/lib/paginate";
 import { JOURNEY_EVENTS, LISTED_EVENTS, wireCustomer, wireMessages, type CrmAnswer, type CrmChats, type CrmKnown, type CrmRest } from "@/lib/member/crm-sync";
 
 /**
@@ -259,64 +259,24 @@ async function drawnMessages(db: Db, rows: MessageRow[], contacts: ContactRow[])
   return wireMessages(rows, by);
 }
 
-/** Everything but the customers, their messages and their events: the people, the calendar, the lists and settings. */
+/** What crm_rest() answers, its lists by name: the rows as their tables hold them. */
+type RestRows = Omit<CrmDataRows, "contacts" | "messages" | "events" | "rooms" | "partnerLinks" | "locked" | "upNextStaff" | "messengerBlocked"> & {
+  rooms: (CrmDataRows["rooms"][number] & { photo_path: string | null; deleted_at: string | null; key_handover: boolean | null })[];
+  /** [] for anybody without CRM · Manage, as the partners' links. */
+  roomDrafts: { room: string; draft: unknown; saved_by: string | null; saved_at: string }[] | null;
+  partnerLinks: NonNullable<CrmDataRows["partnerLinks"]> | null;
+  staff: { staff_id: string; locked: boolean | null; up_next: boolean | null }[];
+};
+
+/**
+ * Everything but the customers, their messages and their events: the people, the calendar, the lists and settings. One
+ * question since 2027-01-02 (crm_rest, mig 20270103050000) under the member's own row policies; it was 29 at once, each
+ * waiting for a connection. A list more is added there, and its table to crm_pulse (crm-sync.test.ts).
+ */
 async function readRest(db: Db): Promise<CrmRest> {
-  type RoomRow = CrmDataRows["rooms"][number] & { photo_path: string | null; deleted_at: string | null; key_handover: boolean | null };
-  const [people, can, visits, rooms, roomDrafts, prefs, hides, stars, labels, contactLabels, quickReplies, autoReplies, invites, shares, staffPrefs, staff, adRules, adNames, ftRules, templates, forms, notes, leaves, partnerBookings, partnerLinks, settings, apptTypes, upNextEvents, orders] = await Promise.all([
-    rowsOf<CrmDataRows["people"]>(db.rpc("crm_people")),
-    // What they may do (mig 20261010030000) — the screens follow it.
-    rowsOf<unknown>(db.rpc("crm_my_can")),
-    fetchAllRowsAsWritten<CrmDataRows["visits"][number]>(page => {
-      const q = db.from("crm_appointments").select("id, contact_id, showroom, start_at, minutes, state, outcome, reminded_at, kind, meeting_link, place, remarks, type_id, answers, key_out_path, key_out_at, key_out_by, key_back_path, key_back_at, key_back_by, won_quote_path, won_quote_name, won_slip_path, won_slip_name");
-      return page ? q.order("id").range(page.from, page.to) : q;
-    }, "crm visits"),
-    rowsOf<RoomRow[]>(db.from("crm_showrooms").select("id, name, active, sort_order, address, slots, cap, weekly, blocks, photo_path, map_google, map_waze, remarks, deleted_at, key_handover, sub_department_id")),
-    // Showrooms' drafts (mig 20261103100000): CRM · Manage only, [] for anybody else.
-    rowsOf<{ room: string; draft: unknown; saved_by: string | null; saved_at: string }[] | null>(db.rpc("crm_showroom_drafts_read")),
-    rowsOf<CrmDataRows["prefs"]>(db.from("crm_contact_prefs").select("contact_id, pinned, muted, hidden, blocked, pinned_message_id, marked_unread")),
-    rowsOf<CrmDataRows["hides"]>(db.from("crm_message_hides").select("message_id")),
-    // One's own starred messages (mig 20261014060000).
-    rowsOf<{ message_id: string }[]>(db.from("crm_message_stars").select("message_id")),
-    rowsOf<CrmDataRows["labels"]>(db.from("crm_labels").select("id, name, color, sort_order")),
-    fetchAllRowsAsWritten<CrmDataRows["contactLabels"][number]>(page => {
-      const q = db.from("crm_contact_labels").select("label_id, contact_id");
-      return page ? q.order("label_id").order("contact_id").range(page.from, page.to) : q;
-    }, "crm labels"),
-    rowsOf<CrmDataRows["quickReplies"]>(db.from("crm_quick_replies").select("id, shortcut, message, sort_order")),
-    rowsOf<CrmDataRows["autoReplies"]>(db.from("crm_auto_replies").select("staff_id, settings")),
-    rowsOf<CrmDataRows["invites"]>(db.from("crm_invites").select("id, kind, contact_id, contact_name, from_staff, to_staff, state, created_at, decided_at").order("created_at", { ascending: false }).limit(200)),
-    rowsOf<CrmDataRows["shares"]>(db.from("crm_contact_shares").select("contact_id, staff_id, invited_by, joined_at")),
-    // One's own: notifications seen, read and deleted, the composer's recent emoji (mig 20261014251500), the screen choices (mig 20261110120000).
-    rowsOf<CrmDataRows["staffPrefs"]>(db.from("crm_staff_prefs").select("notifs_seen_at, notif_read, notif_deleted, recent_emoji, ui_prefs")),
-    // Locked out of the dealing for now (mig 20261022130000); let act on their people in Up next (mig 20261108120000).
-    rowsOf<{ staff_id: string; locked: boolean | null; up_next: boolean | null }[]>(db.from("crm_staff").select("staff_id, locked, up_next").or("locked.eq.true,up_next.eq.true")),
-    rowsOf<CrmDataRows["adRules"]>(db.from("crm_ad_assign").select("ad_source_id, ad_label, mode, team_split, people_mode, people, started_at, team_modes, together")),
-    // Ads' names (mig 20261016120000).
-    rowsOf<NonNullable<CrmDataRows["adNames"]>>(db.from("crm_ad_names").select("ad_source_id, name, source, meta_status, status_at, added_at, starts_at, ends_at, page_id, page_name, hidden_at")),
-    rowsOf<CrmDataRows["ftRules"]>(db.from("crm_fulltime_rules").select("tl_id, mode, days, vals")),
-    // Every template for the Control panel; Approved + On for everybody else (the row policy decides).
-    rowsOf<NonNullable<CrmDataRows["templates"]>>(db.from("crm_templates").select("id, name, channel, body, status, is_on, meta_name, language, reject_reason, category, source, parts, header_path, header_name, sub_department_id, group_ids").order("created_at")),
-    // …each with its sub-department (mig 20261124210000).
-    rowsOf<NonNullable<CrmDataRows["forms"]>>(db.from("crm_forms").select("id, name, sections, sort_order, kind, sub_department_id")),
-    fetchAllRows<NonNullable<CrmDataRows["notes"]>[number]>((from, to) => db.from("crm_notes").select("id, contact_id, body, author, created_at").order("created_at", { ascending: false }).order("id").range(from, to), "crm notes"),
-    // Members' leave (mig 20261029220000): the last 400 days and ahead.
-    rowsOf<NonNullable<CrmDataRows["leaves"]>>(db.from("crm_staff_leave").select("id, staff_id, starts_on, ends_on, note, from_at, to_at, reason").gte("ends_on", new Date(Date.now() - 400 * 86_400_000).toISOString().slice(0, 10)).order("starts_on")),
-    // A partner's bookings through its link (mig 20261029190000), the last two months and ahead: on the calendar.
-    fetchAllRows<NonNullable<CrmDataRows["partnerBookings"]>[number]>((from, to) => db.from("crm_partner_bookings").select("id, ref, partner, showroom, start_at, minutes, state, booker_name, booker_phone, customer_name, customer_phone, info, remarks, booker_note, created_at")
-      .gte("start_at", new Date(Date.now() - 62 * 86_400_000).toISOString()).order("start_at").order("id").range(from, to), "crm partner bookings"),
-    // The partners' links with their codes, CRM · Manage only ([] for anybody else).
-    rowsOf<NonNullable<CrmDataRows["partnerLinks"]> | null>(db.rpc("crm_partner_links_read")),
-    // Settings › General (mig 20261018100000) and the appointment types (mig 20261025040000).
-    rowsOf<unknown>(db.rpc("crm_settings_read")),
-    rowsOf<unknown>(db.rpc("crm_appt_types_read")),
-    // Up next's actions, for the Audit log (mig 20261108120000; the row policy gives them to whoever sees everybody's CRM).
-    rowsOf<NonNullable<CrmDataRows["upNextEvents"]>>(db.from("crm_events").select("id, at, actor, data").eq("kind", "up_next").order("at", { ascending: false }).limit(500)),
-    // The Conts ERP's sales orders: what every sales figure adds up (mig 20261226060000).
-    rowsOf<unknown>(db.rpc("crm_sales_orders")),
-  ]);
+  const { rooms, roomDrafts, partnerLinks, staff, ...rows } = await rowsOf<RestRows>(db.rpc("crm_rest"));
   const d: Partial<CrmData> = withRoomDrafts(roomDrafts ?? [], crmDataFromRows({
-    people, can, visits, prefs, hides, stars, labels, contactLabels, quickReplies, autoReplies, invites, shares, staffPrefs, adRules, adNames, ftRules, templates, forms, notes, leaves, partnerBookings, settings, apptTypes, upNextEvents, orders,
-    contacts: [], messages: [], events: [], partnerLinks: partnerLinks ?? [],
+    ...rows, contacts: [], messages: [], events: [], partnerLinks: partnerLinks ?? [],
     locked: staff.filter(m => m.locked).map(m => m.staff_id), upNextStaff: staff.filter(m => m.up_next).map(m => m.staff_id),
     rooms: rooms.map(r => ({ ...r, remarks: r.remarks ?? "", deleted: !!r.deleted_at, keys: !!r.key_handover, photo_url: r.photo_path ? `/member/crm-room-photo/${encodeURIComponent(r.id)}?v=${encodeURIComponent(r.photo_path)}` : null })),
   }));
