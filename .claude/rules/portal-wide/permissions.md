@@ -418,7 +418,9 @@ others: mig `20261231090000`): `showroom_log_voice_ask`, `showroom_log_voice_kep
 (the code and the token, as a save) and `showroom_voice_awaited`, the question of
 the storage policy `showroom_voice_put` — is this a name the link was just given?
 Listening is a person's: `showroom_voice_hear` asks Marketing · Manage and the box
-of the page. The rules: `../marketing/marketing-view.md` › Why, said aloud.
+of the page — or, since 2027-01-02 (mig `20270102210000`), Lead View · View, the box
+of Leads and the visit's outlet being one of theirs (`showroom_voice_may_hear(path)`).
+The rules: `../marketing/marketing-view.md` › Why, said aloud.
 
 **VIEW AS A PERSON, READ-ONLY (2026-10-11, the user: "can set a function is
 view as a user, same like in revenue app, i can view as a member").** Both view
