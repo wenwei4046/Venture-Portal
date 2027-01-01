@@ -6,7 +6,9 @@ import { isQuiet, unasked } from './state'
 import { readLastLook, readProblems, readStandings } from './store'
 import { evidence } from './words'
 
-// GET /feed: what /status shows, for Claude to read once an hour (README.md › For Claude). It only reads; who may: access.ts › isReader.
+// GET /feed: what /status shows, for Claude to read once an hour (README.md › For Claude). It only reads; who may: access.ts › readerOf.
+// The portal's System Health page has an answer of its own (system-health.ts). Never the prompt here: it says to open a worktree and a
+// PR, and whoever reads this once an hour on its own might.
 
 const BACK = 7 * 24 * 3_600_000
 const MOST = 50

@@ -3,7 +3,7 @@
 A Cloudflare Worker. Every minute it asks the portal, Supabase Auth and the database whether they answer; when one stops it rings the owner's phone by Web Push, and keeps the record at `/status`. It repairs nothing. The decisions and the reasons: `.claude/rules/portal-wide/watch.md`.
 
 ```
-src/      index (fetch + cron) · minute (ask → record → send) · check · state · problem · cause · words · push · phone (/phone/*) · access · page (/status) · feed (/feed) · store
+src/      index (fetch + cron) · minute (ask → record → send) · check · state · problem · cause · words · push · phone (/phone/*) · access · page (/status) · feed (/feed, for Claude) · system-health (/feed, for the portal) · store
 migrations/   its own D1
 test/     npm run check = types + tests inside workerd + the bundle (nothing is deployed)
 ```
@@ -24,7 +24,7 @@ How it was put up, and how to do it again. Every step changes something outside 
 4. **Access** (Zero Trust, free for 50 people; the team is `houzsventure`). Set through Cloudflare's API with a token that could do *Zero Trust: Edit* and nothing else; opened that way it asked for no card. By the dashboard:
    - Login method: One-time PIN (Integrations › Identity providers). The new organisation had none at all.
    - Application 1 (Access controls › Applications, *Self-hosted*): `watch.houzsventure.com`, no path; policy *Allow*, the owner's email alone; session 1 month. Under Destinations › *Public path overrides*: `/phone/*` — what the phone's app says; the Worker checks it. (`/phone` alone covers nothing below it.)
-   - Application 2: `watch.houzsventure.com`, path `feed`; policy *Service Auth*, the one service token made for it (Access controls › Service credentials): For Claude, below.
+   - Application 2: `watch.houzsventure.com`, path `feed`; policy *Service Auth*, the service tokens made for it (Access controls › Service credentials): For Claude and For the portal, below.
    - Not set: `/phone/*` is open to the internet, so worth the zone's rate-limiting rule (Security › WAF; a free zone has one: path starts with `/phone`, by IP, over 10 seconds). On Workers Paid a flood there stops nothing, but is paid for: US$0.30 a million requests, past the account's ten million a month.
 5. **The secrets** — names here, values never in a file:
 
@@ -35,7 +35,8 @@ How it was put up, and how to do it again. Every step changes something outside 
    | `ACCESS_TEAM_DOMAIN` | `https://<team>.cloudflareaccess.com` |
    | `ACCESS_AUD` | Application 1's AUD tag (Edit › Additional settings) |
    | `OWNER_EMAIL` | the one email `/status` opens for |
-   | `FEED_AUD`, `FEED_CLIENT_ID` | Application 2's AUD tag, and its service token's Client ID — never the Client Secret, which only the reader holds. Not set: `/feed` is shut, and nothing else |
+   | `FEED_AUD`, `FEED_CLIENT_ID` | Application 2's AUD tag, and the Client ID of Claude's service token — never the Client Secret, which only the reader holds. Not set: `/feed` is shut, and nothing else |
+   | `FEED_PORTAL_CLIENT_ID` | the Client ID of the portal's service token. Not set: the portal's System Health says its key is refused, and nothing else changes |
 
    `npx wrangler secret put <NAME>` for each but the first two.
 6. **Deploy**: `npx wrangler deploy`. A new cron can take 15 minutes to start (it took nine). Check, signed out: `/status` leads to Access, never to the page; `/phone/hello` answers the Worker's own 403, not Access's page.
@@ -54,9 +55,26 @@ It would fit the free plan too, and is held to that (`test/free-plan.test.ts`), 
 The owner's choice of three (2027-01-01): an address that can only be read, with a key of its own that is taken back with one press. The others were a GitHub issue for each problem (the watch would hold a key that writes to the repository) and `wrangler d1 execute` (a login that can also delete).
 
 - **What it says** (`feed.ts`): when the watch last looked — `quiet`: it has stopped, and knows nothing of Venture —, how the three places stand, how many phones can be rung, and every problem open or closed within the week: its evidence, its causes (`sure`, or a guess), where to look and where to press. No phone, no key, no customer.
-- **Who may** (`access.ts` › `isReader`): one service token, asked for by Access and by the Worker both. It opens `/feed` and nothing else, not `/status` and not 收到; the owner's sign-in does not open `/feed`.
+- **Who may** (`access.ts` › `readerOf`): one service token, asked for by Access and by the Worker both. It opens `/feed` and nothing else, not `/status` and not 收到; the owner's sign-in does not open `/feed`.
 - **It changes nothing**: a GET alone, and it writes no row.
 - **To take it back**: delete the token `venture-watch-feed` (Access controls › Service credentials). It lasts until 2028-01-02; then a new one, and its Client ID into `FEED_CLIENT_ID`.
 - **Who reads it**: the cloud scheduled task *Venture 看守 · 每小时* (claude.ai/code/routines; Sonnet, four minutes past each hour, no connectors, no tool that writes a file). Nothing new: one line. A problem of the last hour, one still open, a watch that has stopped looking, no phone to ring, or a key no longer taken: it looks for the cause in this repository, writes it in Chinese in its own session, and sends a word to the Claude app on the owner's phone. It changes nothing.
 - **How the key is sent**: in one header, `Authorization`, whose value is `{"cf-access-client-id":"…","cf-access-client-secret":"…"}` (Application 2's `read_service_tokens_from_header`), because that is what a cloud environment's *Network secret* adds by itself, outside the session (*Default Cloud Environment* › Network secrets; website `watch.houzsventure.com`, no prefix): a run only asks for the address and never holds the key. Cloudflare's own two headers, `CF-Access-Client-Id` and `CF-Access-Client-Secret`, open it as well.
 - **A new key**: Access › `service_tokens/{id}/rotate` gives the same token a new secret, so nothing else changes; then the network secret is deleted and added again.
+
+## For the portal — System Health reads `GET /feed` too
+
+The portal's page System Health (`/system-health`, `.claude/rules/portal-wide/system-health.md`) asks the same address each time somebody opens it, with a service token of its own, and is told more (`system-health.ts`): the last fifty problems and the new versions of two weeks, the causes and the steps in English, and the prompt. Claude's answer is as it was, without the prompt.
+
+To connect it — the owner does each of these, in this order. Until the last one the page says *Not connected to the watch yet*, and nothing else is different.
+
+1. **The token**: Zero Trust › Access controls › Service credentials › Service Tokens › *Create Service Token*, named `venture-portal-system-health`, for a year › *Generate token*. Its Client Secret is shown this once.
+2. **Let it in**: Access controls › Policies, the one of Application 2 (not in that list, it is under Applications › the application › Policies) › *Edit* › in *Include*, *Service Token*, the new one beside `venture-watch-feed`: either of them opens it.
+3. **Tell the watch which one it is**: Workers & Pages › venture-watch › Settings › Variables and Secrets › *Add*, a *Secret* named `FEED_PORTAL_CLIENT_ID` — the Client **ID**, never the Secret › *Deploy* (or `npx wrangler secret put FEED_PORTAL_CLIENT_ID`). The watch itself is deployed first (above), or it knows nothing of this name.
+4. **Give it to the portal**: on Vercel, Production, both *Sensitive*: `WATCH_FEED_CLIENT_ID` and `WATCH_FEED_CLIENT_SECRET`. Then a redeploy. `NEXT_PUBLIC_WATCH_URL` is there already.
+
+Check: System Health says *Up* and when. *The watch refused this page's key* is step 2 or 3; *Not connected* is step 4.
+
+- **To take it back**: delete `venture-portal-system-health`. The page says that its key was refused; Claude reads on, and the watch rings all the same.
+- **What the portal sends**: Cloudflare's own two headers, `CF-Access-Client-Id` and `CF-Access-Client-Secret`, from its server alone.
+- **When the answer changes**: deploy the watch first, then the portal. The page leaves alone what it does not know, and takes an answer with a part missing for none (`src/lib/system-health/reading.ts`; both halves' tests hold to `test/system-health.sample.json`).

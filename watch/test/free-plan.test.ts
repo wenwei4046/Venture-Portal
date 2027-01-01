@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { minute } from '../src/minute'
 import { statusPage } from '../src/page'
+import { systemHealth } from '../src/system-health'
 import { late, makePhone, makeWorld, MIN, WELL } from './world'
 
 // Cloudflare's free plan lets D1 read 5,000,000 rows and write 100,000 a day, for every Worker of the account together (read
@@ -65,5 +66,11 @@ it('a day of it fits the free plan many times over', async () => {
   await statusPage({ ...w.env, DB: db }, w.now + 40 * MIN)
   const page = sum.read - before
   expect(page * DAY).toBeLessThan(5_000_000 / 5)
-  console.log(`worst minute: ${worst.read} rows read, ${worst.written} written; a day of them: ${worst.read * DAY} / ${worst.written * DAY}; the page: ${page} read, ${page * DAY} a day`)
+  // The portal's System Health page is read when somebody opens it, never by itself. It goes through the two weeks of minutes, for the new versions.
+  const wrote = sum.written
+  await systemHealth({ ...w.env, DB: db }, w.now + 40 * MIN)
+  const portal = sum.read - before - page
+  expect(portal * 50).toBeLessThan(5_000_000 / 4)
+  expect(sum.written).toBe(wrote)
+  console.log(`worst minute: ${worst.read} rows read, ${worst.written} written; a day of them: ${worst.read * DAY} / ${worst.written * DAY}; the page: ${page} read, ${page * DAY} a day; the portal's: ${portal} read each time`)
 }, 30_000)
