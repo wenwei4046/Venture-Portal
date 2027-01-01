@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { amountOf, blankVisit, phoneText, suggestions, visitPayload, visitProblem, visitsCsv, whyLine, whySaid, type LeadVisit } from './visits'
+import { amountOf, blankVisit, phoneText, suggestions, visitPayload, visitProblem, visitsCsv, voiceTime, whyLine, whySaid, type LeadVisit } from './visits'
 
 const v = (o: Partial<LeadVisit>): LeadVisit => ({
   id: '1', outletId: 'kj', visitOn: '2026-11-03', name: 'Lucy', phone: '0122800377', salesPerson: 'Mayson', brand: 'The Couch Factory',
@@ -35,6 +35,7 @@ describe('visits', () => {
   it('says why in a line, and what was said of a status apart from another’s', () => {
     const whys = [{ status: 'close_sales' as const, picks: ['优惠'], said: '' }, { status: 'follow_up' as const, on: '2026-12-29', picks: ['价钱', '还在比较'], said: '太太要一起来看' }]
     expect([whys.map(whyLine), whyLine(undefined), whySaid(whys, 'follow_up'), whySaid(whys, 'not_buying')]).toEqual([['优惠', '价钱、还在比较 · 太太要一起来看'], '', '太太要一起来看', ''])
+    expect([whyLine({ ...whys[0], voice: 18, heard: '送枕头' }), voiceTime(60)]).toEqual(['优惠 · Recording 0:18 · AI heard: 送枕头', '1:00'])
     const [head, row] = visitsCsv([v({ status: 'close_sales', sales: 1, whys })], () => 'KJ').split('\n')
     expect([head.split(',').slice(-3), row.endsWith('优惠,,Follow up: 价钱、还在比较 · 太太要一起来看')]).toEqual([['Why', 'Purchase Remarks', 'Why Before'], true])
   })

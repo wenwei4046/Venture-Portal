@@ -358,7 +358,7 @@ export const LEADS: readonly PortalTool[] = [
       ...daysAsked('this_month'),
     },
     async run(a, ctx) {
-      const [{ loadVisits }, { phoneText, sourceLabel, statusLabel, whyLine }] = await Promise.all([import('@/lib/leads/server'), import('@/lib/leads/visits')])
+      const [{ loadVisits }, { phoneText, sourceLabel, statusLabel, voiceTime, whyLine }] = await Promise.all([import('@/lib/leads/server'), import('@/lib/leads/visits')])
       const days = askedDays(a, ctx.today, YEAR)
       const [{ places }, read] = await Promise.all([readPlaces(), loadVisits(days.from, days.to)])
       const branch = branchOf(places, a.branch), brandAt = new Map(places.outlets.map(o => [o.id, o.brandId]))
@@ -373,12 +373,12 @@ export const LEADS: readonly PortalTool[] = [
       return {
         days, ...totals(visits),
         by_outlet: by(v => places.outlet(v.outletId) ?? 'Another outlet'), by_salesperson: by(v => v.salesPerson.trim() || 'Not written'), by_source: by(v => sourceLabel(v.source)),
-        rows: visits.map(v => said({
+        rows: visits.map(v => ({ v, now: v.whys.find(w => w.status === v.status) })).map(({ v, now }) => said({
           id: v.id, came: v.visitOn, outlet: places.outlet(v.outletId), customer: v.name, phone: phoneText(v.phone), salesperson: v.salesPerson, brand: v.brand, source: sourceLabel(v.source),
           asked_about: cut(v.products, 120), price_offered: v.priceOffered === null ? null : r2(Number(v.priceOffered)), status: statusLabel(v.status),
           bought: v.purchaseOn, order: v.orderNo, items: cut(v.items, 160), sales: v.sales === null ? null : r2(Number(v.sales)), repeat_customer: v.repeat || null,
-          why: v.whys.find(w => w.status === v.status)?.picks, why_in_their_words: v.purchaseReason,
-          why_before: v.whys.filter(w => w.status !== v.status).map(w => said({ status: statusLabel(w.status), on: w.on, why: w.picks, in_their_words: w.said })),
+          why: now?.picks, why_in_their_words: v.purchaseReason, why_recording: now?.voice && voiceTime(now.voice), why_ai_heard: now?.heard,
+          why_before: v.whys.filter(w => w !== now).map(w => said({ status: statusLabel(w.status), on: w.on, why: w.picks, in_their_words: w.said, recording: w.voice && voiceTime(w.voice), ai_heard: w.heard })),
           remarks: [v.remarks, v.purchaseRemarks].filter(Boolean).join(' · '), conversation_id: v.contactId,
         })),
         ...onPortal(ctx, '/leads/list', { v: 'visits', m: days.to.slice(0, 7) }),

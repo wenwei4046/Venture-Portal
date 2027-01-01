@@ -16,13 +16,18 @@ export const sourceLabel = (s: string) => VISIT_SOURCES.find(([k]) => k === s)?.
 export const statusLabel = (s: string) => VISIT_STATUSES.find(([k]) => k === s)?.[1] ?? s
 
 /** Why, of one status (2027-01-01, mig 20270101120000): what was pressed on the showroom's link, and what was written. `on`: the day, of a status
- *  the visit stands at no more. Lead View is handed the picks by their names of today; the link and its set-up as they are kept (`inWords`). */
-export interface VisitWhy { status: VisitStatus; on?: string; picks: string[]; said: string }
+ *  the visit stands at no more. Lead View is handed the picks by their names of today; the link and its set-up as they are kept (`inWords`).
+ *  `voice`: it was said aloud too (mig 20270101210000), so many seconds — heard on Marketing › Showroom Link › Customers alone. `heard`: what an
+ *  AI made of it, never mixed with what somebody typed. */
+export interface VisitWhy { status: VisitStatus; on?: string; picks: string[]; said: string; voice?: number; heard?: string }
 export const WHY_LABEL: Readonly<Record<VisitStatus, string>> = { follow_up: 'Why not yet', close_sales: 'Why they bought', not_buying: 'Why they did not buy' }
 /** What was written of a status when the visit last stood at it: words written for one are not said of another. */
 export const whySaid = (whys: readonly VisitWhy[], status: VisitStatus): string => whys.find(w => w.status === status)?.said ?? ''
-/** On one line: "价钱、还在比较 · 太太要一起来看". */
-export const whyLine = (w: VisitWhy | undefined): string => (w ? [w.picks.join('、'), w.said].filter(Boolean).join(' · ') : '')
+/** 18 → "0:18" */
+export const voiceTime = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds) % 60).padStart(2, '0')}`
+/** On one line: "价钱、还在比较 · 太太要一起来看 · Recording 0:18". */
+export const whyLine = (w: VisitWhy | undefined): string =>
+  (w ? [w.picks.join('、'), w.said, w.voice ? `Recording ${voiceTime(w.voice)}` : '', w.heard ? `AI heard: ${w.heard}` : ''].filter(Boolean).join(' · ') : '')
 
 export interface LeadVisit {
   id: string

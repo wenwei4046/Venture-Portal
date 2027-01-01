@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { SECTIONS, showroomFields, showroomWhys } from '@/test/showroom-fields'
-import { formPayload, type LogHome, type LogPage } from '@/lib/showroom-log/model'
+import { formPayload, type LogForm, type LogHome, type LogPage } from '@/lib/showroom-log/model'
 
-const calls = vi.hoisted(() => ({ logSignIn: vi.fn(), logSave: vi.fn(), logTeam: vi.fn() }))
+const calls = vi.hoisted(() => ({ logSignIn: vi.fn(), logSave: vi.fn(), logTeam: vi.fn(), logVoiceAsk: vi.fn(), logVoiceKept: vi.fn() }))
 vi.mock('@/lib/showroom-log/actions', () => calls)
+// The CRM's recorder: it asks the phone, listens, and hands back a file.
+const mic = vi.hoisted(() => ({ startVoice: vi.fn(), stopVoice: vi.fn(), cancelVoice: vi.fn() }))
+vi.mock('@/components/member/crm/shared/voice', async real => ({ ...await real<object>(), ...mic }))
 import ShowroomLog from './ShowroomLog'
 
 const page: LogPage = { shop: { id: 'PJ', name: '2990s PJ', house: '2990s', staff: [{ id: 'e', name: 'Elvis' }, { id: 'j', name: 'James' }] } }
-const home: LogHome = { today: '2026-12-30', from: '2026-12-16', me: 'Elvis', meId: 'e', staff: [{ id: 'e', name: 'Elvis' }, { id: 'j', name: 'James' }, { id: 'o', name: 'Other' }], shop: '2990s PJ', sections: SECTIONS, sales: { today: 990, mine: 2990, shop: 12500, orders: { mine: 2, shop: 5 }, visits: { mine: 8, shop: 0 }, brands: [], days: [], came: [] }, fields: showroomFields(["2990's"]), whys: [], brands: ["2990's"], products: [{ name: "[2990's] Sofa - Trrbu", category: 'Sofa' }, { name: "[2990's] Mattress - Akka S", category: 'Mattress' }], visits: [
+const home: LogHome = { today: '2026-12-30', from: '2026-12-16', me: 'Elvis', meId: 'e', staff: [{ id: 'e', name: 'Elvis' }, { id: 'j', name: 'James' }, { id: 'o', name: 'Other' }], shop: '2990s PJ', sections: SECTIONS, sales: { today: 990, mine: 2990, shop: 12500, orders: { mine: 2, shop: 5 }, visits: { mine: 8, shop: 0 }, brands: [], days: [], came: [] }, fields: showroomFields(["2990's"]), whys: [], voice: false, brands: ["2990's"], products: [{ name: "[2990's] Sofa - Trrbu", category: 'Sofa' }, { name: "[2990's] Mattress - Akka S", category: 'Mattress' }], visits: [
   { id: 'a', visitOn: '2026-12-29', name: 'Ana', phone: '0123456789', brand: "2990's", source: 'facebook', repeat: false, products: "[2990's] Sofa - Trrbu", remarks: '', priceOffered: null, status: 'follow_up', purchaseOn: null, orderNo: '', items: '', addOns: '', by: 'Elvis', sales: null, extra: {}, whys: [] }] }
 const figures = (name: string) => { fireEvent.click(screen.getByRole('button', { name: 'Performance' })); return [...within(screen.getByRole('region', { name })).getAllByRole('term')].map(d => `${d.textContent}|${d.nextSibling!.textContent}`) }
 const pick = (name: string, v: string) => fireEvent.change(screen.getByRole('combobox', { name }), { target: { value: v } })
@@ -314,5 +317,153 @@ describe('/v/<code>', () => {
     expect(screen.getByRole('checkbox', { name: /^Coffee table/ })).toBeChecked()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Mattress' }))
     expect(screen.getByRole('checkbox', { name: /^Trrbu/ })).toBeInTheDocument()
+  })
+})
+
+describe('why, said aloud', () => {
+  const asks: LogHome = { ...home, voice: true, whys: showroomWhys() }
+  const why = { status: 'follow_up' as const, picks: ['价钱'], said: '' }
+  const ana = { ...asks.visits[0], whys: [why] }
+  const PUT = { path: 'p.m4a', url: 'https://r2.test/p.m4a', headers: { 'content-type': 'audio/mp4' } }
+  const file = new File(['sound'], 'Voice note.m4a', { type: 'audio/mp4' })
+  const put = vi.fn()
+  const mics = () => screen.queryAllByRole('button', { name: /^Record/ }).length
+  const record = async () => { press(/^Record/); await screen.findByRole('group', { name: 'Recording' }); await act(async () => {}) }
+  const said = async () => { await record(); press('Stop'); await screen.findByRole('button', { name: /^Play the recording/ }) }
+  beforeEach(() => {
+    mic.startVoice.mockResolvedValue(null)
+    mic.stopVoice.mockResolvedValue(file)
+    put.mockResolvedValue(new Response(null, { status: 200 }))
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (String(url).startsWith('https://r2.test') ? put(url, init) : Response.json({ ads: null }))))
+    URL.createObjectURL = vi.fn(() => 'blob:said')
+    URL.revokeObjectURL = vi.fn()
+    calls.logSave.mockImplementation(async (_c: string, id: string, f: LogForm) => ({ ok: true, given: '', sales: null, visit: { ...ana, id, status: f.status, whys: [{ ...why, status: f.status, picks: f.whys[f.status as 'follow_up']?.picks ?? [] }, ...ana.whys.filter(w => w.status !== f.status)] } }))
+    calls.logVoiceAsk.mockResolvedValue({ ok: true, put: PUT })
+    calls.logVoiceKept.mockResolvedValue({ ok: true, visit: { ...ana, whys: [{ ...why, voice: 1 }] } })
+  })
+  it('has a mic only where its showroom takes recordings, and is never asked for', async () => {
+    render(<ShowroomLog code="x" page={page} home={{ ...asks, voice: false, visits: [ana] }} />)
+    press(/^Ana/)
+    expect([mics(), screen.getByRole('textbox', { name: '为什么还没买, in words' }).getAttribute('placeholder')]).toEqual([0, '想补充就写'])
+    cleanup()
+    render(<ShowroomLog code="x" page={page} home={{ ...asks, visits: [ana] }} />)
+    press(/^Ana/)
+    expect([mics(), screen.getByRole('textbox', { name: '为什么还没买, in words' }).getAttribute('placeholder')]).toEqual([1, '想补充就写，或按咪讲'])
+    pick('Status', 'close_sales')
+    expect(screen.getByRole('textbox', { name: '为什么买, in words' })).toHaveAttribute('placeholder', '讲 20 秒就好，或写一句')
+    pick('Status', 'follow_up')
+    press('Save')
+    await waitFor(() => expect(calls.logSave).toHaveBeenCalled())
+    expect(calls.logVoiceAsk).not.toHaveBeenCalled()
+  })
+  it('keeps the visit first, then sends what was said, and shows that there is one', async () => {
+    render(<ShowroomLog code="x" page={page} home={{ ...asks, visits: [ana] }} />)
+    press(/^Ana/)
+    await said()
+    expect([mics(), screen.getByRole('button', { name: 'Delete the recording' })]).toEqual([0, expect.anything()])
+    expect(calls.logVoiceAsk).not.toHaveBeenCalled()
+    press('Save')
+    expect(await screen.findByRole('button', { name: /^Ana\s+\(with a recording\)/ })).toBeInTheDocument()
+    // The form itself carries nothing of it.
+    expect(JSON.stringify(calls.logSave.mock.calls[0])).not.toMatch(/blob:|m4a|seconds/)
+    expect(calls.logVoiceAsk).toHaveBeenCalledWith('x', 'a', 'follow_up', { type: 'audio/mp4', size: 5, seconds: 1 })
+    expect(put).toHaveBeenCalledWith(PUT.url, expect.objectContaining({ method: 'PUT', body: file, headers: PUT.headers }))
+    expect(calls.logVoiceKept).toHaveBeenCalledWith('x', 'p.m4a')
+    expect([calls.logSave, calls.logVoiceAsk, put, calls.logVoiceKept].map(f => f.mock.invocationCallOrder[0])).toEqual([...[calls.logSave, calls.logVoiceAsk, put, calls.logVoiceKept].map(f => f.mock.invocationCallOrder[0])].sort((a, b) => a - b))
+    // Opened again: that there is one, and nothing to play, to take away or to add.
+    press(/^Ana/)
+    expect(screen.getByText('有录音 0:01')).toBeInTheDocument()
+    expect([mics(), screen.queryByRole('button', { name: /the recording/ }), document.querySelector('audio')]).toEqual([0, null, null])
+  })
+  it('loses no visit when the recording does not arrive, and sends it again', async () => {
+    put.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    render(<ShowroomLog code="x" page={page} home={{ ...asks, visits: [ana] }} />)
+    press(/^Ana/)
+    await said()
+    press('Save')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ana is saved.The recording is not.')
+    expect([calls.logSave.mock.calls.length, screen.queryByRole('button', { name: /with a recording/ })]).toEqual([1, null])
+    // Opened meanwhile: it is one a reason all the same.
+    press(/^Ana/)
+    expect([mics(), screen.getByText('录音还没存到 0:01')]).toEqual([0, expect.anything()])
+    press('Back')
+    calls.logVoiceAsk.mockResolvedValueOnce({ ok: false, reason: 'Too many recordings just now. Try again later.' })
+    press('Try again')
+    expect(await screen.findByText('Too many recordings just now. Try again later.')).toBeInTheDocument()
+    press('Try again')
+    expect(await screen.findByRole('button', { name: /^Ana\s+\(with a recording\)/ })).toBeInTheDocument()
+    expect([screen.queryByRole('alert'), calls.logSave.mock.calls.length]).toEqual([null, 1])
+  })
+  it('lets go of one that cannot be kept', async () => {
+    calls.logVoiceAsk.mockResolvedValue({ ok: false, reason: 'Recordings are not taken here any more.' })
+    render(<ShowroomLog code="x" page={page} home={{ ...asks, visits: [ana] }} />)
+    press(/^Ana/)
+    await said()
+    press('Save')
+    press(await screen.findByRole('button', { name: 'Leave the recording out' }).then(() => 'Leave the recording out'))
+    expect([screen.queryByRole('alert'), URL.revokeObjectURL]).toEqual([null, expect.anything()])
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:said')
+  })
+  it('belongs to the status it was made for', async () => {
+    render(<ShowroomLog code="x" page={page} home={{ ...asks, visits: [ana] }} />)
+    press(/^Ana/)
+    await record()
+    // Another status in the middle of it: it stops, and stays with its own.
+    pick('Status', 'not_buying')
+    await waitFor(() => expect(mic.stopVoice).toHaveBeenCalledTimes(1))
+    expect([mics(), screen.queryByRole('button', { name: /^Play the recording/ })]).toEqual([1, null])
+    press('只是看看')
+    press('Save')
+    await waitFor(() => expect(calls.logSave).toHaveBeenCalled())
+    expect(calls.logVoiceAsk).not.toHaveBeenCalled()
+  })
+  it('takes along what is still being said when Save is pressed', async () => {
+    render(<ShowroomLog code="x" page={page} home={{ ...asks, visits: [ana] }} />)
+    press(/^Ana/)
+    await record()
+    press('Save')
+    await waitFor(() => expect(calls.logVoiceKept).toHaveBeenCalled())
+    expect(mic.stopVoice).toHaveBeenCalledTimes(1)
+  })
+  it('stops by itself after a minute, or when the page is left for another', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      render(<ShowroomLog code="x" page={page} home={{ ...asks, visits: [ana] }} />)
+      press(/^Ana/)
+      await record()
+      expect(screen.getByRole('group', { name: 'Recording' })).toHaveTextContent('0:00 / 1:00')
+      await act(async () => { vi.advanceTimersByTime(59_000) })
+      expect(mic.stopVoice).not.toHaveBeenCalled()
+      await act(async () => { vi.advanceTimersByTime(1_400) })
+      expect(mic.stopVoice).toHaveBeenCalledTimes(1)
+      expect(await screen.findByRole('button', { name: 'Play the recording, 1:00' })).toBeInTheDocument()
+      press('Delete the recording')
+      await record()
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+      expect(mic.stopVoice).toHaveBeenCalledTimes(2)
+    } finally { Reflect.deleteProperty(document, 'hidden'); vi.useRealTimers() }
+  })
+  it('says how to let the mic in, and listens to nobody once the form is left', async () => {
+    mic.startVoice.mockResolvedValueOnce('Allow the microphone for this site to record a voice note.')
+    render(<ShowroomLog code="x" page={page} home={{ ...asks, visits: [ana] }} />)
+    press(/^Ana/)
+    press(/^Record/)
+    expect(await screen.findByText('Allow the microphone for this site to record a voice note.')).toBeInTheDocument()
+    // The phone is still asking when they go back.
+    let allow: (v: null) => void = () => {}
+    mic.startVoice.mockReturnValueOnce(new Promise(r => { allow = r }))
+    press(/^Record/)
+    press('Back')
+    mic.cancelVoice.mockClear()
+    await act(async () => { allow(null) })
+    expect(mic.cancelVoice).toHaveBeenCalled()
+    // A call that takes the mic away in the middle.
+    mic.stopVoice.mockRejectedValueOnce(new DOMException('inactive'))
+    press(/^Ana/)
+    await record()
+    press('Stop')
+    expect(await screen.findByText('The recording was cut off. Please record it again.')).toBeInTheDocument()
+    expect(mics()).toBe(1)
   })
 })

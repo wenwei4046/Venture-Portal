@@ -2,8 +2,10 @@
 
 import { cookies } from 'next/headers'
 import { guestClient } from '@/lib/guest/client'
+import { prepareUpload } from '@/lib/storage/server'
 import { homeFromRow, isLogCode, LOG_ID, visitFromRow, type LogFieldDef, type LogForm, type LogHome, type LogSales, type LogTeam, type LogVisit, formPayload, teamFromRow } from './model'
 import { LOG_COOKIE, LOG_COOKIE_OPTIONS, logToken } from './session'
+import { isSound, VOICE_BUCKET, VOICE_BYTES, VOICE_KINDS, VOICE_PATH, VOICE_SECONDS } from './voice'
 
 /**
  * The showroom link's calls (2026-12-30, mig 20261231090000). No portal sign-in: the link's code and a name picked open it (no PIN, on the owner's word), and
@@ -38,6 +40,37 @@ export async function logSave(code: string, id: string, form: LogForm, fields: L
   if (error) return refused(error, 'It could not be saved. Please try again.')
   const home = await guestClient().rpc('showroom_log_home', { p_code: code, p_token: await logToken() })
   return { ok: true, visit: visitFromRow(data), given: String((data as { for?: string }).for ?? ''), sales: home.error ? null : homeFromRow(home.data).sales }
+}
+
+/** That it was not kept the page says itself. */
+const NOT_KEPT = { ok: false, reason: '' } as const
+/** Why, said aloud (mig 20270101210000): its visit is saved already. Where the page puts the file — one place, for that file alone, good for minutes and
+ *  read back by nobody here; or, sent a second time, the visit that has it. */
+export async function logVoiceAsk(code: string, visit: string, status: string, take: { type: string; size: number; seconds: number }): Promise<LogDone<{ put: { path: string; url: string; headers: Record<string, string> } } | { visit: LogVisit }>> {
+  if (!isLogCode(code)) return CLOSED
+  const kind = VOICE_KINDS[String(take?.type)]
+  if (!LOG_ID.test(String(visit)) || !kind || !(take.size > 0 && take.size <= VOICE_BYTES)) return NOT_KEPT
+  const db = guestClient()
+  const { data, error } = await db.rpc('showroom_log_voice_ask', { p_code: code, p_token: await logToken(), p_visit: visit, p_status: String(status), p_kind: kind, p_seconds: Math.min(VOICE_SECONDS, Math.max(1, Math.round(Number(take.seconds)) || 1)) })
+  if (error) return refused(error, '')
+  const got = data as { path?: string; visit?: unknown }
+  if (!got.path) return { ok: true, visit: visitFromRow(got.visit) }
+  const plan = await prepareUpload(db, VOICE_BUCKET, { path: got.path, size: take.size, contentType: take.type })
+  return plan.ok && plan.backend === 'r2' ? { ok: true, put: { path: got.path, url: plan.url, headers: plan.headers } } : NOT_KEPT
+}
+/** It has arrived: looked at, whether it is sound at all, and kept with its visit. */
+export async function logVoiceKept(code: string, path: string): Promise<LogDone<{ visit: LogVisit }>> {
+  if (!isLogCode(code)) return CLOSED
+  if (!VOICE_PATH.test(String(path))) return NOT_KEPT
+  const db = guestClient()
+  // The database says it is a name it gave, and only then is the file store asked.
+  const awaited = await db.rpc('showroom_voice_awaited', { p_path: path })
+  if (awaited.error || awaited.data !== true) return NOT_KEPT
+  const { r2Get, r2Location } = await import('@/lib/storage/r2')
+  const file = await r2Get(r2Location(VOICE_BUCKET, path, false), 'bytes=0-15').catch(() => null)
+  if (!file?.ok || !isSound(new Uint8Array(await file.arrayBuffer()))) return NOT_KEPT
+  const { data, error } = await db.rpc('showroom_log_voice_kept', { p_code: code, p_token: await logToken(), p_path: path })
+  return error ? refused(error, '') : { ok: true, visit: visitFromRow(data) }
 }
 
 /** Everybody's figures at the link's showroom, each by name. */

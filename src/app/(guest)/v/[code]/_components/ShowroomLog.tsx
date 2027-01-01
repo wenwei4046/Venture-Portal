@@ -1,7 +1,7 @@
 'use client'
 
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { phoneText, type VisitWhy } from '@/lib/leads/visits'
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { phoneText, voiceTime, type VisitStatus, type VisitWhy } from '@/lib/leads/visits'
 import { Icon, type IconName } from '@/components/mkt/frame/icons'
 import { officeToday } from '@/lib/office-time'
 import { logSave, logSignIn, logTeam } from '@/lib/showroom-log/actions'
@@ -9,6 +9,7 @@ import { SOLD, asked, blankForm, brandLines, formOf, formProblem, inWords, isMas
 import { listed, nameIn, namesIn, shownProduct, typedName } from '@/lib/showroom-log/products'
 import Days, { dayWord, MONTH, plus, spanWord } from './Days'
 import { leave } from './leave'
+import { Say, sendVoice, useMic, type Mic, type Take } from './Voice'
 import s from './log.module.css'
 
 // /marketing/showroom/<name> — whoever walked into a showroom, logged by who served them (2026-12-30). On a phone one thing at a time: the customers,
@@ -27,6 +28,8 @@ export default function ShowroomLog({ code, page, home: first }: { code: string;
 // ── The customers and the form ──
 
 type Open = { id: string; was: LogVisit | null; form: LogForm }
+/** A recording whose visit is saved: on its way, or `lost` — why it did not arrive, in words where there are any. */
+type Sent = { visit: string; status: VisitStatus; name: string; take: Take; lost?: string }
 /** The brands with a look of their own: the mark stands for the name. */
 const HOUSES = [
   { id: 'carres', of: /^carress?$/i, word: /^carress?\b\s*/i, name: 'Carres', src: '/mkt/product/carres.webp', w: 560, h: 99 },
@@ -35,7 +38,7 @@ const HOUSES = [
 const ALL = 'all'
 const STATES = ['follow_up', 'close_sales', 'not_buying'] as const
 
-function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: string; shop: LogShop; /** Nothing is counted before this day. */ practice?: string; /** Whose customers and sales these are; null: no name picked yet. */ home: LogHome | null; said: string; onSaid: (why: string) => void; onHome: (h: LogHome | null) => void; }) {
+function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: string; shop: LogShop; /** Nothing is counted before this day. */ practice?: string; /** Whose customers and sales these are; null: no name picked yet. */ home: LogHome | null; said: string; onSaid: (why: string) => void; onHome: Dispatch<SetStateAction<LogHome | null>> }) {
   const [open, setOpen] = useState<Open | null>(null)
   // A new visit begins with who served: their name first, the form after it.
   const [asking, setAsking] = useState(false)
@@ -48,17 +51,29 @@ function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: strin
   const [see, setSee] = useState<'all' | (typeof STATES)[number]>('all')
   const [find, setFind] = useState('')
   const [moved, setMoved] = useState(false)
+  const [sent, setSent] = useState<Sent[]>([])
+  const unsent = sent.length > 0
   useEffect(() => {
     if (!done) return
     const t = window.setTimeout(() => setDone(''), 3500)
     return () => window.clearTimeout(t)
   }, [done])
   useEffect(() => {
-    if (!moved) return
+    if (!moved && !unsent) return
     const ask = (e: BeforeUnloadEvent) => e.preventDefault()
     window.addEventListener('beforeunload', ask)
     return () => window.removeEventListener('beforeunload', ask)
-  }, [moved])
+  }, [moved, unsent])
+  const letGo = (x: Sent) => { URL.revokeObjectURL(x.take.url); setSent(l => l.filter(y => y.take !== x.take)) }
+  /** After its visit, which is kept whatever comes of this. */
+  const send = async ({ lost, ...x }: Sent) => {
+    setSent(l => (lost === undefined ? [...l, x] : l.map(y => (y.take === x.take ? x : y))))
+    const r = await sendVoice(code, x.visit, x.status, x.take).catch(() => ({ ok: false as const, reason: '' }))
+    if (!r.ok) return setSent(l => l.map(y => (y.take === x.take ? { ...x, lost: r.reason } : y)))
+    letGo(x)
+    onHome(h => (h?.visits.some(v => v.id === x.visit) ? { ...h, visits: withVisit(h.visits, r.visit) } : h))
+    setOpen(o => (o?.id === x.visit ? { ...o, was: r.visit } : o))
+  }
   const leave = () => !moved || window.confirm('Leave without saving?')
   const names = shop.staff.map(x => [x.id, x.name] as const)
   /** That name's own page: their sales, their customers. */
@@ -147,6 +162,13 @@ function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: strin
         </div>
         {practice && officeToday() < practice ? <p className={s.practice}><Icon name="flag" />Practice · counted from {longDay(practice)}</p> : null}
         {said && !asking ? <p className={s.why} role="alert">{said}</p> : null}
+        {sent.filter(x => x.lost !== undefined).map(x => (
+          <p key={x.take.url} className={s.lost} role="alert">
+            <span>{x.name} is saved.<br />The recording is not.{x.lost ? <small>{x.lost}</small> : null}</span>
+            <button type="button" onClick={() => void send(x)}>Try again</button>
+            <button type="button" aria-label="Leave the recording out" title="Leave the recording out" onClick={() => letGo(x)}><Icon name="x" /></button>
+          </p>
+        ))}
         {team ? <Team team={team} span={span} onSpan={setSpan} onOpen={id => void swap(id)} /> : home ? (
           <>
             <div className={s.page} hidden={tab !== 'customers'}>
@@ -161,7 +183,7 @@ function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: strin
                   {rows.map(v => (
                     <li key={v.id}>
                       <button type="button" className={s.row} aria-current={open?.id === v.id || undefined} onClick={() => show(v)}>
-                        <b className={s.name}>{v.name}</b>
+                        <b className={s.name}>{v.name}{v.whys.some(w => w.voice) ? <><Icon name="mic" /><span className="sr-only"> (with a recording)</span></> : null}</b>
                         <i data-is={v.status}>{wordOf(fields, 'status', v.status)}</i>
                         <small className={s.what}>{[...namesIn(v.status === 'close_sales' && v.items ? v.items : v.products).map(p => nameIn(home.products, p)), ...(v.addOns ? [v.addOns] : [])].join(', ')}</small>
                         {v.sales ? <b className={s.sum}>{rm(v.sales)}</b> : null}
@@ -183,8 +205,14 @@ function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: strin
       <section className={s.stage} aria-label="Visit">
         {open && home ? (
           <Form
-            key={open.id} code={code} home={home} open={open} onMoved={setMoved} onBack={close} onOut={out} as={as} said={said}
-            onSaved={(v, sales, given) => { shut(); setDone(given ? `${v.name} is on ${given}’s list` : open.was ? `${v.name} is up to date` : `${v.name} is logged`); onHome({ ...home, sales: sales ?? home.sales, visits: given ? home.visits.filter(x => x.id !== v.id) : withVisit(home.visits, v) }); window.scrollTo(0, 0) }}
+            key={open.id} code={code} home={home} open={open} onMoved={setMoved} onBack={close} onOut={out} as={as} said={said} going={sent.filter(x => x.visit === open.id)}
+            onSaved={(v, sales, given, take) => {
+              shut()
+              setDone(given ? `${v.name} is on ${given}’s list` : open.was ? `${v.name} is up to date` : `${v.name} is logged`)
+              onHome(h => h && { ...h, sales: sales ?? h.sales, visits: given ? h.visits.filter(x => x.id !== v.id) : withVisit(h.visits, v) })
+              if (take) void send({ visit: v.id, status: v.status, name: v.name, take })
+              window.scrollTo(0, 0)
+            }}
           />
         ) : asking ? (
           <div className={s.form}>
@@ -197,7 +225,7 @@ function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: strin
           </div>
         ) : null}
       </section>
-      {done ? <p key={done} className={s.done} role="status">{done}</p> : null}
+      {done ? <p key={done} className={s.done} role="status">{done}</p> : sent.some(x => x.lost === undefined) ? <p className={s.done} data-stay="" role="status">Sending the recording…</p> : null}
     </main>
   )
 }
@@ -302,24 +330,27 @@ const Head = ({ name, onBack }: { name: string; onBack: () => void }) =>
 /** One taken off the list since stays with the visit that has it. */
 const withNow = (rows: readonly (readonly [string, string])[], now: string, word = now) => (!now || rows.some(r => r[0] === now) ? rows : [...rows, [now, word] as const])
 
-function Form({ code, home, open, as, said, onMoved, onBack, onSaved, onOut }: { code: string; home: LogHome; open: Open; as: (id: string) => Promise<LogHome | null>; said: string; onMoved: (m: boolean) => void; onBack: () => void; onSaved: (v: LogVisit, sales: LogSales | null, given: string) => void; onOut: (why: string) => void }) {
+function Form({ code, home, open, as, said, going, onMoved, onBack, onSaved, onOut }: { code: string; home: LogHome; open: Open; as: (id: string) => Promise<LogHome | null>; said: string; /** Recordings of this visit that are not with it yet. */ going: readonly Sent[]; onMoved: (m: boolean) => void; onBack: () => void; onSaved: (v: LogVisit, sales: LogSales | null, given: string, /** Said aloud, to go after it. */ take?: Take) => void; onOut: (why: string) => void }) {
   const [f, setF] = useState(open.form)
   const [bad, setBad] = useState<{ at: string | null; why: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const box = useRef<HTMLFormElement>(null)
+  const mic = useMic(f.status, () => onMoved(true))
   const set = (p: Partial<LogForm>) => { setF(x => ({ ...x, ...p })); setBad(null); onMoved(true) }
   const save = async () => {
     if (busy) return
     const no = formProblem(ready, home)
     if (no) {
+      void mic.stop()
       setBad(no)
       box.current?.querySelector(`[data-at="${no.at}"]`)?.scrollIntoView({ block: 'center' })
       return
     }
     setBusy(true)
     try {
+      const take = ready.status ? await mic.finish(ready.status) : undefined
       const r = await logSave(code, open.id, ready, home.fields)
-      if (r.ok) return onSaved(r.visit, r.sales, r.given)
+      if (r.ok) return onSaved(r.visit, r.sales, r.given, take)
       if (r.out) return onOut(r.reason)
       setBad({ at: null, why: r.reason })
     } catch { setBad({ at: null, why: NOT_SAVED }) } finally { setBusy(false) }
@@ -348,7 +379,7 @@ function Form({ code, home, open, as, said, onMoved, onBack, onSaved, onOut }: {
       case 'source': return <Choice {...p} rows={withNow(choices(''), f.source, wordOf(home.fields, 'source', f.source))} now={f.source} onPick={v => set({ source: v })} />
       case 'brand': return <Choice {...p} wide rows={withNow(choices(''), f.brand, wordOf(home.fields, 'brand', f.brand))} now={f.brand} onPick={v => set({ brand: v })} />
       case 'products': return <Products {...p} all={home.products} kinds={x.options.filter(o => !o.off)} now={f.products} onPick={products => set({ products })} other={f.productOther} onOther={productOther => set({ productOther })} />
-      case 'status': return <Choice {...p} wide rows={choices(f.status)} now={f.status} onPick={v => set({ status: v as LogForm['status'] })} />
+      case 'status': return <Choice {...p} wide rows={choices(f.status)} now={f.status} onPick={v => { void mic.stop(); set({ status: v as LogForm['status'] }) }} />
       case 'purchaseOn': return <Field {...p} must><input className={s.input} aria-required type="date" min={f.visitOn} max={home.today} value={f.purchaseOn} onChange={e => set({ purchaseOn: e.target.value })} /></Field>
       case 'orderNo': return text('orderNo', 40)
       case 'items': return (
@@ -362,7 +393,7 @@ function Form({ code, home, open, as, said, onMoved, onBack, onSaved, onOut }: {
     }
     if (isWhy(x.key) && f.status) {
       const { status } = f
-      return <Why {...p} options={x.options} now={f.whys[status] ?? { picks: [], said: '' }} hint={status === 'close_sales' ? '写一句就好' : '想补充就写'} onSay={w => set({ whys: { ...f.whys, [status]: w } })} before={inWords((open.was?.whys ?? []).filter(w => w.status !== status), home.whys)} fields={home.fields} today={home.today} />
+      return <Why {...p} options={x.options} now={f.whys[status] ?? { picks: [], said: '' }} status={status} mic={home.voice ? mic : null} kept={open.was?.whys.find(w => w.status === status)?.voice} going={going.find(x => x.status === status)?.take.seconds} onSay={w => set({ whys: { ...f.whys, [status]: w } })} before={inWords((open.was?.whys ?? []).filter(w => w.status !== status), home.whys)} fields={home.fields} today={home.today} />
     }
     const v = f.extra[x.key], now = typeof v === 'string' ? v : '', give = (n: string | string[]) => set({ extra: { ...f.extra, [x.key]: n } })
     if (x.kind === 'one') return <Choice {...p} rows={choices(now)} now={now} onPick={give} clear={!x.must} />
@@ -466,7 +497,7 @@ function Many({ options, now, onPick, ...p }: { name: string; at: string; why?: 
 }
 
 /** Why: its choices to press, several at once, then a line of their own words; under it what was said while the visit stood at another status. */
-function Why({ name, at, why, must, options, now, hint, onSay, before, fields, today }: { name: string; at: string; why?: string; must?: boolean; options: readonly LogOption[]; now: LogWhy; hint: string; onSay: (w: LogWhy) => void; before: readonly VisitWhy[]; fields: readonly LogFieldDef[]; today: string }) {
+function Why({ name, at, why, must, options, now, status, mic, kept, going, onSay, before, fields, today }: { name: string; at: string; why?: string; must?: boolean; options: readonly LogOption[]; now: LogWhy; status: VisitStatus; mic: Mic | null; kept?: number; going?: number; onSay: (w: LogWhy) => void; before: readonly VisitWhy[]; fields: readonly LogFieldDef[]; today: string }) {
   const { picks } = now, known = options.filter(o => !o.off || picks.includes(o.v))
   // One taken off the list since stays with the visit that has it.
   const rows = [...known, ...picks.filter(v => !known.some(o => o.v === v)).map(v => ({ v, label: v }))]
@@ -475,12 +506,13 @@ function Why({ name, at, why, must, options, now, hint, onSay, before, fields, t
       <span data-must={must ? '' : undefined}>{name}</span>
       <div className={s.chips}>{rows.map(o => <button key={o.v} type="button" aria-pressed={picks.includes(o.v)} onClick={() => onSay({ ...now, picks: picks.includes(o.v) ? picks.filter(v => v !== o.v) : [...picks, o.v] })}>{o.label}</button>)}</div>
       {why ? <em role="alert">{why}</em> : null}
-      <textarea className={s.input} rows={1} maxLength={500} aria-label={`${name}, in words`} placeholder={hint} value={now.said} onChange={e => onSay({ ...now, said: e.target.value })} />
+      <Say name={name} status={status} said={now.said} onSaid={said => onSay({ ...now, said })} mic={mic} kept={kept} going={going} />
       {before.map(w => (
         <p key={w.status} className={s.before}>
           <i data-is={w.status}>{wordOf(fields, 'status', w.status)}{w.on ? ` · ${dayWord(w.on, today)}` : ''}</i>
           {w.picks.length ? <span>{w.picks.join('、')}</span> : null}
           {w.said ? <q>{w.said}</q> : null}
+          {w.voice ? <small><Icon name="mic" />有录音 {voiceTime(w.voice)}</small> : null}
         </p>
       ))}
     </div>

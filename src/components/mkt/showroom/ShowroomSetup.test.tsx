@@ -3,13 +3,13 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type { Setup, SetupShop } from '@/lib/showroom-log/admin'
 import { SECTIONS, showroomFields, showroomWhys } from '@/test/showroom-fields'
 
-const calls = vi.hoisted(() => Object.fromEntries(['nameLogLink', 'setLogShop', 'saveLogStaff', 'saveLogProduct', 'showLogGood', 'addLogShop', 'nameLogShop', 'dropLogShop', 'saveLogField', 'orderLogFields', 'dropLogField', 'readLogCustomers', 'connectLogShop', 'dropLogStaff', 'dropLogProduct', 'saveLogSections'].map(n => [n, vi.fn()])))
+const calls = vi.hoisted(() => Object.fromEntries(['nameLogLink', 'setLogShop', 'saveLogStaff', 'saveLogProduct', 'showLogGood', 'addLogShop', 'nameLogShop', 'dropLogShop', 'saveLogField', 'orderLogFields', 'dropLogField', 'readLogCustomers', 'connectLogShop', 'dropLogStaff', 'dropLogProduct', 'saveLogSections', 'setLogVoice'].map(n => [n, vi.fn()])))
 vi.mock('@/lib/showroom-log/admin-actions', () => calls)
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/marketing/showroom', useSearchParams: () => new URLSearchParams() }))
 import ShowroomSetup from './ShowroomSetup'
 
 const shop = (id: string, name: string, brand: string, more: Partial<SetupShop> = {}): SetupShop => ({
-  id, name, brand, branch: id, sections: SECTIONS, sheet: true, mayDrop: false, log: 'link', slug: `at-${id.toLowerCase()}`, staff: [], products: [], ...more,
+  id, name, brand, branch: id, sections: SECTIONS, sheet: true, mayDrop: false, voice: false, log: 'link', slug: `at-${id.toLowerCase()}`, staff: [], products: [], ...more,
   fields: showroomFields(["2990's"]).flatMap(x => (x.key === 'status' ? [x, ...showroomWhys()] : [x])).map(x => ({ ...x, id: `${id}-${x.key}`, built: true, active: true, gone: false, answered: false })) })
 const setup: Setup = { perf: { brands: [{ code: '2990', name: '2990 Home' }, { code: 'CAR', name: 'Carres' }, { code: 'DC', name: 'Dreamcrafter' }], branches: [{ id: 'CKJ', name: 'Kelana Jaya', brand: 'CAR' }, { id: 'PJ', name: 'Petaling Jaya', brand: '2990' }] },
   brands: [{ id: 'm', name: '2990s mini', outlets: [], perf: '2990' }, { id: '29', name: '2990s', outlets: ['2990s Puchong'], perf: '2990' }, { id: 'ca', name: 'Carres', outlets: [], perf: 'CAR' }], shops: [
@@ -178,7 +178,7 @@ describe('Marketing › Showroom Link', () => {
   it('has why under the status, to be worded and chosen from as the branch likes, or not asked', async () => {
     render(<ShowroomSetup setup={setup} />)
     const names = within(screen.getByRole('group', { name: 'Result' })).getAllByRole('listitem').map(x => x.textContent)
-    expect(names).toEqual(['Status', '为什么还没买', '为什么买', '为什么不买', 'Remarks'])
+    expect(names).toEqual(['Status', '为什么还没买', '为什么买', '为什么不买', 'Voice, up to 1 minute', 'Remarks'])
     expect(screen.queryByRole('button', { name: 'Move 为什么买 up' })).toBeNull()
     press('Move Status down')
     await waitFor(() => expect(calls.orderLogFields.mock.calls[0][1].slice(-2)).toEqual(['CKJ-remarks', 'CKJ-status']))
@@ -209,5 +209,25 @@ describe('Marketing › Showroom Link', () => {
     expect(screen.getByRole('columnheader', { name: '为什么' })).toBeInTheDocument()
     type('Find a customer', '太太')
     expect(screen.getByText('1 customer')).toBeInTheDocument()
+  })
+  it('plays what a salesperson said, from its own address, and fetches nothing before', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async function (this: HTMLMediaElement) { fireEvent.play(this) })
+    calls.readLogCustomers.mockResolvedValue([{ id: 'a', visitOn: '2026-12-29', name: 'Ana', phone: '', brand: "2990's", source: 'xhs', repeat: false, products: '', remarks: '', priceOffered: null, status: 'close_sales', purchaseOn: '2026-12-29', orderNo: '', items: '', addOns: '', by: 'Elvis', sales: 1, extra: {},
+      whys: [{ status: 'close_sales', picks: ['优惠'], said: '', voice: 18 }, { status: 'follow_up', on: '2026-12-20', picks: ['还在比较'], said: '', voice: 7 }], voices: { close_sales: { path: 'one.m4a', heard: '送枕头就买' }, follow_up: { path: 'two.webm' } } }])
+    render(<ShowroomSetup setup={setup} />)
+    press('Customers')
+    expect((await screen.findAllByRole('button', { name: /^Play the recording/ })).map(b => [b.textContent, b.querySelector('audio')!.getAttribute('src'), b.querySelector('audio')!.getAttribute('preload')])).toEqual([['0:18', '/files/showroom-voice/one.m4a', 'none'], ['0:07', '/files/showroom-voice/two.webm', 'none']])
+    expect(screen.getByText('AI heard: 送枕头就买')).toBeInTheDocument()
+    press('Play the recording, 0:18')
+    expect([play.mock.instances.length, await screen.findByRole('button', { name: 'Pause the recording, 0:18' })]).toEqual([1, expect.anything()])
+    fireEvent.error(screen.getByRole('button', { name: 'Pause the recording, 0:18' }).querySelector('audio')!)
+    expect(screen.getByRole('alert')).toHaveTextContent('It could not be played')
+    play.mockRestore()
+  })
+  it('switches the mic on for one branch, where why is asked', async () => {
+    render(<ShowroomSetup setup={setup} />)
+    fireEvent.click(screen.getByRole('switch', { name: 'Voice' }))
+    await waitFor(() => expect(calls.setLogVoice).toHaveBeenCalledWith('CKJ', true))
+    expect(await screen.findByText('Why can be said aloud now')).toBeInTheDocument()
   })
 })
