@@ -93,6 +93,8 @@ describe('a job that fails as a whole', () => {
     expect(four.chip).toBe('4 of 19 steps')
     expect(four.affects).toContain('Salespeople. Nobody is told of a customer who waits, or of tomorrow’s visits.')
     expect(four.affects).not.toContain('nothing old is cleared')
+    // Nobody is not named beside somebody.
+    expect(four.affects).not.toContain('Nobody today')
     expect(fixes([job('hourly')], all(3))).toHaveLength(3)
   })
 })
@@ -104,10 +106,10 @@ describe('among what is to be fixed', () => {
 })
 
 describe('how each job stands', () => {
-  const states = (jobs: JobNow[], troubles: Trouble[] = [], known = true) => Object.fromEntries(jobRows({ ...said, jobs, troubles }, known).map(r => [r.key, r.state]))
+  const states = (jobs: JobNow[], troubles: Trouble[] = [], known = true) => Object.fromEntries(jobRows({ ...said, jobs, troubles }, known, at).map(r => [r.key, r.state]))
 
   it('is every job there is, in one order, whatever the watch has heard of', () => {
-    expect(jobRows(null, false).map(r => [r.name, r.state])).toEqual([
+    expect(jobRows(null, false, at).map(r => [r.name, r.state])).toEqual([
       ['Phone notifications', 'unknown'], ['Showroom sheets', 'unknown'], ['Lead View messages', 'unknown'], ['Lead follow-ups', 'unknown'], ['The Conts orders', 'unknown'], ['Hourly work', 'unknown'],
     ])
     const well = job('push')
@@ -121,8 +123,16 @@ describe('how each job stands', () => {
   it('says when it is next due, by the minute its last run began in', () => {
     const began = Date.UTC(2027, 0, 1, 3, 4, 31)
     expect(next(began, 5)).toBe(Date.UTC(2027, 0, 1, 3, 9))
-    const row = (over: Partial<JobNow>) => jobRows({ ...said, jobs: [job('push', { began, ...over })] }, true)[0].next
-    expect([row({}), row({ late: at })]).toEqual([next(began, 5), null])
+    const row = (over: Partial<JobNow>, now = began) => jobRows({ ...said, jobs: [job('push', { began, came: began, ...over })] }, true, now)[0]
+    expect([row({}).next, row({ late: at }).next]).toEqual([next(began, 5), null])
+  })
+
+  // After a long outage a job has its time anew; but what it did hours before says nothing of now.
+  it('once its next run is overdue it is not well by its last, though nobody blames it yet', () => {
+    const came = Date.UTC(2027, 0, 1, 3, 0, 40)
+    const how = (key: string, minutes: number) => jobRows({ ...said, jobs: [job(key, { began: came, came })] }, true, came + minutes * MIN).find(r => r.key === key)!
+    expect([how('push', 10).state, how('push', 10.1).state, how('hourly', 65).state, how('hourly', 66).state]).toEqual(['well', 'due', 'well', 'due'])
+    expect([how('push', 10).next, how('push', 11).next]).toEqual([next(came, 5), null])
   })
 
   it('in words', () => {

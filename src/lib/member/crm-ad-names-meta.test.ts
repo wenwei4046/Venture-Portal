@@ -127,6 +127,9 @@ describe('ad statuses from Ads Manager', () => {
       await refreshAdStatuses(client, 'T', (async (url: string) => (known(url) ? Response.json({ name: 'A', effective_status: 'ACTIVE' }) : new Response('{}', { status: 400 }))) as unknown as typeof fetch, undefined, e => wrong.push(e))
       return wrong
     }
+    const keyless = vi.fn()
+    await refreshAdStatuses(statusDb(['111111']).client, undefined, undefined, undefined, keyless)
+    expect(keyless).toHaveBeenCalledWith('not-set')
     const no = { code: '42883' }
     const two = () => statusDb(['111111', '222222']).client
     expect(await heard(two(), url => url.includes('/111111?'))).toEqual([])

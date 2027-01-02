@@ -134,7 +134,7 @@ export async function GET(request: Request) {
     if (files && (files.rowsWithoutFile || files.filesWithoutRow || files.stagedLeft)) console.info('R2 leftovers cleared', files)
     // IR SKU Master (mig 20261223110500 — the user, 2026-12-23: "应该是自动"): The Conts ERP's SKUs and selling prices, every
     // hour. Last and best effort: a failure leaves the list as it was. Counts only.
-    const conts = await run.step('conts-skus', autoSyncConts(db, 90_000)).catch((e: unknown) => { console.error('The Conts SKU sync failed', e instanceof Error ? e.message : 'unknown'); return null })
+    const conts = await run.step('conts-skus', autoSyncConts(db, 90_000, undefined, run.wrong('conts-skus'))).catch((e: unknown) => { console.error('The Conts SKU sync failed', e instanceof Error ? e.message : 'unknown'); return null })
     if (conts) console.info('The Conts SKUs synced', conts.total, 'gone', conts.gone)
     if (error || !data || !['complete', 'partial', 'skipped'].includes(data.status)) {
       // Log codes only. Never echo SQL errors, credentials or private rows.

@@ -7,8 +7,11 @@ import { contsConfigured, contsSkuRows } from "./erp";
  * the client it already holds. The same start → pages → finish as the button; it never touches IR's switches, categories or
  * typed prices. Null = not connected, or somebody's own sync is running. A run cut short marks nothing as gone.
  */
-export async function autoSyncConts(db: SupabaseClient, budgetMs: number, page: typeof contsSkuRows = contsSkuRows): Promise<{ total: number; gone: number } | null> {
-  if (page === contsSkuRows && !contsConfigured()) return null;
+export async function autoSyncConts(db: SupabaseClient, budgetMs: number, page: typeof contsSkuRows = contsSkuRows, wrong?: (error: unknown) => void): Promise<{ total: number; gone: number } | null> {
+  if (page === contsSkuRows && !contsConfigured()) {
+    wrong?.("not-set");
+    return null;
+  }
   const until = Date.now() + budgetMs;
   const call = async (name: string, args: Record<string, unknown>) => {
     const { data, error } = await db.rpc(name, args);

@@ -86,7 +86,10 @@ export async function nameAdsFromMeta(db: SupabaseClient, ids: string[], token: 
  * cannot see is skipped (the screens then go by its last lead). Never throws; answers how many statuses were kept.
  */
 export async function refreshAdStatuses(db: SupabaseClient, token: string | undefined, fetchImpl: typeof fetch = fetch, budgetMs?: number, wrong?: (error: unknown) => void): Promise<number> {
-  if (!token) return 0
+  if (!token) {
+    wrong?.('not-set')
+    return 0
+  }
   // Past `budgetMs` (2026-12-09) the rest wait for the next hour, so the sweep always finishes.
   const until = budgetMs ? Date.now() + budgetMs : Infinity
   try {

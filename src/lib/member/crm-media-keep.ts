@@ -136,7 +136,7 @@ export async function keepCustomerMedia(client: SupabaseClient, opts: { external
     }
     const rows = (Array.isArray(listed.data) ? listed.data : []) as KeepRow[]
     let kept = 0
-    // What our own side would not take. One odd file is its own trouble; three, where none was kept, are not (System Health's jobs).
+    // What our own side would not take (System Health's jobs). One is enough: after six tries it is given up, and is lost.
     const ours: unknown[] = []
     // A time budget (the hourly sweep shares its 60 s): no new file is started past it — what is left waits for the next run.
     const until = opts.budgetMs ? Date.now() + opts.budgetMs : Infinity
@@ -144,7 +144,7 @@ export async function keepCustomerMedia(client: SupabaseClient, opts: { external
       if (Date.now() >= until) break
       if (await keepOne(client, row, { ...opts, timeoutMs: Math.min(KEEP_TIMEOUT_MS, Math.max(1000, until - Date.now())), refused: error => ours.push(error) })) kept++
     }
-    if (!kept && ours.length >= 3) opts.wrong?.(ours[0])
+    if (!kept && ours.length) opts.wrong?.(ours[0])
     return { listed: rows.length, kept }
   } catch (error) {
     console.error('[crm-media keep] failed')

@@ -134,7 +134,7 @@ describe('a step that goes wrong', () => {
     await often(0, 1)
     await often(5, 2, { send: 'timeout' })
     expect(await told(11)).toMatchObject({ jobs: [{}, { wrong: 1 }], troubles: [] })
-    expect(await counted('push')).toEqual({ send: { times: 2, since: at(5), code: 'timeout' } })
+    expect(await counted('push')).toMatchObject({ send: { times: 2, since: at(5), code: 'timeout' } })
     await often(15, 3, { send: '57014' })
     expect((await told(26)).troubles).toEqual([{ id: 1, job: 'push', step: 'send', from: at(5), to: null, times: 5, code: '57014' }])
     await often(30, 1)
@@ -177,6 +177,17 @@ describe('a step that goes wrong', () => {
     expect((await told(26)).troubles).toMatchObject([{ step: 'send', to: at(25) }])
   })
 
+  it('and where nothing comes that would prove it well again, it is told for a day', async () => {
+    const reminders = (minute: number, how: string) => ran('push', minute, { send: how }, LIST, ['send'])
+    const card = async (minute: number) => (await told(minute)).troubles.find((t) => t.step === 'send')
+    await reminders(0, 'refused')
+    for (const minute of [700, 1435]) await reminders(minute, 'skipped')
+    expect(await card(1436)).toMatchObject({ to: null })
+    await reminders(1440, 'skipped')
+    expect(await card(1441)).toMatchObject({ from: at(0), to: at(0) })
+    expect(await counted('push')).toEqual({})
+  })
+
   it('two reports at once open one thing once, and one good run ends it', async () => {
     await often(0, 2, { send: 'timeout' })
     clock(at(10.1))
@@ -190,10 +201,22 @@ describe('a step that goes wrong', () => {
 
   it('one the job did not come to is neither well nor wrong', async () => {
     await often(0, 2, { send: 'timeout' })
-    await often(10, 3, { send: 'skipped' })
-    expect((await told(21)).troubles).toEqual([])
-    await often(25, 1, { send: 'timeout' })
-    expect((await told(26)).troubles).toMatchObject([{ from: at(0), times: 3 }])
+    await often(10, 2, { send: 'skipped' })
+    expect((await told(16)).troubles).toEqual([])
+    await often(20, 1, { send: 'timeout' })
+    expect((await told(21)).troubles).toMatchObject([{ from: at(0), times: 3 }])
+  })
+
+  // Three runs refused; then somebody's own write pushed what was left, and the job had nothing to send: the card stood for days.
+  it('what is tried again and is not there to do any more has been done: three runs without it, and it is over with the last that went wrong', async () => {
+    await often(0, 3, { send: 'refused' })
+    await often(15, 2, { send: 'skipped' })
+    expect((await told(21)).troubles).toMatchObject([{ step: 'send', to: null }])
+    await often(25, 1, { send: 'skipped' })
+    expect((await told(26)).troubles).toMatchObject([{ step: 'send', from: at(0), to: at(10) }])
+    // While it is still there, every other run has it: a refused notice waits five minutes.
+    for (const from of [30, 40, 50, 60]) await ran('push', from, { send: 'refused' }).then(() => ran('push', from + 5, { send: 'skipped' }))
+    expect((await told(66)).troubles).toMatchObject([{ from: at(30), to: null, times: 4 }, {}])
   })
 
   it('one the job no longer has is over', async () => {
@@ -235,7 +258,7 @@ describe('while Venture itself is down', () => {
     await often(5, 7, { send: 'PGRST002' })
     // Not counted, and not called well either.
     expect(await told(39)).toMatchObject({ jobs: [{ job: 'hourly', late: null }, { job: 'push', wrong: 1 }], troubles: [] })
-    expect(await counted('push')).toEqual({ send: { times: 1, since: at(0), code: 'timeout' } })
+    expect(await counted('push')).toMatchObject({ send: { times: 1, since: at(0), code: 'timeout' } })
     w.answers.db = WELL.db
     await w.minutes(3)
     // Back at 42. What is wrong still, is from then on.
@@ -262,8 +285,20 @@ describe('while Venture itself is down', () => {
     w.answers.web = late
     await w.minutes(10)
     w.answers.web = WELL.web
-    await w.minutes(3)
-    expect((await job('push', 28))!.late).toBe(at(17))
+    await w.minutes(19)
+    expect((await job('push', 28))!.late).toBe(at(15))
+  })
+
+  // Both fell together, and only the database came back: for four hours nothing of any job was counted.
+  it('each place by itself: with the sign-in still away, the database that is back holds nothing up', async () => {
+    await ran('push', 0)
+    w.answers.db = w.answers.auth = late
+    await w.minutes(10)
+    w.answers.db = WELL.db
+    await w.minutes(20)
+    expect((await job('push', 29))!.late).toBe(at(15))
+    await often(30, 3, { send: '57014' })
+    expect((await told(41)).troubles).toMatchObject([{ step: 'send', times: 3 }, { step: null }])
   })
 
   // Dead since 9:45, the hourly one was "well" for the time of a hiccup at 15:43 and an hour and a half after.
@@ -290,6 +325,20 @@ describe('while Venture itself is down', () => {
     expect((await told(41)).troubles).toMatchObject([{ step: 'send', times: 3 }, { step: null }])
   })
 
+  it('what it kept a job from says nothing of what was wrong before', async () => {
+    await often(0, 3, { send: 'refused' })
+    await w.minutes(12)
+    w.answers.db = late
+    await w.minutes(25)
+    await often(15, 4, { send: 'skipped' })
+    w.answers.db = WELL.db
+    await w.minutes(3)
+    await often(45, 2, { send: 'skipped' })
+    expect((await told(51)).troubles).toMatchObject([{ step: 'send', to: null }])
+    await often(55, 1, { send: 'skipped' })
+    expect((await told(56)).troubles).toMatchObject([{ step: 'send', to: at(10) }])
+  })
+
   it('what goes well meanwhile is over', async () => {
     await often(0, 3, { send: 'timeout' })
     w.answers.db = late
@@ -308,6 +357,13 @@ describe('while the watch itself stood still', () => {
     expect((await job('push', 51))!.late).toBeNull()
     await ran('push', 53)
     expect((await told(54)).troubles).toEqual([])
+  })
+
+  it('nor where a job is there before its own first minute back', async () => {
+    await w.minutes(10)
+    await ran('push', 8)
+    await ran('push', 50)
+    expect((await told(50)).troubles).toEqual([])
   })
 
   it('but one that was late before, or stays away afterwards, is', async () => {

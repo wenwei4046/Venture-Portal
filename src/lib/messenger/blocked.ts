@@ -63,7 +63,10 @@ async function blockedInFolder(pageId: string, token: string, folder: string, fe
  * refused, and where Meta answered for no Page at all.
  */
 export async function refreshMessengerBlocked(db: SupabaseClient, systemToken: string | undefined, fetchImpl: typeof fetch = fetch, budgetMs?: number, wrong?: (error: unknown) => void): Promise<number> {
-  if (!systemToken) return 0
+  if (!systemToken) {
+    wrong?.('not-set')
+    return 0
+  }
   let changed = 0
   let [asked, read] = [0, 0]
   const until = budgetMs ? Date.now() + budgetMs : Infinity

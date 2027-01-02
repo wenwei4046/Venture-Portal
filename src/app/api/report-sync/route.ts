@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { NextResponse } from 'next/server'
-import { notRead, syncAllSheets } from '@/lib/report/sheet-cron'
+import { syncAllSheets } from '@/lib/report/sheet-cron'
 import { begin } from '@/lib/system-health/check-in'
 
 export const runtime = 'nodejs'
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   }
   const run = begin('sheets')
   try {
-    const lines = await run.step('read', syncAllSheets({ wrong: run.wrong('read') }), got => got === null || (got.some(notRead) && 'not-read'))
+    const lines = await run.step('read', syncAllSheets({ wrong: run.wrong('read') }), got => got === null)
     if (lines === null) return NextResponse.json({ error: 'Sheet sync is not configured' }, { status: 503, headers })
     if (lines.length) {
       revalidatePath('/report')

@@ -38,6 +38,8 @@ vi.mock('@/lib/push/outbox', () => ({ flushPush: vi.fn(async () => { calls.push(
 vi.mock('@/lib/hiring/leftovers', () => ({ sweepHiringLeftovers: vi.fn(async () => ({ expired: 0, listed: 0, deleted: 0 })) }))
 vi.mock('@/lib/documentation/drive-bin-sweep', () => ({ sweepDataCenterBin: vi.fn(async () => ({ expired: 0, deleted: 0, orphans: 0 })) }))
 vi.mock('@/lib/member/crm-ad-names-meta', () => ({ refreshAdStatuses: vi.fn(async () => { calls.push('refreshAdStatuses'); return 0 }) }))
+vi.mock('@/lib/messenger/blocked', () => ({ refreshMessengerBlocked: vi.fn(async () => 0) }))
+vi.mock('@/lib/conts/auto-sync', () => ({ autoSyncConts: vi.fn(async () => null) }))
 vi.mock('@/lib/member/crm-media-keep', () => ({ keepCustomerMedia: vi.fn(async () => { calls.push('keepCustomerMedia'); return { listed: 0, kept: 0 } }) }))
 vi.mock('server-only', () => ({}))
 /** The watch outside Venture: not set up, as in every test that is not about it. */

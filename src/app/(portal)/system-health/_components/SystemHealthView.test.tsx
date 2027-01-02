@@ -220,9 +220,10 @@ describe('the portal’s own jobs', () => {
     tab(/Status/)
     expect(rows('Jobs')).toEqual([
       'Phone notificationsevery 5 minutesWell0.4 s11:0911:14',
-      'Showroom sheetsevery 5 minutesWell3.2 s11:0611:11',
-      'Lead View messagesevery 5 minutesFailing31 s11:0711:12',
-      'Lead follow-upsevery 5 minutesWell0.3 s11:0511:10',
+      // At 11:18: two that should have run again are not well by their last.
+      'Showroom sheetsevery 5 minutesOverdue3.2 s11:06—',
+      'Lead View messagesevery 5 minutesFailing31 s11:07—',
+      'Lead follow-upsevery 5 minutesOverdue0.3 s11:05—',
       'The Conts ordersevery 5 minutesFailed last time1.9 s11:0811:13',
       'Hourly workevery hourWell41 s11:0012:00',
     ])

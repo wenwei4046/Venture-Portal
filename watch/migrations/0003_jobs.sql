@@ -10,7 +10,7 @@ CREATE TABLE jobs (
   began   INTEGER,                       -- when that run began,
   ms      INTEGER,                       -- how long it took,
   wrong   INTEGER,                       -- and how many of its steps went wrong
-  failing TEXT NOT NULL DEFAULT '{}'     -- what is counted: each step that has not gone well since: how often in a row, since when, the last code
+  failing TEXT NOT NULL DEFAULT '{}'     -- what is counted: each step that has not gone well since: how often in a row, since when, last when, and its code
 ) WITHOUT ROWID;
 
 -- What went wrong for long enough to be a problem. Kept for good, as the outages are.
@@ -20,7 +20,7 @@ CREATE TABLE job_troubles (
   step       TEXT,                       -- NULL: the job itself did not come
   started_at INTEGER NOT NULL,           -- the first run that went wrong; or when it should have come
   opened_at  INTEGER NOT NULL,           -- when that had been enough
-  ended_at   INTEGER,                    -- the first run that went well again
+  ended_at   INTEGER,                    -- the first run that went well again; or the last that went wrong, where nothing was there to do since
   times      INTEGER,                    -- how many in a row went wrong
   code       TEXT                        -- what the last of them said
 );

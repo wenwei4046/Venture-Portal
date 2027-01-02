@@ -38,7 +38,8 @@ export interface Run<J extends JobKey> {
 export function begin<J extends JobKey>(job: J): Run<J> {
   const began = Date.now()
   const all = Object.entries(JOBS[job].steps as Readonly<Record<string, JobStep>>)
-  const steps: Record<string, string> = Object.fromEntries(all.map(([key]) => [key, 'not-reached']))
+  // What is tried once was not tried where the job never came to it: nothing of it is lost, and the step before it says what was wrong.
+  const steps: Record<string, string> = Object.fromEntries(all.map(([key, step]) => [key, step.once ? 'skipped' : 'not-reached']))
   // The first thing that goes wrong with a step is what it is told by.
   const note = (key: string, how: string) => {
     if (steps[key] === 'not-reached' || steps[key] === 'skipped' || (steps[key] === 'ok' && how !== 'skipped')) steps[key] = how
@@ -60,6 +61,7 @@ export function begin<J extends JobKey>(job: J): Run<J> {
     async done() {
       const open = door()
       if (!open) return
+      const until = Date.now() + TIMEOUT_MS
       const signal = AbortSignal.timeout(TIMEOUT_MS)
       const report = JSON.stringify({ job, began, ms: Date.now() - began, steps, once: all.filter(([, step]) => step.once).map(([key]) => key), every: PACES })
       // Once more where the way there broke: an hourly job is late once one report of its is lost. The watch knows a run by when it began.
@@ -81,7 +83,7 @@ export function begin<J extends JobKey>(job: J): Run<J> {
         } catch (error) {
           console.warn(`[system-health] the watch did not answer a report: ${error instanceof Error ? error.name : 'unknown'}`)
         }
-        if (last || signal.aborted) return
+        if (last || Date.now() + AGAIN_MS >= until) return
         await new Promise(go => setTimeout(go, AGAIN_MS))
       }
     },

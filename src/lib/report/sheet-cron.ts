@@ -2,7 +2,7 @@ import 'server-only'
 import { createServerClient } from '@supabase/ssr'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { outboxSecret } from '@/lib/push/outbox'
-import { NO_ROWS, readSheet, sheetRowsPayload } from './gsheet'
+import { readSheet, sheetRowsPayload } from './gsheet'
 
 /**
  * Every 5 minutes (vercel.json, 2026-12-10 — the owner: "要，加自动同步", then "改成 5 分钟"): each Google Sheet branch's sheet is read from
@@ -44,14 +44,12 @@ export async function sheetLinks(opts: { client?: SupabaseClient; secret?: strin
   }
 }
 
-/** A branch nobody has given an outlet: its sheet is not read. */
-const NO_OUTLET = 'no Lead View outlet'
-/** A sheet that Google would not give, or that is not one. Not read because of how things are set up is no failure. */
-export const notRead = (line: SheetSyncLine): boolean => !line.ok && line.reason !== NO_OUTLET && line.reason !== NO_ROWS
-
 export interface SheetSyncLine { branch: string; ok: boolean; added?: number; updated?: number; unchanged?: number; failed?: number; reason?: string }
 
-/** `wrong` is told what the database would not keep of a sheet that was read. */
+/**
+ * `wrong` is told that a sheet was not read, or what the database would not keep of it (System Health's jobs). A branch with no outlet, and a
+ * new sheet with nobody in it yet, are how things are set up.
+ */
 export async function syncAllSheets(opts: { client?: SupabaseClient; fetcher?: typeof fetch; secret?: string; wrong?: (error: unknown) => void } = {}): Promise<SheetSyncLine[] | null> {
   const secret = opts.secret ?? (await serverSecret())
   if (!secret) return null
@@ -62,9 +60,10 @@ export async function syncAllSheets(opts: { client?: SupabaseClient; fetcher?: t
   // One after the other: two sheets at a time would only race for the same minute.
   const out: SheetSyncLine[] = []
   for (const b of branches) {
-    if (!b.outlets?.length) { out.push({ branch: b.id, ok: false, reason: NO_OUTLET }); continue }
+    if (!b.outlets?.length) { out.push({ branch: b.id, ok: false, reason: 'no Lead View outlet' }); continue }
     const read = await readSheet(b.sheetUrl, b.outlets, opts.fetcher)
     if (!read.ok) {
+      if (!read.empty) opts.wrong?.('not-read')
       await db.rpc('report_sheet_save', { p_secret: secret, p_branch: b.id, p_rows: [], p_error: read.reason })
       out.push({ branch: b.id, ok: false, reason: read.reason })
       continue

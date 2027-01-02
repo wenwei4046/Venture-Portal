@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { notRead, sheetLinks, syncAllSheets } from './sheet-cron'
+import { sheetLinks, syncAllSheets } from './sheet-cron'
 
 // The showrooms' sheets by the server's own way (2026-12-27): whoever holds a link reads the customers in it, so no session is given one.
 
@@ -25,13 +25,14 @@ it('are none where the server has no secret or is refused: the sheets are not re
 })
 
 // 2 January 2027, System Health's jobs: a sheet that was read and not kept was told as one Google had not given.
-it('what the database would not keep of a sheet is told by its code; one with nothing in it yet is how things are', async () => {
-  const csv = (rows: string) => (async () => new Response('Date,Name,Phone\n' + rows, { headers: { 'content-type': 'text/csv' } })) as unknown as typeof fetch
+it('what was wrong with a sheet is told: Google, headings nobody knows, or what the database would not keep; a new one with nobody in it yet is how things are', async () => {
+  const csv = (rows: string, head = 'Date,Name,Phone') => (async () => new Response(`${head}\n${rows}`, { headers: { 'content-type': 'text/csv' } })) as unknown as typeof fetch
   const no = { code: '57014', message: 'canceling statement' }
   const client = { rpc: async (fn: string) => (fn === 'report_sheet_due' ? { data: [{ id: 'CKJ', sheetUrl: `https://docs.google.com/spreadsheets/d/${'a'.repeat(24)}/edit#gid=0`, outlets: [{ id: 'o', name: 'PJ' }] }], error: null } : { data: null, error: no }) } as unknown as SupabaseClient
-  const run = async (rows: string) => { const wrong = vi.fn(); const lines = await syncAllSheets({ client, secret: 's', fetcher: csv(rows), wrong }); return [lines!.map(notRead), wrong.mock.calls.flat()] }
-  expect(await run('1/1/2027,Ali,0123456789\n')).toEqual([[true], [no]])
-  expect(await run('')).toEqual([[false], []])
-  const gone = await syncAllSheets({ client, secret: 's', fetcher: (async () => new Response('', { status: 404 })) as unknown as typeof fetch })
-  expect(gone!.map(notRead)).toEqual([true])
+  const run = async (fetcher: typeof fetch) => { const wrong = vi.fn(); const lines = await syncAllSheets({ client, secret: 's', fetcher, wrong }); expect(lines).toMatchObject([{ branch: 'CKJ', ok: false }]); return wrong.mock.calls.flat() }
+  expect(await run(csv('1/1/2027,Ali,0123456789\n'))).toEqual([no])
+  expect(await run(csv(''))).toEqual([])
+  expect(await run(csv('1/1/2027,Ali,0123456789\n', 'Tarikh,Nama,Telefon'))).toEqual(['not-read'])
+  expect(await run(csv('1/1/2027,,\n'))).toEqual(['not-read'])
+  expect(await run((async () => new Response('', { status: 404 })) as unknown as typeof fetch)).toEqual(['not-read'])
 })

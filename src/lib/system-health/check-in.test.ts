@@ -115,6 +115,15 @@ describe('a job says that it ran', () => {
     expect([await steps('skipped'), await steps('skipped', 'ok'), await steps('ok', 'skipped'), await steps('refused', 'skipped'), await steps('refused', 'ok'), await steps('ok', 'refused')]).toEqual(['skipped', 'ok', 'ok', 'refused', 'refused', 'refused'])
     expect(told().once).toEqual(['follow-ups-sent'])
   })
+
+  // One hiccup of the database before anybody was looked up, and "the last try failed" stood for weeks.
+  it('what is tried once was not tried where the job broke off before it', async () => {
+    const { begin } = await load()
+    const run = begin('follow-ups')
+    await expect(run.step('follow-ups', Promise.reject({ code: '57014' }))).rejects.toEqual({ code: '57014' })
+    await run.done()
+    expect(told().steps).toEqual({ 'follow-ups': '57014', 'follow-ups-sent': 'skipped' })
+  })
 })
 
 describe('what an error is called', () => {

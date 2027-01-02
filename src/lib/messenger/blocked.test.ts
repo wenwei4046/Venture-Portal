@@ -48,6 +48,9 @@ describe('refreshMessengerBlocked tells whoever asks', () => {
     return [changed, wrong]
   }
   it('when no Page was answered for, and what the database refused: not one Page alone', async () => {
+    const keyless = vi.fn()
+    await refreshMessengerBlocked({} as SupabaseClient, undefined, undefined, undefined, keyless)
+    expect(keyless).toHaveBeenCalledWith('not-set')
     expect(await heard(() => res({ data: [] }))).toEqual([2, []])
     expect(await heard(url => (url.includes('/222/') ? res({}, false) : res({ data: [] })))).toEqual([1, []])
     expect(await heard(() => res({}, false))).toEqual([0, ['no-answer']])

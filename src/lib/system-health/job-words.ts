@@ -15,6 +15,8 @@ const paceZh = (every: number): string => (every === 60 ? '每小时' : every % 
 /** 0.4 s · 41 s · 2 min */
 export const took = (ms: number): string => (ms < 10_000 ? `${(ms / 1000).toFixed(1)} s` : ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / MINUTE)} min`)
 
+/** So many minutes more than its pace, for a run that takes long: then it is overdue. */
+const GRACE = 5
 /** When it is next due: its pace after the minute its last run began in. */
 export const next = (began: number, every: number): number => (Math.floor(began / MINUTE) + every) * MINUTE
 
@@ -110,10 +112,12 @@ const MANY = 3
 function allFailing(list: readonly Failing[], j: JobNow | undefined, job: Job, at: number, today: number): Fix {
   const of = Object.keys(job.steps).length
   const from = Math.min(...list.map(t => t.from))
+  const whom = only(list.map(t => t.is.affects))
+  const hurts = (words: string) => !words.startsWith('Nobody today')
   return {
     key: `job-${list[0]!.job}`, title: `${job.name}: failing`, chip: `${list.length} of ${of} steps`, tone: 'alert', since: from,
     why: only(list.map(t => codeWords(t.code))),
-    affects: list.length === of ? job.affects : only(list.map(t => t.is.affects)).join(' '),
+    affects: list.length === of ? job.affects : (whom.some(hurts) ? whom.filter(hurts) : whom).join(' '),
     press: TO_DO,
     evidence: [{ what: job.name, words: [`runs ${pace(job.every)}`, ...lastRan(j, today)].join(' · ') }, { what: 'Failing', words: list.map(t => `${t.is.name} (${t.code ?? 'no code'})`).join(', ') }],
     prompt: promptOf(job, list.map(t => t.step), `${job.name}，${of} 小步里有 ${list.length} 步失败`, from, at,
@@ -150,17 +154,21 @@ export function jobHistory(troubles: readonly Trouble[]): (Trouble & { to: numbe
   }).sort((a, b) => b.from - a.from)
 }
 
-export type JobState = 'unknown' | 'none' | 'late' | 'failing' | 'missed' | 'well'
-/** Each job there is, in the list's order, and how it stands. `known`: the reading is good, and so are its words. */
-export function jobRows(said: Said | null, known: boolean): { key: JobKey; name: string; every: number; state: JobState; wrong: number; of: number; ms: number | null; ran: number | null; next: number | null }[] {
+export type JobState = 'unknown' | 'none' | 'late' | 'due' | 'failing' | 'missed' | 'well'
+/**
+ * Each job there is, in the list's order, and how it stands `at` that time. `known`: the reading is good, and so are its words. One whose next
+ * run is overdue is not called well by its last, though nobody blames it yet: after an outage it was so for an hour and a half.
+ */
+export function jobRows(said: Said | null, known: boolean, at: number): { key: JobKey; name: string; every: number; state: JobState; wrong: number; of: number; ms: number | null; ran: number | null; next: number | null }[] {
   return (Object.keys(JOBS) as JobKey[]).map(key => {
     const { name, every, steps } = JOBS[key]
     const j = said?.jobs.find(x => x.job === key)
     const open = said?.troubles.filter(t => t.job === key && t.to === null && t.step !== null).length ?? 0
-    const state: JobState = !known ? 'unknown' : !j || j.came === null ? (j?.late ? 'late' : 'none') : j.late !== null ? 'late' : open ? 'failing' : j.wrong ? 'missed' : 'well'
+    const overdue = !!j?.came && at > j.came + (j.every + GRACE) * MINUTE
+    const state: JobState = !known ? 'unknown' : !j || j.came === null ? (j?.late ? 'late' : 'none') : j.late !== null ? 'late' : open ? 'failing' : overdue ? 'due' : j.wrong ? 'missed' : 'well'
     return {
       key, name, every, state, wrong: open || (j?.wrong ?? 0), of: Object.keys(steps).length, ms: j?.ms ?? null, ran: j?.began ?? null,
-      next: known && j?.began && j.late === null ? next(j.began, j.every) : null,
+      next: known && j?.began && j.late === null && !overdue ? next(j.began, j.every) : null,
     }
   })
 }

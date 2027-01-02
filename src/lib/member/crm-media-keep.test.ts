@@ -141,7 +141,7 @@ describe('keeping what a delivery brought, and the sweep', () => {
   })
 
   // 2 January 2027: with R2 refusing every one of them it said nothing, and after six tries a file is not tried again.
-  it('tells whoever asks when our own side took none of three and more: not one odd file, nor one Meta has let go', async () => {
+  it('tells whoever asks when our own side took none: one is enough, for it is lost in the end — not one Meta has let go', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `${M.slice(0, -1)}${i}`, contactId: C, mediaUrl: 'https://cdn.fbsbx.com/a' }))
     const heard = async (n: number, more: object, status = 200) => {
@@ -151,7 +151,7 @@ describe('keeping what a delivery brought, and the sweep', () => {
     }
     const upload = { upload: { error: { message: 'no', status: 502 } } }
     expect(await heard(3, upload)).toEqual(['not-copied'])
-    expect(await heard(2, upload)).toEqual([])
+    expect(await heard(1, upload)).toEqual(['not-copied'])
     expect(await heard(3, { keep: { data: null, error: { code: '42883' } } })).toEqual([{ code: '42883' }])
     expect(await heard(3, {}, 404)).toEqual([])
     expect(await heard(3, {})).toEqual([])

@@ -29,7 +29,8 @@ export async function GET(request: Request) {
   const run = begin('follow-ups')
   try {
     const result = await run.step('follow-ups', sendLeadFollowUps(adminClient() as unknown as SupabaseClient, token, Date.now() + 240_000, undefined, run.wrong('follow-ups')))
-    run.say('follow-ups-sent', result.sent ? 'ok' : result.failed ? 'refused' : 'skipped')
+    // One or two whom Meta would not take are theirs: of three and more, one goes.
+    run.say('follow-ups-sent', result.sent ? 'ok' : result.failed >= 3 ? 'refused' : 'skipped')
     if (result.due) console.info('Lead follow-up', JSON.stringify(result))
     return NextResponse.json({ ok: true, ...result }, { headers })
   } catch (e) {

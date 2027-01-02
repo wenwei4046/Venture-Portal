@@ -16,6 +16,8 @@ export const patience = (every: number) => (often(every) ? 3 : 1.5) * every * MI
 export const enough = (every: number) => (often(every) ? 3 : 2)
 /** The watch itself stood still: no minute for longer than this. */
 const STILL = 5
+/** What was tried once, and failed, is told for this long after: nothing may come that proves it well again. */
+const DAY = 1440 * MINUTE
 
 // ── A report ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -64,6 +66,9 @@ function readReport(text: string, now: number): Report | null {
 interface Failing {
   times: number
   since: number
+  /** The last run that went wrong, and how many since had nothing to do. */
+  last: number
+  idle: number
   code: string
 }
 interface JobRow {
@@ -94,10 +99,10 @@ interface Stop {
 
 const JOBS = 'SELECT * FROM jobs ORDER BY job'
 const OPEN = 'SELECT * FROM job_troubles WHERE ended_at IS NULL ORDER BY id DESC'
-/** When the portal or its database was down: what goes on, and of the last few. The sign-in alone holds no job up. */
-const STOPS = `SELECT started_at AS "from", closed_at AS "to" FROM (
+/** When the portal or its database was down: what goes on, and of the last few. Each by itself: a sign-in that stays away holds no job up. */
+const STOPS = `SELECT i.started_at AS "from", p.ended_at AS "to" FROM (
     SELECT * FROM (SELECT * FROM incidents WHERE closed_at IS NULL) UNION SELECT * FROM (SELECT * FROM incidents ORDER BY id DESC LIMIT 10)
-  ) i WHERE EXISTS (SELECT 1 FROM incident_places p WHERE p.incident_id = i.id AND p.place IN ('web', 'db')) ORDER BY started_at`
+  ) i CROSS JOIN incident_places p ON p.incident_id = i.id WHERE p.place IN ('web', 'db') ORDER BY i.started_at`
 
 /**
  * Since when a job should have come and did not, and when that had been long enough; null while it may still come. What held it up is not
@@ -119,8 +124,10 @@ async function lateFor(db: D1Database, job: JobRow, stops: readonly Stop[], now:
   const seems = late(job, stops, now)
   if (!seems) return null
   const { results } = await db.prepare('SELECT minute FROM runs WHERE minute >= ? ORDER BY minute LIMIT 200').bind(Math.floor((job.came ?? job.since) / MINUTE) - 1).all<{ minute: number }>()
-  const still = results.flatMap(({ minute }, i): Stop[] => {
-    const before = results[i - 1]?.minute ?? minute
+  // And now, should its next minute not have come yet: a job may be there first.
+  const minutes = results.length && results.length < 200 ? [...results.map((r) => r.minute), Math.floor(now / MINUTE)] : results.map((r) => r.minute)
+  const still = minutes.flatMap((minute, i): Stop[] => {
+    const before = minutes[i - 1] ?? minute
     return minute - before > STILL ? [{ from: before * MINUTE, to: minute * MINUTE }] : []
   })
   return still.length ? late(job, [...stops, ...still].sort((a, b) => a.from - b.from), now) : seems
@@ -167,16 +174,22 @@ export async function takeReport(request: Request, env: Env, now: number): Promi
   const mine = all.filter((t) => t.job === said.job)
   for (const [step, how] of Object.entries(said.steps)) {
     const trouble = mine.find((t) => t.step === step)
+    const once = said.once.includes(step)
     const so = Object.hasOwn(before, step) ? before[step] : undefined
     if (how === 'ok') {
       if (trouble) end(trouble.id, said.began)
     } else if (how === 'skipped' || down) {
-      // Nothing to do this time, or Venture itself is down: that says nothing of the step.
-      if (so) failing[step] = so
+      // Nothing to do this time, or Venture itself is down: that says nothing of the step. But what failed and is tried again would have been
+      // there to do: so many runs without it, and somebody else has done it. What is tried once has had its day.
+      if (!so) continue
+      const idle = so.idle + (down ? 0 : 1)
+      const over = !down && (once ? said.began - so.last >= DAY : idle >= enough(every))
+      if (!over) failing[step] = { ...so, idle }
+      else if (trouble) end(trouble.id, so.last)
     } else {
-      const f = (failing[step] = { times: so ? so.times + (twice ? 0 : 1) : 1, since: so?.since ?? said.began, code: how })
+      const f = (failing[step] = { times: so ? so.times + (twice ? 0 : 1) : 1, since: so?.since ?? said.began, last: said.began, idle: 0, code: how })
       if (trouble) writes.push(db.prepare('UPDATE job_troubles SET times = ?, code = ? WHERE id = ?').bind(f.times, how, trouble.id))
-      else if (f.times >= (said.once.includes(step) ? 1 : enough(every))) open(step, f.since, now, null, f.times, how)
+      else if (f.times >= (once ? 1 : enough(every))) open(step, f.since, now, null, f.times, how)
     }
   }
   // A step the job no longer has.
