@@ -54,6 +54,17 @@ describe('what is sent', () => {
     // The same photos read again, with an address of the day: nothing to send.
     expect(productPatch({ ...was, photos }, { ...was, photos: photos.map(p => ({ ...p, size: 10, by: 'Siti' })) })).toEqual({})
   })
+  // 2027-01-02, mig 20270110100000: put up here alone, it goes by itself.
+  it('the photo its POS shows: alone, or that it has none; nothing a tablet reads moves with it', () => {
+    const was = { ...fields(), posPhoto: { id: 'f1', path: 'product/f1/front.jpg', preview: 'product/f1/small.jpg', name: 'a.jpg', mime: 'image/jpeg', size: 9, by: 'Mei', at: '2027-01-02' } }
+    const to = { id: 'f2', path: 'product/f2/front.jpg', name: 'b.jpg', mime: 'image/jpeg' }
+    expect([productPatch(was, { ...was, posPhoto: to }), productPatch(was, { ...was, posPhoto: null }), productPatch(was, { ...was, posPhoto: { ...was.posPhoto, by: 'Siti' } })]).toEqual([{ posPhoto: { id: 'f2', path: 'product/f2/front.jpg', name: 'b.jpg' } }, { posPhoto: null }, {}])
+    expect([moves({ posPhoto: null }, true), moves({ posPhoto: null }, false)]).toEqual([false, false])
+    // Two at once: the one who changed it has it; somebody who did not takes theirs.
+    const theirs = { ...was, posPhoto: { ...to, id: 'f3' } }
+    expect([rebaseProduct({ ...was, posPhoto: to }, was, theirs).posPhoto?.id, rebaseProduct(type(was, 'seat', 'Soft'), was, theirs).posPhoto?.id]).toEqual(['f2', 'f3'])
+    expect([undone({ ...was, posPhoto: to }, was, false).posPhoto?.id, 'posPhoto' in undone(type(was, 'seat', 'Soft'), was, false)]).toEqual(['f1', false])
+  })
   it('a name left empty is not sent', () => {
     const was = fields()
     expect(productPatch(was, { ...was, name: '  ', kind: 'DINING' })).toEqual({ kind: 'DINING' })

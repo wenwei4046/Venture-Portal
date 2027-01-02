@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { sampleProduct, sampleShop, SERIES_IDS, type Row } from '@/test/mkt-sample-products'
 import {
-  aiCard, arrange, askOf, BRANDS, brandOf, factsOf, faceOf, filled, homesOf, homeWords, isOf, kindName, kindsOf, knownOf, laid, leadOf, lookOf, meantBy, otherPrice, priceFigure, priceWords, productFromRow, productHref,
+  aiCard, arrange, askOf, BRANDS, brandOf, factsOf, faceOf, filled, homesOf, homeWords, isOf, kindName, kindsOf, knownOf, laid, leadOf, lookOf, meantBy, otherPrice, photoWords, priceFigure, priceWords, productFromRow, productHref,
   rowOf, rowsSeen, seriesPrice, shopFromRow, shortSeries, shownNow, specsOf, tabletWords, tileOf, titleSize, toldIn, toldOf, twoOf, waits, wordFor, type ProductDoc, type Series, type Shown,
 } from './stories'
 
@@ -95,9 +95,17 @@ describe('its face', () => {
     expect(faceOf(doc('Annsa', { photos, hero: null }))?.id).toBe('a')
     expect(faceOf(doc('Annsa', { photos: [], hero: null }))).toBeNull()
   })
-  it('a list says of it what it says of itself', () => {
+  it('a list says of it what it says of itself: of 2990’s the photo its POS shows, or none; of one typed here its main photo', () => {
     const d = doc('2392')
-    expect(rowOf(d)).toEqual({ ...shop.rows.find(r => r.name === '2392'), face: d.face })
+    expect(rowOf(d)).toEqual({ ...shop.rows.find(r => r.name === '2392'), face: d.posPhoto })
+    expect([d.face?.id, d.posPhoto?.id, rowOf(doc('2392', { posPhoto: null })).face]).toEqual(['p1', 'front', null])
+    const cody = productFromRow(sampleProduct('carres', 'Cody', { photos, hero: 'b' }))!
+    expect([cody.posPhoto, rowOf(cody).face?.id]).toEqual([null, 'b'])
+  })
+  it('where the photo its POS shows is: on its way, silent, there', () => {
+    const at = (posPhotoIs: unknown) => photoWords(doc('2392', { posPhotoIs }), t => t.slice(11, 16))
+    expect([at(null), at({ in: true, asked: '', quiet: true }), at({ in: false, asked: '2026-12-26T14:02:00+08:00', quiet: false }), at({ in: false, asked: '2026-12-26T14:02:00+08:00', quiet: true }), at({ in: false, asked: null, quiet: true })])
+      .toEqual([null, null, { words: 'Photo on its way' }, { words: 'Photo not in the POS yet', tip: 'Last asked 14:02' }, { words: 'Photo not in the POS yet' }])
   })
 })
 

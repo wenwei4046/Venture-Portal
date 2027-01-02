@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 // The handoff's own products (docs/design_handoff_marketing_view_v2/design/Product.dc.html: 2990's models and Carres's as they
 // stood on 25 December, the one story told so far, the three series), answered as the database answers them — mkt_product_list()
-// and mkt_product(), migs 20261227110000, 20261227223000 and 20261231070000 — so that a page drawn with them can be held against pictures 15a–15f and
+// and mkt_product(), migs 20261227110000, 20261227223000, 20261231070000 and 20270110100000 (each of 2990's has its photo in the POS, the design's one of it) — so that a page drawn with them can be held against pictures 15a–15f and
 // 18k. A picture keeps the name of the design's own.
 
 export type Row = Record<string, unknown>
@@ -55,6 +55,10 @@ const items = (): Row[] => [['about', 'About', 'p1'], ['featured', 'Featured', n
 })
 const shots = (l: Line, from?: string): Row[] => (l[5] ? [{ id: 'p1', pos: 'main', url: picture(l[5], from), mime: 'image/webp' }] : [])
 
+/** The one its POS shows, there since the day these products are of. */
+const front = (brand: '2990' | 'carres', l: Line, from?: string): Row =>
+  (brand === '2990' && l[5] ? { posPhoto: { id: 'front', url: picture(l[5], from), mime: 'image/webp' }, posPhotoIs: { in: true, at: '2026-12-25T09:00:00+08:00', asked: '2026-12-25T10:00:00+08:00', quiet: false } } : { posPhoto: null, posPhotoIs: null })
+
 const lineOf = (brand: '2990' | 'carres', l: Line): Row => {
   const told = brand === '2990' && l[1] === TOLD
   return {
@@ -79,6 +83,6 @@ export function sampleProduct(brand: '2990' | 'carres', name: string, change: Ro
   const told = line.told === true
   return {
     ...line, options: brand === 'carres' ? options([]) : options(l[7]), items: told ? items() : [], secs: null, rows: null, off: [], photos: shots(l, from), hero: l[5] ? 'p1' : null, homes: [], homesOn: true, warranty: '',
-    telling: brand === 'carres' ? `telling-${name}` : '', kept: [], by: null, at: null, pos: told ? { seen: 'seen-1', at: '2026-12-22T16:20:00+08:00', same: false } : null, ...change,
+    telling: brand === 'carres' ? `telling-${name}` : '', kept: [], by: null, at: null, pos: told ? { seen: 'seen-1', at: '2026-12-22T16:20:00+08:00', same: false } : null, ...front(brand, l, from), ...change,
   }
 }

@@ -39,6 +39,12 @@ describe('saveMktProduct', () => {
     // Anything else is no word of ours.
     expect(await sent('drop table')).toEqual([{}, 0])
   })
+  it('the photo its POS shows, and that it has none', async () => {
+    const photo = { id: PHOTO, path: `product/${PHOTO}/front.jpg` }
+    await save({ posPhoto: photo })
+    await save({ posPhoto: null })
+    expect(mocks.rpc.mock.calls.map(c => c[1].p_patch)).toEqual([{ posPhoto: photo }, { posPhoto: null }])
+  })
   it('a price goes nowhere: it is the POS’s to say', async () => {
     await save({ price: '1', items: [] } as never)
     expect(mocks.rpc.mock.calls[0][1].p_patch).toEqual({ items: [] })

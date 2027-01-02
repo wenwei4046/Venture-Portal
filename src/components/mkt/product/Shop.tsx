@@ -9,13 +9,14 @@ import { useDrop, useMenu, type DropItem } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { pressIfStill } from '../frame/press'
-import { Mark, Pic, Search, seriesList, SeriesPick } from './parts'
+import { Mark, Pic, PicButton, Search, seriesList, SeriesPick } from './parts'
 import { srcOf } from './photo'
 import s from './shop.module.css'
 
 // A brand's products (note 15): its series on top, each in its own colours — press one and only its products are left, drop a
 // product on it and it is in it —; the kinds and how far each product is, to narrow them; then the products, the ones with the
-// most to show first, those turned off in the POS apart. Cards, or a list whose heads sort.
+// most to show first, those turned off in the POS apart. Cards, or a list whose heads sort. Their pictures are the ones the POS shows: one
+// it has none of is pressed for its photo.
 
 export type Sort = 'name' | 'kind' | 'series' | 'skus' | 'is'
 /** How the list stands: kept while a product opened from it is on screen. */
@@ -27,7 +28,7 @@ const HEADS: readonly { v: Sort; name: string }[] = [{ v: 'name', name: 'Product
 const STANDS: readonly Is[] = ['none', 'draft', 'live']
 const byName = (a: ProductRow, b: ProductRow) => a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' })
 
-export default function Shop({ brand, shop, look, onLook, can, band, deliveries, onOpen, onPoint, onSeries, onPut, onNewSeries, onAddTo, onNew, onWarranty, menu }: {
+export default function Shop({ brand, shop, look, onLook, can, band, deliveries, onOpen, onPoint, onSeries, onPut, onNewSeries, onAddTo, onNew, onWarranty, photo, menu }: {
   brand: Brand
   /** With the series just begun in this window among its own. */
   shop: ShopData
@@ -51,6 +52,8 @@ export default function Shop({ brand, shop, look, onLook, can, band, deliveries,
   onNew: (() => void) | null
   /** What each kind is covered for. */
   onWarranty: () => void
+  /** What can be done with a product's photo in its POS, and whether one is on its way; null: nothing. */
+  photo: { busy: (key: string) => boolean; lines: (r: ProductRow) => DropItem[] } | null
   /** What can be done to a product, on a right click. */
   menu: (r: ProductRow) => DropItem[]
 }) {
@@ -127,6 +130,8 @@ export default function Shop({ brand, shop, look, onLook, can, band, deliveries,
     onClick: (e: MouseEvent<HTMLElement>) => { if (!(e.target instanceof Element && e.target.closest('button:not([data-open])'))) onOpen(r) },
   })
   const nameOf = (r: ProductRow) => <button type="button" className={s.name} data-open="" title={r.name} onFocus={() => onPoint(r)}>{r.name}</button>
+  const picOf = (r: ProductRow) => (photo && (!r.face || photo.busy(r.key))
+    ? <PicButton shot={r.face} label={`Add a photo of ${r.name}`} busy={photo.busy(r.key)} onPress={e => choose(e, { label: `Photo of ${r.name}`, items: photo.lines(r) })} /> : <Pic shot={r.face} />)
 
   return (
     <div className={brand.id === 'carres' ? s.carres : undefined} {...clicks}>
@@ -165,7 +170,7 @@ export default function Shop({ brand, shop, look, onLook, can, band, deliveries,
             <div className={s.cards}>
               {g.rows.map(r => (
                 <article key={r.key} className={s.card} data-dragged={dragged === r.key || undefined} {...opens(r)} {...carry(r)}>
-                  <Pic shot={r.face} />
+                  {picOf(r)}
                   {flag(r) ? <span className={s.flag}>{flag(r)}</span> : null}
                   <div className={s.cardTop}>{nameOf(r)}<Mark is={isOf(r)} /></div>
                   <div className={s.cardFoot}>
@@ -194,7 +199,7 @@ export default function Shop({ brand, shop, look, onLook, can, band, deliveries,
                 <tbody>
                   {g.rows.map(r => (
                     <tr key={r.key} {...opens(r)}>
-                      <td><div className={s.rowName}><Pic shot={r.face} />{nameOf(r)}</div></td>
+                      <td><div className={s.rowName}>{picOf(r)}{nameOf(r)}</div></td>
                       <td>{kindName(r.kind)}</td>
                       <td><SeriesPick series={seriesOf(r)} onPick={pick(r)} /></td>
                       <td className={s.skus}>{r.typed ? '–' : r.skus}</td>

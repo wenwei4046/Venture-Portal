@@ -54,7 +54,7 @@ export const mergeMarks = (mine: readonly string[], was: readonly string[], thei
 
 // ── A product ───────────────────────────────────────────────────────────────
 
-const FIELDS = ['telling', 'name', 'kind', 'on', 'series', 'photos', 'homes', 'hero', 'items', 'secs', 'rows', 'off', 'homesOn', 'live'] as const
+const FIELDS = ['telling', 'name', 'kind', 'on', 'series', 'photos', 'homes', 'hero', 'items', 'secs', 'rows', 'off', 'homesOn', 'live', 'posPhoto'] as const
 /** What can be changed of it, as it stands on the screen. `said`: the series it was last published in and whether it had a story then, as
  * whoever pressed read them — whosever pick that is: *Publish* answers with the POS's where nobody picked one here. */
 export type ProductFields = Pick<ProductDoc, (typeof FIELDS)[number]> & { said: Shown | null }
@@ -89,8 +89,10 @@ export interface ProductPatch {
   homesOn?: boolean
   /** Back to a draft; or published — in the series that was read, by its id, '' for none: never the one without the other. */
   live?: boolean | string
+  /** The photo its POS's catalogue shows; null: none. */
+  posPhoto?: Sent | null
 }
-const fileOf = (f: Shot): Sent => ({ id: f.id, ...(f.lib ? { lib: f.lib } : f.path ? { path: f.path, ...(f.preview ? { preview: f.preview } : {}), ...(f.name ? { name: f.name } : {}) } : {}) })
+export const fileOf = (f: Shot): Sent => ({ id: f.id, ...(f.lib ? { lib: f.lib } : f.path ? { path: f.path, ...(f.preview ? { preview: f.preview } : {}), ...(f.name ? { name: f.name } : {}) } : {}) })
 
 /** Only what changed. A name left empty is not sent: a product has one. */
 export function productPatch(was: ProductFields, now: ProductFields): ProductPatch {
@@ -110,6 +112,8 @@ export function productPatch(was: ProductFields, now: ProductFields): ProductPat
   if (!same(now.off, was.off)) p.off = now.off
   if (now.homesOn !== was.homesOn) p.homesOn = now.homesOn
   if (now.live !== was.live || (now.live && !same(now.said, was.said))) p.live = now.live && now.said ? now.said.series ?? '' : now.live
+  const [front, old] = [now, was].map(x => x.posPhoto && fileOf(x.posPhoto))
+  if (!same(front, old)) p.posPhoto = front
   return p
 }
 
@@ -122,7 +126,7 @@ const withoutLostYes = (back: readonly Home[], since: readonly Home[]): Home[] =
  * was written here is taken out of it. */
 export function undone(now: ProductFields, before: ProductFields, pos: boolean): Partial<ProductFields> {
   const put = (keys: readonly (keyof ProductFields)[]) => Object.fromEntries(keys.filter(k => !same(now[k], before[k])).map(k => [k, before[k]]))
-  const facts = ['rows', 'off'] as const
+  const facts = ['rows', 'off', 'posPhoto'] as const
   if (pos && !before.telling && now.telling) return { ...put(facts), telling: '' }
   const homes = withoutLostYes(before.homes, now.homes)
   return { ...put([...facts, 'items', 'secs', 'photos', 'hero', 'homesOn']), ...(same(homes, now.homes) ? {} : { homes }), ...(before.telling && before.telling !== now.telling ? { telling: before.telling } : {}) }
@@ -157,7 +161,7 @@ function bothFacts(h: Home, own?: Home, old?: Home, now?: Home): Home {
 export function rebaseProduct(mine: ProductFields, was: ProductFields, theirs: ProductFields): ProductFields {
   const one = <K extends keyof ProductFields>(k: K): ProductFields[K] => (same(mine[k], was[k]) ? theirs[k] : mine[k])
   return {
-    telling: one('telling'), name: one('name'), kind: one('kind'), on: one('on'), series: one('series'), hero: one('hero'), homesOn: one('homesOn'), live: one('live'), said: one('said'),
+    telling: one('telling'), name: one('name'), kind: one('kind'), on: one('on'), series: one('series'), hero: one('hero'), homesOn: one('homesOn'), live: one('live'), said: one('said'), posPhoto: one('posPhoto'),
     secs: mergeSecs(mine, was, theirs), off: mergeMarks(mine.off, was.off, theirs.off),
     photos: mergeById(mine.photos, was.photos, theirs.photos),
     // Written on here while they took it down: what was written stays, its *Use* does not.

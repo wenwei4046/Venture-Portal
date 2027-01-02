@@ -1246,3 +1246,62 @@ A POST answers 200 with `want`; 422 with the reason for one that cannot be read 
 ### 16.4 What the ERP side does
 
 In Houzs-ERP, behind a switch of its own that is **off** until the receiver is live and Loo says so.
+
+## 17. The photos of 2990's products — put up in Marketing View, asked for by the ERP (2027-01-02)
+
+> Loo: "POS system 是从 Marketing View 这边来 upload 那个 product 的照片。原本 House ERP 那边 upload 照片，你就给它 sync 就好 … 以后换照片只能从 Marketing 这边换."
+
+The one part of this feed that goes the other way. Marketing puts up the photo the 2990 POS shows of a product in its catalogue (Marketing View › Product); the ERP
+fetches it into its own `product_models.photo_url`, which the POS reads as it always did. **For 2990's Home (company 2) alone. Nothing is sent: the ERP asks, once a
+minute**, with the key its feed has (`x-sync-secret`).
+
+### 17.1 What travels
+
+```jsonc
+// GET /api/erp/v1/product-photos?have=<version>&not=<modelId>,<modelId>
+{ "version": "0f3c…",                                            // 32 hex digits: changes when any of it does
+  "photos": [ { "modelId": "…", "photoId": "…", "mime": "image/jpeg", "bytes": 312000 },
+              { "modelId": "…", "photoId": null, "mime": null, "bytes": null } ] }   // it has none any more
+// nothing newer than `have`:
+{ "version": "0f3c…", "same": true }
+
+// GET /api/erp/v1/product-photos/<photoId> — the photo itself, at most 4 MB (4,194,304 bytes)
+```
+
+### 17.2 What both sides agreed
+
+1. `photos` is the whole list, every time: each product of 2990's whose photo was ever put up, changed or taken off in Marketing. **A product that is not in it stays as it
+   is in the ERP** — nobody in Marketing ever said anything of it.
+2. `photoId` is the same for the same file for good; another photo has another id. The ERP keeps it as the name of its own file, so it knows what it has without
+   fetching anything.
+3. `have` is the `version` of the list that **is in place** there, said once it is — never one only read. `not` are the products whose photo could not be put in: they come
+   again with the next answer, and stand in Marketing as *on its way* until they are in.
+4. `modelId` is `product_models.id`, the id of the catalogue feed (§9). One the ERP stopped listing is in no answer.
+5. JPG, PNG or WebP, by its bytes. What the portal makes is a JPG of 1,600 px at the most.
+6. No name, no path, no photo of a story, nothing of another company.
+7. Everything a question says stands in its address. There is no `ETag`: Vercel answers `If-None-Match` at its own door, and the portal would never hear of it
+   (`../pos-sync/contract.md` found that out).
+
+### 17.3 The endpoints
+
+| | |
+|---|---|
+| Readers | `GET …/api/erp/v1/product-photos`, `GET …/api/erp/v1/product-photos/<photoId>` — the `/sales-orders` siblings, same key |
+| Behind them | `erp_pos_photos_asked`, `erp_pos_photo_file` (mig `20270110100000`): `mkt_product_stories.pos_photo`, what the ERP was told and has in `mkt_pos_photos`, when it asked in `mkt_pos_photos_feed` |
+| Log | `erp_sync_events`, `doc_no = 'product-photos'`: a line when something new is told, not one for each question |
+
+| Answers | Meaning | Then |
+|---|---|---|
+| **200** | The list, or `same`; the photo. | put in, and said with the next `have` |
+| 404 (a photo) | No product has it any more. | ask for the list again |
+| 401 · 500 | Wrong key · it could not be read. | again with the next minute; everything stays as it is |
+| 503 | No key set, or **held off** here. | everything stays as it is |
+
+**The switch is the portal's**: `UPDATE public.mkt_pos_photos_feed SET open_since = now();` — and `NULL` holds it off again. Until it was opened the sixty-two photos in use had
+been brought over, each under the id it has in the ERP, so the first list changed nothing there.
+
+### 17.4 What the ERP side does
+
+In Houzs-ERP (`docs/modules/venture-portal-feed.md` there): once a minute, with its other jobs, it asks with the address and key of its feed page, fetches the photos it does
+not have, keeps each beside the one before, and points the product at it. From its first list on, a photo of a company 2 product is changed in Marketing View alone: its own
+upload, its *Remove* and the 2990 POS's AI connector refuse, in words.

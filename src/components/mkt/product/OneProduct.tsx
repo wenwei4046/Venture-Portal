@@ -6,7 +6,7 @@ import { useEscape } from '@/components/hrv/overlay'
 import { copyText } from '@/lib/leads/clipboard'
 import { leftBehind, type LibFile } from '@/lib/marketing/library'
 import {
-  arrange, faceOf, factsOf, IS, isFilm, isOf, kindName, MAX_PHOTOS, onWords, priceWords, productHref, rowsSeen, sameWords, shownNow, tabletWords, toldIn, twoOf, waits, wordFor,
+  arrange, faceOf, factsOf, IS, isFilm, isOf, kindName, listed, MAX_PHOTOS, onWords, photoWords, priceWords, productHref, rowsSeen, sameWords, shownNow, tabletWords, toldIn, twoOf, waits, wordFor,
   type Brand, type Goal, type Laid, type NameGroup, type ProductDoc, type ProductRow, type Section, type Series, type Shot, type StoryItem,
 } from '@/lib/marketing/stories'
 import { moves, productFields, productPatch, rebaseProduct, standing, undone, withoutPhotos, type ProductFields } from '@/lib/marketing/story-edit'
@@ -22,7 +22,7 @@ import AiCard from './AiCard'
 import { PRODUCT_BOOK } from './books'
 import HomesTab from './HomesTab'
 import NameWindow from './NameWindow'
-import { Mark, Pic, seriesList, SeriesPick } from './parts'
+import { Mark, Pic, PicButton, seriesList, SeriesPick } from './parts'
 import { sendPhotos, shotsOf } from './photo'
 import PhotosTab from './PhotosTab'
 import SalesView from './SalesView'
@@ -31,12 +31,14 @@ import StoryTab from './StoryTab'
 import StoryView from './StoryView'
 import s from './story.module.css'
 import { useKept } from './useKept'
+import { usePosPhoto } from './usePosPhoto'
 import { calm, newId, opened, type Look, type Tab, type ViewAt } from './view'
 
 // One product (Marketing View v2, 2026-12-27 — note 15): at the left what is written of it — its story, its spec, its photos,
 // the homes it stands in —, at the right what customers see of it, letter by letter: the sales view, the full story, a phone,
 // and what an AI knows. Kept as it is typed. Published says it may be told; one of 2990's is on its tablets then, once the POS reads
-// from here (round 2): beside Publish stands what they will show, and where it is. What it costs is the POS's to say.
+// from here (round 2): beside Publish stands what they will show, and where it is. What it costs is the POS's to say. On top its photo in
+// the POS's catalogue, which is put up here and nowhere else (2027-01-02): it goes by itself, whatever is published.
 
 /** The Library's window: read the first time it is asked for. */
 const Pick = dynamic(() => import('../library/Pick'), { ssr: false })
@@ -92,9 +94,9 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
   const pane = useRef<HTMLDivElement>(null)
   const paper = useRef<HTMLDivElement>(null)
 
-  // Until a change is on the tablets, or a story taken back is off them: asked again, as long as somebody looks.
+  // Until a change is on the tablets, or a story taken back is off them, or its photo in the catalogue: asked again, as long as somebody looks.
   const { is: stands } = doc.tablet ?? { is: null }
-  const under = stands === 'way' || stands === 'leaving'
+  const under = stands === 'way' || stands === 'leaving' || doc.posPhotoIs?.in === false
   const again = useRef(onAgain)
   again.current = onAgain
   useEffect(() => {
@@ -211,6 +213,9 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
       return one && typeof into === 'object' ? { ...next, items: next.items.map(x => (x.id === into.item ? { ...x, [into.side]: one.id } : x)) } : next
     })
   }
+  // The one in its POS's catalogue, on top of all this.
+  const front = listed(d)
+  const photo = usePosPhoto<ProductDoc>({ co: co || null, tell: edit.tell, onPhoto: (_, to) => cut(!to ? 'The photo is deleted' : front ? 'The photo is changed' : 'The photo is added', () => ({ posPhoto: to })) })
   const openItem = v.tab === 'story' ? now.items.find(x => x.id === v.at) : undefined
   const dropping = useFiles(can && !picking ? files => (v.tab === 'homes' ? toHomes(files) : openItem ? toItem(openItem, files) : toPhotos(files)) : null)
 
@@ -293,6 +298,7 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
   const tabs: readonly { v: Tab; name: string; n: number }[] = [{ v: 'story', name: 'Story', n: d.items.length }, { v: 'spec', name: 'Spec', n: spec }, { v: 'photos', name: 'Photos', n: d.photos.length }, { v: 'homes', name: 'Homes', n: d.homes.length }]
   const toTab = (tab: Tab) => go({ tab, at: tab === 'story' ? d.items[0]?.id ?? '' : tab === 'photos' ? '' : tab, reading: false, sec: '', pic: '' })
   const onOff = <><Icon name={d.on ? 'eye' : 'eyeoff'} />{onWords(d)}</>
+  const where = photoWords(doc, when)
   const is = isOf(d)
 
   return (
@@ -316,7 +322,10 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
         </div>
         <div className={`${f.sheet} ${s.pane}`} ref={pane}>
           <div className={s.top}>
-            <Pic shot={d.face} className={s.topPic} />
+            {!can ? <Pic shot={front} className={s.topPic} />
+              // One typed here is in no POS: its main photo, among its photos.
+              : d.typed ? <PicButton shot={front} className={s.topPic} label="Photos" busy={!!busy} menu={false} onPress={() => toTab('photos')} />
+                : <PicButton shot={front} className={s.topPic} label="Photo in the POS" busy={photo.busy(d.key)} onPress={e => choose(e, { label: 'Photo in the POS', items: photo.lines(d, d.posPhoto, d.photos) })} />}
             {all.length ? <SeriesPick series={series} className={s.topSeries} onPick={can ? e => choose(e, seriesList(all, d.series, id => put(() => ({ series: id })))) : null} /> : <b className={s.topKindOnly}>{kindName(d.kind)}</b>}
             <div className={s.topPrice}>{brand.priced ? priceWords(d, series) : null}</div>
             <div className={s.topKind}>
@@ -324,6 +333,7 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
               {d.typed && can
                 ? <button type="button" className={s.onOff} aria-pressed={d.on} onClick={() => put(here => ({ on: !here.on }))}>{onOff}</button>
                 : <span className={s.onOff} title={d.typed ? undefined : 'Turned on and off in Modular'}>{onOff}</span>}
+              {where ? <span className={s.topPhoto} role="status" title={where.tip}>{where.words}</span> : null}
             </div>
           </div>
           <div className={`${f.seg} ${f.words} ${s.tabs}`} role="group" aria-label="What to fill in">
@@ -362,6 +372,7 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
           onDone={(add, off, late) => picked(picking, add, off, late)}
         />
       ) : null}
+      {photo.parts}
       {naming ? <NameWindow brand={brand} was={{ name: d.name, kind: d.kind }} busy={false} onDone={(name, kind) => void rename(name, kind)} onClose={() => setNaming(false)} /> : null}
     </div>
   )

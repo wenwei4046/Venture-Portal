@@ -18,9 +18,9 @@ vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: db.rpc, st
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
 vi.mock('../campaign/photo', () => ({ smallPicture: async () => new Blob(['s'], { type: 'image/jpeg' }) }))
 // The version of a photo customers see, and what a press on a driver's photo does: each has tests of its own (deliveries/make.test.ts, Deliveries.test.tsx).
-const made = vi.hoisted(() => ({ makeHome: vi.fn(), takeBack: vi.fn(async () => undefined), press: vi.fn(), open: vi.fn(async () => 'a picture'), save: vi.fn(async () => true) }))
+const made = vi.hoisted(() => ({ makeHome: vi.fn(), makeFront: vi.fn(), takeBack: vi.fn(async () => undefined), press: vi.fn(), open: vi.fn(async () => 'a picture'), save: vi.fn(async () => true) }))
 vi.mock('../deliveries/picture', () => ({ opened: made.open, download: made.save }))
-vi.mock('../deliveries/make', () => ({ makeHome: made.makeHome, takeBack: made.takeBack, keepEdit: vi.fn() }))
+vi.mock('../deliveries/make', () => ({ makeHome: made.makeHome, makeFront: made.makeFront, takeBack: made.takeBack, keepEdit: vi.fn() }))
 vi.mock('@/lib/marketing/delivery-actions', () => ({ pressMktDelivery: made.press, editMktDelivery: vi.fn() }))
 vi.mock('./fonts', () => ({ STORY_FACES: 'faces' }))
 // The Library's window has a test of its own (library/Pick.test.tsx): here, what it gives back.
@@ -68,6 +68,8 @@ const aside = new Map<string, Partial<ProductDoc>>()
 const placed = new Set<string>()
 /** Whose photo a home is: kept for the hour it can be put back in. */
 const froms = new Map<string, string>()
+/** The photos its POS showed: each kept for the hour it can be put back in. */
+const fronts = new Map<string, Shot>()
 const save = async (b: BrandId, key: string, rev: number, patch: ProductPatch) => {
   const was = docs[b].get(key)
   if (!was) {
@@ -76,8 +78,9 @@ const save = async (b: BrandId, key: string, rev: number, patch: ProductPatch) =
     return { ok: true, doc: clone(d) }
   }
   if (rev !== was.rev) return { ok: false, reason: 'Somebody changed this product meanwhile. Look at it again.', fresh: clone(was) }
-  const { photos, homes, telling, live, ...rest } = patch
+  const { photos, homes, telling, live, posPhoto, ...rest } = patch
   for (const h of was.homes) if (h.from) froms.set(h.id, h.from)
+  if (was.posPhoto) fronts.set(was.posPhoto.id, was.posPhoto)
   const kept = (l: readonly { id: string }[], had: readonly Shot[]) => l.map(f => ({ mime: 'image/jpeg', by: 'Rachel', ...(froms.has(f.id) ? { from: froms.get(f.id) } : {}), ...had.find(x => x.id === f.id), ...f }))
   let to: Partial<ProductDoc> = {}
   if (telling !== undefined && telling !== was.telling) {
@@ -91,6 +94,8 @@ const save = async (b: BrandId, key: string, rev: number, patch: ProductPatch) =
   } else if (!was.telling && STORY.some(k => k in patch)) to = { telling: `t${was.rev + 1}` }
   const d = {
     ...was, ...to, ...rest, ...(photos ? { photos: kept(photos, was.photos) } : {}), ...(homes ? { homes: kept(homes, was.homes) } : {}),
+    // The photo its POS shows: on its way there, until the ERP asked.
+    ...(posPhoto === undefined ? {} : { posPhoto: posPhoto && { mime: 'image/jpeg', by: 'Rachel', ...fronts.get(posPhoto.id), ...posPhoto }, posPhotoIs: { in: false, asked: '2026-12-27T08:00:00+08:00', quiet: false } }),
     rev: was.rev + 1, by: 'Rachel', at: '2026-12-27T08:00:00+08:00', tablet: was.tablet && { ...was.tablet, is: 'way' as const },
   } as ProductDoc
   if (typeof live === 'string' && live !== (d.series ?? '')) return refusal('Its series changed meanwhile. Look at it again.')
@@ -141,6 +146,7 @@ beforeEach(() => {
   db.rpc.mockImplementation(async (_: string, q: { p_brand: string; p_key: string }) => ({ data: raw(docs[q.p_brand === 'CAR' ? 'carres' : '2990'].get(q.p_key)), error: null }))
   db.upload.mockResolvedValue({ data: {}, error: null })
   made.makeHome.mockImplementation(async (_: Blob, name?: string) => { const n = made.makeHome.mock.calls.length; return { ok: true, home: { id: `m${n}`, path: `product/m${n}/home.jpg`, name } } })
+  made.makeFront.mockImplementation(async (_: Blob, name?: string) => { const n = made.makeFront.mock.calls.length; return { ok: true, photo: { id: `f${n}`, path: `product/f${n}/front.jpg`, preview: `product/f${n}/small.jpg`, name, mime: 'image/jpeg' } } })
   // A photo that is in the bucket already.
   vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob(['x'], { type: 'image/jpeg' }))))
   stack = [HOME]
@@ -170,7 +176,7 @@ const choose = async (name: string | RegExp) => press(screen.getByRole('menuitem
 const toast = () => document.querySelector<HTMLElement>('[data-mv] > [role="status"]')
 const said = () => toast()?.textContent ?? ''
 const undo = async () => press(within(toast()!).getByRole('button', { name: 'Undo' }))
-const cards = () => screen.getAllByRole('article').map(a => within(a).getAllByRole('button')[0].textContent)
+const cards = () => screen.getAllByRole('article').map(a => a.querySelector('[data-open]')!.textContent)
 const seen = () => screen.getByRole('region', { name: 'What customers see' })
 const written = () => screen.getByRole('region', { name: 'What is written' })
 /** Only the parts that were sent, call by call. */
@@ -283,7 +289,7 @@ describe('the list', () => {
   it('what is done to a product, on a right click', async () => {
     await draw('?brand=2990')
     fireEvent.contextMenu(screen.getAllByRole('article')[1])
-    expect(screen.getAllByRole('menuitem').map(m => m.textContent)).toEqual(['Open', 'Series'])
+    expect(screen.getAllByRole('menuitem').map(m => m.textContent)).toEqual(['Open', 'Change photo', 'Series'])
     await choose('Series')
     await press(screen.getByRole('option', { name: /^Signature/ }))
     expect(acts.putMktProducts).toHaveBeenCalledWith('2990', [{ key: docOf('Annsa').key, series: SERIES_IDS.signature }])
@@ -882,6 +888,142 @@ describe('its photos', () => {
     await undo()
     await pass(0)
     expect([docOf('2392').photos.map(p => p.id), docOf('2392').hero, docOf('2392').items[1].m]).toEqual([['p1', 'p2'], 'p2', 'p2'])
+  })
+})
+
+// 2027-01-02 — Loo: "POS system 是从 Marketing View 这边来 upload 那个 product 的照片 … 以后换照片只能从 Marketing 这边换" (mig 20270110100000).
+describe('the photo its POS shows', () => {
+  const file = (name: string, mime = 'image/jpeg') => new File(['x'], name, { type: mime })
+  const upload = async (f: File) => { await choose('Upload'); await act(async () => { fireEvent.change(screen.getByLabelText('Upload the photo'), { target: { files: [f] } }) }); await pass(0) }
+  const pic = () => within(written()).getByRole('button', { name: 'Photo in the POS' })
+  const drawn = (el: Element) => el.querySelector('img')?.getAttribute('src') ?? null
+  const items = () => screen.getAllByRole('menuitem').map(m => m.textContent)
+  const state = () => within(written()).queryByRole('status')
+  const card = (name: string) => screen.getAllByRole('article').find(a => a.querySelector('[data-open]')!.textContent === name)!
+
+  it('pressed on top of its page: another one is put up, alone, and says that it is on its way until the POS has it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    await draw('?brand=2990&model=2392')
+    const main = docOf('2392').photos
+    expect([drawn(pic()), state()]).toEqual(['https://pictures.test/pictures/product-2990-2392.webp', null])
+    await press(pic())
+    expect(items()).toEqual(['Upload', 'Library', 'Its photos', 'Open', 'Delete'])
+    await upload(file('new sofa.png', 'image/png'))
+    expect(made.makeFront.mock.calls.map(c => c[1])).toEqual(['new sofa.png'])
+    expect(sent()).toEqual([{ posPhoto: { id: 'f1', path: 'product/f1/front.jpg', preview: 'product/f1/small.jpg', name: 'new sofa.png' } }])
+    // Nothing of its story moves with it: its photos, and what the tablets show, are as they were.
+    expect([drawn(pic()), said(), state()?.textContent, docOf('2392').photos]).toEqual(['/files/marketing/product/f1/small.jpg', 'The photo is changedUndo', 'Photo on its way', main])
+    // Read again every 20 seconds until it is there.
+    const reads = () => db.rpc.mock.calls.length
+    const was = reads()
+    await pass(20_000)
+    expect([reads() - was, state()?.textContent]).toEqual([1, 'Photo on its way'])
+    change('2392', { posPhotoIs: { in: true, asked: '', quiet: false } })
+    await pass(20_000)
+    expect([reads() - was, state()]).toEqual([2, null])
+    await pass(60_000)
+    expect(reads() - was).toBe(2)
+    // And the list shows it.
+    await press(screen.getByRole('link', { name: 'All products' }))
+    expect(drawn(card('2392'))).toBe('/files/marketing/product/f1/small.jpg')
+  })
+  it('Undo puts back the one before; deleted, it has none — with the way back', async () => {
+    await draw('?brand=2990&model=2392')
+    await press(pic())
+    await upload(file('a.jpg'))
+    await undo()
+    await pass(0)
+    expect([sent().at(-1), drawn(pic())]).toEqual([{ posPhoto: { id: 'front' } }, 'https://pictures.test/pictures/product-2990-2392.webp'])
+    await press(pic())
+    await choose('Delete')
+    await pass(0)
+    expect([sent().at(-1), drawn(pic()), said()]).toEqual([{ posPhoto: null }, null, 'The photo is deletedUndo'])
+    await press(pic())
+    expect(items()).toEqual(['Upload', 'Library', 'Its photos'])
+    await key(document.activeElement!, 'Escape')
+    await undo()
+    await pass(0)
+    expect(docOf('2392').posPhoto?.id).toBe('front')
+  })
+  it('out of its own photos, or of the Library: a file of its own is made of it, and the photo itself stays where it is', async () => {
+    await draw('?brand=2990&model=2392')
+    await press(pic())
+    await choose('Its photos')
+    await press(screen.getByRole('option', { name: 'Photo 1' }))
+    await pass(0)
+    expect([vi.mocked(fetch).mock.calls.at(-1)![0], made.makeFront.mock.calls.at(-1)![1], docOf('2392').posPhoto?.path]).toEqual(['https://pictures.test/pictures/product-2990-2392.webp', '2392.jpg', 'product/f1/front.jpg'])
+    await press(pic())
+    await choose('Library')
+    for (let i = 0; i < 5 && !screen.queryByRole('dialog', { name: 'Library' }); i++) await pass(0)
+    expect([library.asked!.co, library.asked!.kinds, library.asked!.several ?? false]).toEqual(['co-2990', ['photo'], false])
+    await act(async () => { library.asked!.onDone([{ id: 'l1', name: 'studio.jpg', path: 'library/l1/studio.jpg', mime: 'image/jpeg' } as LibFile], [], []) })
+    await pass(0)
+    expect([vi.mocked(fetch).mock.calls.at(-1)![0], sent().at(-1)]).toEqual(['/files/marketing/library/l1/studio.jpg', { posPhoto: { id: 'f2', path: 'product/f2/front.jpg', preview: 'product/f2/small.jpg', name: 'studio.jpg' } }])
+    expect(docOf('2392').photos.map(p => p.id)).toEqual(['p1'])
+  })
+  it('one that cannot be opened is said; one the database does not take goes back to what stood there', async () => {
+    await draw('?brand=2990&model=2392')
+    made.makeFront.mockResolvedValueOnce({ ok: false, why: 'this browser cannot open it' })
+    await press(pic())
+    await upload(file('IMG_2.HEIC', 'image/heic'))
+    expect([said(), sent()]).toEqual(['IMG_2.HEIC is not added: this browser cannot open it', []])
+    acts.saveMktProduct.mockResolvedValueOnce({ ok: false, reason: 'That photo is not there. Upload it again.', bad: true, lost: 'f9' })
+    await press(pic())
+    await upload(file('b.jpg'))
+    expect([said(), drawn(pic())]).toEqual(['That photo is not there. Upload it again.', 'https://pictures.test/pictures/product-2990-2392.webp'])
+  })
+  it('while the ERP is silent it says since when it is not there', async () => {
+    change('2392', { posPhotoIs: { in: false, asked: '2026-12-26T14:02:00+08:00', quiet: true } })
+    await draw('?brand=2990&model=2392')
+    expect([state()?.textContent, state()?.title]).toEqual(['Photo not in the POS yet', 'Last asked 26 Dec, 14:02'])
+  })
+  it('in the list: one without is pressed for it, and its page does not open; any other by a right click; each with the way back', async () => {
+    await draw('?brand=2990')
+    expect([drawn(card('BADDAK')), within(card('2392')).queryByRole('button', { name: /^Add a photo/ })]).toEqual([null, null])
+    await press(button('Add a photo of BADDAK'))
+    expect([items(), window.location.search]).toEqual([['Upload', 'Library'], '?brand=2990'])
+    await upload(file('baddak.jpg'))
+    expect([drawn(card('BADDAK')), said(), sent()]).toEqual(['/files/marketing/product/f1/small.jpg', 'BADDAK has its photoUndo', [{ posPhoto: { id: 'f1', path: 'product/f1/front.jpg', preview: 'product/f1/small.jpg', name: 'baddak.jpg' } }]])
+    await undo()
+    await pass(0)
+    expect([docOf('BADDAK').posPhoto, drawn(card('BADDAK'))]).toEqual([null, null])
+    fireEvent.contextMenu(card('BADDAK'))
+    expect(items()).toEqual(['Open', 'Add photo', 'Series'])
+    await key(document.activeElement!, 'Escape')
+    fireEvent.contextMenu(card('2392'))
+    await choose('Change photo')
+    expect(items()).toEqual(['Upload', 'Library', 'Open', 'Delete'])
+    await choose('Delete')
+    await pass(0)
+    expect([docOf('2392').posPhoto, drawn(card('2392')), said()]).toEqual([null, null, 'The photo of 2392 is deletedUndo'])
+    await undo()
+    await pass(0)
+    expect(docOf('2392').posPhoto?.id).toBe('front')
+  })
+  it('Undo changes puts it back with the rest', async () => {
+    await draw('?brand=2990&model=2392')
+    await press(pic())
+    await upload(file('a.jpg'))
+    await press(button('More', written()))
+    await choose('Undo changes')
+    await pass(0)
+    expect(docOf('2392').posPhoto?.id).toBe('front')
+  })
+  it('one typed here is in no POS: its picture is its main photo, and leads to its photos; whoever may only read presses nothing', async () => {
+    await draw('?brand=carres&model=Cody')
+    await press(within(written()).getByRole('button', { name: 'Photos' }))
+    expect([within(group('What to fill in')).getByRole('button', { name: /^Photos/ }).getAttribute('aria-pressed'), screen.queryByRole('menuitem')]).toEqual(['true', null])
+    cleanup()
+    await draw('?brand=carres')
+    expect(screen.queryByRole('button', { name: /^Add a photo/ })).toBeNull()
+    fireEvent.contextMenu(card('Cody'))
+    expect(items().some(x => /photo/.test(x!))).toBe(false)
+    cleanup()
+    await draw('?brand=2990&model=2392', { can: false })
+    expect(within(written()).queryByRole('button', { name: 'Photo in the POS' })).toBeNull()
+    cleanup()
+    await draw('?brand=2990', { can: false })
+    expect(screen.queryByRole('button', { name: /^Add a photo/ })).toBeNull()
   })
 })
 

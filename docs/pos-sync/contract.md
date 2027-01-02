@@ -55,6 +55,7 @@ together (`tests/member-sql/validate-marketing-products-to-the-pos.mjs`). `2990s
 - **What is in neither list stays as it is**: words being typed, a story whose photos are still being copied.
 - **No price, ever**: not a series', not a design's own; nor a combo, a size, a compartment, a leg, a fabric. The portal's suite looks at every key of an answer. What a home's
   `facts` say of those is of the one sofa that stands there: it offers nothing.
+- Not the photo its catalogue shows: that one the POS reads from the Houzs ERP as ever, which has it from Marketing View since 2 January 2027 (`../erp-sync/contract.md` §17).
 - Nobody's name, no draft, no home nobody put in use; of a delivery neither its order's number nor the photo as the driver took it: a home's is the version made for customers,
   without what a phone hides in a photo. What can be seen on it somebody at Marketing looked at, and may have covered by hand, before its *Use*.
 - Photos: `product-stories/<uuid>.<ext>`, as the POS names its own. What came from the POS stays in its bucket; the portal's are at `mediaBase` + `/<uuid>.<ext>`, and the
