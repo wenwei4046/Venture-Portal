@@ -70,6 +70,7 @@
 .counted > span { display: inline-flex; align-items: center; gap: 8px; margin-right: 6px; font-weight: 600; }
 .counted svg { width: 16px; height: 16px; color: rgb(var(--mv-grey)); }
 .counted > select { flex: none; width: 200px; }
+.counted > small { font-size: var(--mv-s); color: rgb(var(--mv-grey)); }
 /* A section of the form: its own line above its fields. */
 .part { display: flex; align-items: center; gap: 6px; min-height: 48px; margin: 10px -12px 0; padding: 0 4px 0 12px; border-top: 1px solid rgb(var(--mv-black) / .08); }
 .part[aria-current] { border-radius: var(--mv-in); background: rgb(var(--mv-black) / .06); }

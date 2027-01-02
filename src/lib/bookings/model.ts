@@ -35,6 +35,8 @@ export interface Booking {
   by: BookedBy
   byName: string
   state: BookingState
+  /** The showroom logged the visit that came of it, on its link. */
+  logged?: boolean
   /** Its own story, the oldest first. */
   log: { at: string; by: string; what: string }[]
   createdAt: string
@@ -88,7 +90,7 @@ export function slotsOn(s: Pick<Showroom, 'week' | 'specials' | 'minutes'>, day:
 }
 
 /** The same times with what is left of each; `own`: where the visit being moved stands, which takes nothing from itself. */
-export function placesOn(s: Showroom, day: string, now: number, own?: string): { time: string; left: number; past: boolean }[] {
+export function placesOn(s: Pick<Showroom, 'week' | 'specials' | 'minutes' | 'places' | 'taken'>, day: string, now: number, own?: string): { time: string; left: number; past: boolean }[] {
   return slotsOn(s, day).map(time => ({
     time,
     left: Math.max(0, s.places - (s.taken[`${day}T${time}`] ?? 0) + (own === `${day}T${time}` ? 1 : 0)),

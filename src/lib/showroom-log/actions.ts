@@ -3,6 +3,7 @@
 import { cookies } from 'next/headers'
 import { guestClient } from '@/lib/guest/client'
 import { prepareUpload } from '@/lib/storage/server'
+import { addPayload, type Adding, type LinkBooking } from './booked'
 import { homeFromRow, isLogCode, LOG_ID, visitFromRow, type LogFieldDef, type LogForm, type LogHome, type LogSales, type LogTeam, type LogVisit, formPayload, teamFromRow } from './model'
 import { LOG_COOKIE, LOG_COOKIE_OPTIONS, logToken } from './session'
 import { isSound, VOICE_BUCKET, VOICE_BYTES, VOICE_KINDS, VOICE_PATH, VOICE_SECONDS } from './voice'
@@ -40,6 +41,34 @@ export async function logSave(code: string, id: string, form: LogForm, fields: L
   if (error) return refused(error, 'It could not be saved. Please try again.')
   const home = await guestClient().rpc('showroom_log_home', { p_code: code, p_token: await logToken() })
   return { ok: true, visit: visitFromRow(data), given: String((data as { for?: string }).for ?? ''), sales: home.error ? null : homeFromRow(home.data).sales }
+}
+
+/** They came (mig 20270107100000): the visit, saved as above, and the booking it came of, in one step. No `form`: it is logged already, as `id`. `there`: the
+ *  visit that has this number that day, to be asked whether it is theirs. */
+export async function logCame(code: string, booking: string, id: string, form: LogForm | null, fields: LogFieldDef[]): Promise<LogDone<{ visit: LogVisit; given: string; sales: LogSales | null }> & { there?: string }> {
+  if (!isLogCode(code)) return CLOSED
+  if (!LOG_ID.test(String(booking)) || !LOG_ID.test(String(id)) || (form !== null && typeof form !== 'object')) return { ok: false, reason: 'Nothing to save.' }
+  const db = guestClient(), p_token = await logToken()
+  const { data, error } = await db.rpc('showroom_log_came', { p_code: code, p_token, p_booking: booking, p_id: id, p: form && formPayload(form, Array.isArray(fields) ? fields : []) })
+  if (error) return refused(error, 'It could not be saved. Please try again.')
+  const got = data as { there?: string; by?: string; for?: string }
+  if (got.there) return { ok: false, reason: `That number is logged already that day, by ${got.by || 'somebody else'}. Is it the same visit?`, there: got.there }
+  const home = await db.rpc('showroom_log_home', { p_code: code, p_token })
+  return { ok: true, visit: visitFromRow(data), given: String(got.for ?? ''), sales: home.error ? null : homeFromRow(home.data).sales }
+}
+/** Did not come, or that taken back; one the showroom added, cancelled. */
+export async function logSaid(code: string, booking: string, state: 'no_show' | 'booked' | 'cancelled'): Promise<LogDone<{ booking: LinkBooking }>> {
+  if (!isLogCode(code)) return CLOSED
+  if (!LOG_ID.test(String(booking))) return { ok: false, reason: 'That booking is gone.' }
+  const { data, error } = await guestClient().rpc('showroom_log_booking_say', { p_code: code, p_token: await logToken(), p_id: booking, p_state: String(state) })
+  return error ? refused(error, 'It could not be saved. Please try again.') : { ok: true, booking: data as LinkBooking }
+}
+/** One the showroom adds; its id is made by the page, so that a tap sent twice is one booking. */
+export async function logBook(code: string, id: string, adding: Adding): Promise<LogDone<{ booking: LinkBooking }>> {
+  if (!isLogCode(code)) return CLOSED
+  if (!LOG_ID.test(String(id)) || !adding || typeof adding !== 'object') return { ok: false, reason: 'Nothing to save.' }
+  const { data, error } = await guestClient().rpc('showroom_log_book', { p_code: code, p_token: await logToken(), p_id: id, p: addPayload(adding) })
+  return error ? refused(error, 'It could not be saved. Please try again.') : { ok: true, booking: data as LinkBooking }
 }
 
 /** That it was not kept the page says itself. */

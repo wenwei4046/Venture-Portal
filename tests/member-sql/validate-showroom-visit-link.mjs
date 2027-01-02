@@ -702,4 +702,186 @@ await boss("SELECT showroom_log_shop_set('CKJ', 'link')")
   await boss("SELECT showroom_log_shop_set('PJ', 'link')")
 }
 
+// ── The link's Calendar (20270107100000): the same bookings as Lead View's ──
+{
+  // What a booking stands on in Lead View, and the parts of 20270106100000 that keep one.
+  await db.exec(`ALTER TABLE lead_contacts ADD COLUMN brand_id uuid, ADD COLUMN channel text DEFAULT 'messenger', ADD COLUMN name text DEFAULT '', ADD COLUMN ad_id text, ADD COLUMN source_ad text NOT NULL DEFAULT '', ADD COLUMN comment_ig boolean NOT NULL DEFAULT false,
+      ADD COLUMN appt text DEFAULT 'unknown', ADD COLUMN shown text DEFAULT 'unknown', ADD COLUMN appt_at timestamptz, ADD COLUMN came_at timestamptz, ADD COLUMN closed_at timestamptz, ADD COLUMN lost_at timestamptz, ADD COLUMN lost_reason text DEFAULT '', ADD COLUMN stage_by_name text, ADD COLUMN updated_at timestamptz;
+    CREATE TABLE lead_events (id bigserial, contact_id uuid, what text, actor_name text, actor_user uuid)`)
+  const first = await file('20270106100000_lead_bookings.sql')
+  await db.exec(first.slice(0, first.indexOf('-- ── 5. The status follows the booking')) + 'COMMIT;')
+  const was = await saveIs(), NEW = await file('20270107100000_showroom_link_calendar.sql')
+  await db.exec(NEW); await db.exec(NEW)
+  check(await saveIs(), was, 'a visit is saved as it was: a page opened before goes on')
+  await q("DELETE FROM lead_visits"); await q('DELETE FROM lead_contacts')
+
+  link.code = (await codes()).PJ
+  const personAt = async (b, n) => (await shopOf(b)).staff.find(x => x.name.toLowerCase() === n.toLowerCase() && x.active)?.id ?? await boss('SELECT showroom_log_staff_save($1, $2, $3, true)', [(await shopOf(b)).staff.find(x => x.name.toLowerCase() === n.toLowerCase())?.id ?? null, b, n])
+  const PJS = { Elvis: await personAt('PJ', 'Elvis'), James: await personAt('PJ', 'James') }
+  const E = (await signIn(PJS.Elvis)).token, J = (await signIn(PJS.James)).token, K = (await guest('SELECT showroom_log_sign_in($1, $2)', [KJ, await personAt('CKJ', 'Mayson')])).token
+  const cal = (token = E, seen = null, code = link.code) => guest('SELECT showroom_log_calendar($1, $2, $3)', [code, token, seen])
+  const came = (booking, visit, form, token = E) => guest('SELECT showroom_log_came($1, $2, $3, $4, $5)', [link.code, token, booking, visit, form && JSON.stringify({ ...base, name: 'Mdm Lee', ...form })])
+  const say = (booking, state, token = E) => guest('SELECT showroom_log_booking_say($1, $2, $3, $4)', [link.code, token, booking, state])
+  const add = (n, over = {}, token = E) => guest('SELECT showroom_log_book($1, $2, $3, $4)', [link.code, token, id(n), JSON.stringify({ start: at(1, '15:00'), name: 'Ms Ong', kinds: ['Mattress'], people: '2', note: '', phone: '', ...over })])
+  const setCal = (on, adds, b = 'PJ') => boss('SELECT showroom_log_calendar_set($1, $2, $3)', [b, on, adds])
+  const day = n => ago(-n), at = (n, t) => `${day(n)}T${t}:00+08:00`
+  const chat = (n, phone, more = {}) => q('INSERT INTO lead_contacts (id, phone, name, brand_id, channel, ad_id, comment_ig) VALUES ($1, $2, $3, $4, $5, $6, $7)', [id(n), phone, more.name ?? 'Chat ' + n, more.brand ?? id(21), more.channel ?? 'messenger', more.ad ?? null, more.ig ?? false])
+  // Put there as Lead View or the AI would have: a day of the past or this morning is not booked by anybody now.
+  const booked = (n, start, { shop = 'PJ', chat: c = null, name = 'Mdm Lee', phone = '', by = 'cs', who = 'Wei Lam', state = 'booked', kinds = ['Sofa', 'Dining'], products = 'Sellat L-shape', note = '家里有猫，怕抓', people = 3 } = {}) =>
+    q(`INSERT INTO lead_bookings (id, shop, starts_at, minutes, contact_id, name, phone, people, kinds, products, note, by_kind, by_name, state) VALUES ($1, $2, $3, 60, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`, [id(n), shop, start, c && id(c), name, phone, people, kinds, products, note, by, who, state])
+  const kept = async n => (await q('SELECT state, visit_id, contact_id FROM lead_bookings WHERE id = $1', [id(n)]))[0]
+  const visitsNow = async () => (await q('SELECT count(*)::int n FROM lead_visits WHERE deleted_at IS NULL'))[0].n
+
+  // ── Off, until Marketing switches it on ──
+  const homeOf = async () => (await guest('SELECT showroom_log_home($1, $2)', [link.code, E])).calendar
+  check([await homeOf(), (await shopOf('PJ')).calendar, (await shopOf('PJ')).adds, (await shopOf('PJ')).taking], [false, false, false, false], 'not there until it is switched on')
+  for (const no of [() => cal(), () => say(id(2001), 'no_show'), () => came(id(2001), id(3001), {}), () => add(2001)]) await refuses(no(), /not on this link/, '…whatever is asked')
+  await refuses(as('authenticated', 'marketing.view', "SELECT showroom_log_calendar_set('PJ', true, true)"), /managers/, 'not everybody in Marketing')
+  await refuses(as('anon', '', "SELECT showroom_log_calendar_set('PJ', true, true)"), /permission denied/, 'nor the link')
+  await refuses(setCal(true, true, 'NOPE'), /No such showroom/, 'a showroom there is')
+  await setCal(true, false)
+  check([await homeOf(), (await shopOf('PJ')).calendar, (await shopOf('CKJ')).calendar], [true, true, false], 'on, a showroom at a time')
+  for (const f of ["showroom_log_hide('a')", 'showroom_log_booking_json(NULL)', 'showroom_log_calendar_of(NULL)', "lead_booking_became(NULL, 'came', '')", "lead_booking_write(NULL, '{}', 'ai', '')"]) await refuses(as('anon', '', `SELECT ${f}`), /permission denied/, `${f} is not the page's`)
+  for (const t of ['lead_bookings', 'lead_calendar_shops']) await refuses(as('anon', '', `SELECT * FROM ${t}`), /permission denied/, `${t} is nobody's to read`)
+  await refuses(cal('nope'), /choose your name again/, 'a name picked only')
+  await refuses(cal(E, null, KJ), /choose your name again/, 'a name of this showroom opens no other’s')
+  await refuses(guest('SELECT showroom_log_calendar($1, $2)', [KJ, K]), /not on this link/, 'nor is the other’s on')
+
+  // ── Nobody's number leaves the database ──
+  for (const [said, left] of [['call 012-345 6789 after lunch', 'call •••• after lunch'], ['0123456789', '••••'], ['03-7877 1234', '••••'], ['+60 12 345 6789', '••••'], ['60123456789', '••••'], ['her no 011-1234 5678.', 'her no ••••.'], ['+65 8123 4567', '••••'], ['8123 4567', '••••'],
+    ['IC 900101-14-5566', 'IC ••••'], ['900101145566', '••••'], ['budget 3000-5000', 'budget 3000-5000'], ['RM 2,990 or 3,990', 'RM 2,990 or 3,990'], ['budget 8000-9000', 'budget 8000-9000'], ['180 x 200 cm, 2.4 m', '180 x 200 cm, 2.4 m'], ['房间 10x12，09-01-2027 搬家', '房间 10x12，09-01-2027 搬家'],
+    ['SO-2611-011', 'SO-2611-011'], ['太太电话0123456789', '太太电话••••'], ['', '']]) check((await q('SELECT showroom_log_hide($1) h', [said]))[0].h, left, said)
+  await chat(1001, '0123456789', { ad: '77' }); await chat(1002, '0177654321', { channel: 'instagram' }); await chat(1003, null, { channel: 'whatsapp' })
+  await booked(2001, at(0, '00:00'), { chat: 1001, name: 'Mdm Lee 0123456789', note: '打给先生 012-777 8899', products: 'Sellat, ask 0123456789' })
+  await booked(2002, at(1, '14:00'), { chat: 1002, name: 'Mr Tan', kinds: ['Mattress'], by: 'ai', who: '', people: null })
+  await booked(2003, at(2, '11:00'), { chat: 1003, name: '60133334444' })
+  await booked(2004, at(2, '11:00'), { name: 'Rang up', phone: '0133334444', by: 'showroom', who: 'James' })
+  await booked(2005, at(1, '14:00'), { shop: 'CKJ', name: 'Of Kelana Jaya' })
+  const c1 = await cal(), one = c1.list[0]
+  check([c1.today, c1.days, c1.adds, c1.places, c1.minutes, c1.week.length, c1.specials], [today, 14, false, 5, 60, 7, []], 'the showroom’s own hours, and no adding while Lead View takes none')
+  check(c1.list.map(x => [x.name, x.phone, x.by, x.byName, x.source, x.people]), [['Mdm Lee ••••', '•••• 6789', 'cs', 'Wei Lam', 'facebook', 3], ['Mr Tan', '•••• 4321', 'ai', '', 'instagram', null], ['••••', '', 'cs', 'Wei Lam', 'whatsapp', 3], ['Rang up', '•••• 4444', 'showroom', 'James', '', 3]], 'the whole showroom’s, by the time, and of no other; a number by its last four')
+  check([one.note, one.products, one.kinds, one.state, one.logged], ['打给先生 ••••', 'Sellat, ask ••••', ['Sofa', 'Dining'], 'booked', ''], 'typed into a note or a product too')
+  const bare = JSON.stringify(c1.list.map(({ id: _, start: __, ...x }) => x)) // eslint-disable-line @typescript-eslint/no-unused-vars
+  check([/\d{5,}/.test(bare), Object.keys(one).sort().join()], [false, 'by,byName,id,kinds,logged,minutes,name,note,people,phone,products,source,start,state'], 'no number in the whole of it, no chat, and no story')
+  check((await cal(J)).list.length, 4, 'a colleague sees the same')
+
+  // ── Asked each minute ──
+  check([await cal(E, c1.key), JSON.stringify(await cal(E, c1.key)).length < 20], [{ same: true }, true], 'nothing changed: so it says, and no more')
+  await q("UPDATE lead_bookings SET people = 4 WHERE id = $1", [id(2002)])
+  const c2 = await cal(E, c1.key)
+  check([c2.list[1].people, c2.key !== c1.key], [4, true], 'something did: the whole of it')
+  await q("UPDATE lead_contacts SET phone = '0188889999' WHERE id = $1", [id(1003)])
+  check((await cal(E, c2.key)).list[2].phone, '•••• 9999', 'a number given in the chat meanwhile')
+
+  // ── Which days ──
+  await q('DELETE FROM lead_bookings')
+  for (const [n, d, state] of [[2011, -1, 'booked'], [2012, -14, 'confirmed'], [2013, -15, 'booked'], [2014, -1, 'came'], [2015, -2, 'no_show'], [2016, -1, 'cancelled'], [2017, 0, 'cancelled'], [2018, 0, 'came'], [2019, 1, 'cancelled'], [2020, 14, 'booked'], [2021, 15, 'booked']]) await booked(n, at(d, '13:00'), { state })
+  check((await cal()).list.map(x => x.id).sort(), [2011, 2012, 2017, 2018, 2020].map(id), 'from today two weeks on; before it what nobody has said anything of; a cancelled one on its day alone')
+
+  // ── They came: the visit, its booking and the chat in one step ──
+  await q('DELETE FROM lead_bookings')
+  await booked(2031, at(0, '00:00'), { chat: 1001 }); await booked(2032, at(0, '00:00'), { chat: 1002, name: 'Mr Tan' }); await booked(2033, at(0, '00:00'), { name: 'Rang up', phone: '0133334444' }); await booked(2034, at(1, '14:00'), { name: 'Tomorrow' }); await booked(2035, at(0, '00:00'), { shop: 'CKJ', name: 'Of Kelana Jaya' })
+  await refuses(came(id(2031), id(3001), { status: '' }), /Which status/, 'a form that is not finished')
+  check([await kept(2031), await visitsNow()], [{ state: 'booked', visit_id: null, contact_id: id(1001) }, 0], 'keeps nothing, and says nothing of the booking')
+  await refuses(came(id(2034), id(3001), { phone: '' }), /has not begun/, 'not before their day')
+  await refuses(came(id(2035), id(3001), {}), /gone/, 'another showroom’s booking')
+  check(await visitsNow(), 0, 'nor is a visit left behind by any of these')
+  // The wife came; the husband's number, which is another chat's, goes on the visit.
+  const lee = await came(id(2031), id(3001), { name: 'Mr Lee', phone: '0177654321' })
+  check([lee.name, lee.phone, await kept(2031)], ['Mr Lee', '•••• 4321', { state: 'came', visit_id: id(3001), contact_id: id(1001) }], 'the visit is kept and the booking came')
+  const chatOf = async n => (await q('SELECT contact_id FROM lead_visits WHERE id = $1', [id(n)]))[0].contact_id
+  check(await chatOf(3001), id(1001), 'the visit is of the booking’s chat, not of whoever has that number')
+  check((await q('SELECT shown, came_at IS NOT NULL came FROM lead_contacts WHERE id = $1', [id(1001)]))[0], { shown: 'came', came: true }, 'and the lead came')
+  check((await q('SELECT what, actor_name FROM lead_events ORDER BY id DESC LIMIT 1'))[0], { what: 'Came to the showroom', actor_name: 'Elvis (showroom)' }, 'said by whoever logged it')
+  check([(await came(id(2031), id(3001), { name: 'Mr Lee', phone: '0177654321' })).id, await visitsNow()], [id(3001), 1], 'the same press sent twice: one visit')
+  await refuses(came(id(2031), id(3002), { phone: '' }, J), /logged already, by Elvis/, 'a colleague a moment later')
+  check((await cal()).list.find(x => x.id === id(2031)).logged, 'Elvis', 'who logged it is there to read')
+  // They come back and buy, by the form they always had; Lead View corrects it; the sheet's reader looks up the number.
+  await save(E, 3001, { name: 'Mr Lee', phone: '•••• 4321', status: 'close_sales', purchaseOn: today, items: ["[2990's] Sofa - Kabbin"], sales: '2990', orderNo: 'SO-7' })
+  check([await chatOf(3001), (await q('SELECT sales::int s, phone FROM lead_visits WHERE id = $1', [id(3001)]))[0]], [id(1001), { s: 2990, phone: '0177654321' }], 'still that chat’s when they buy')
+  await as('authenticated', 'leads.edit', 'SELECT lead_save_visit($1, $2)', [id(3001), JSON.stringify({ outletId: id(3), visitOn: today, name: 'Mr Lee', phone: '0177654321', source: 'facebook', status: 'follow_up' })])
+  check(await chatOf(3001), id(1001), '…and when Lead View changes it')
+  // The number as the link shows it, sent back.
+  await came(id(2032), id(3003), { name: 'Mr Tan', phone: '•••• 4321', visitOn: ago(1) })
+  check((await q('SELECT phone, contact_id FROM lead_visits WHERE id = $1', [id(3003)]))[0], { phone: '0177654321', contact_id: id(1002) }, 'the whole number is kept, and never went out')
+  await chat(1004, '0133334444')
+  await came(id(2033), id(3004), { name: 'Rang up', phone: '•••• 4444' })
+  check([await chatOf(3004), (await kept(2033)).contact_id], [id(1004), null], 'a booking of no chat leaves the visit as any other: its number finds one')
+
+  // ── Logged first, and the booking thought of after ──
+  await booked(2041, at(0, '00:00'), { chat: 1003, name: 'Ms Goh' })
+  await q("UPDATE lead_contacts SET phone = '0188889999' WHERE id = $1", [id(1003)])
+  await save(J, 3011, { name: 'Ms Goh', phone: '0188889999' })
+  const there = await came(id(2041), id(3012), { name: 'Ms Goh', phone: '•••• 9999' })
+  check([there, (await kept(2041)).state, (await q('SELECT 1 FROM lead_visits WHERE id = $1', [id(3012)])).length], [{ there: id(3011), by: 'James' }, 'booked', 0], 'asked whether it is that visit: no second one is made, and nobody is named')
+  await refuses(came(id(2041), id(3001), null), /gone/, 'a visit that came of another booking is not this one’s')
+  await q("INSERT INTO lead_visits (id, outlet_id, visit_on, name) VALUES ($1, $2, $3, 'Of KJ')", [id(3013), id(1), today])
+  await refuses(came(id(2041), id(3013), null), /gone/, 'nor one of another showroom')
+  check([(await came(id(2041), id(3011), null)).name, await kept(2041)], ['Ms Goh', { state: 'came', visit_id: id(3011), contact_id: id(1003) }], 'it is: the two are one')
+
+  // ── Did not come; taken back; cancelled ──
+  await booked(2051, at(0, '00:00'), { chat: 1004, name: 'Mr Ng' }); await booked(2052, at(1, '14:00'), { name: 'Later' }); await booked(2053, at(1, '15:00'), { name: 'Mine', by: 'showroom', who: 'Elvis' })
+  await refuses(say(id(2052), 'no_show'), /not their time yet/, 'nobody is late before their time')
+  check([(await say(id(2051), 'no_show')).state, (await kept(2051)).state, (await q('SELECT shown FROM lead_contacts WHERE id = $1', [id(1004)]))[0].shown], ['no_show', 'no_show', 'no_show'], 'did not come')
+  check((await say(id(2051), 'booked')).state, 'booked', 'pressed by mistake: taken back')
+  await say(id(2051), 'no_show')
+  await came(id(2051), id(3021), { name: 'Mr Ng', phone: '' })
+  check((await kept(2051)).state, 'came', 'came after all, an hour late')
+  for (const state of ['came', 'moved', 'x', null]) await refuses(say(id(2052), state), /cannot be said here/, `${state} is not said by this door`)
+  await refuses(say(id(2051), 'booked'), /cannot be said here/, 'nor is a visit that is logged taken back')
+  await refuses(say(id(2052), 'cancelled'), /Only a booking the showroom added/, 'what a colleague in the office booked is theirs to cancel')
+  await refuses(say(id(2035), 'no_show'), /gone/, 'another showroom’s')
+  check([(await say(id(2053), 'cancelled', J)).state, (await say(id(2052), 'booked')).state], ['cancelled', 'booked'], 'one the showroom added')
+  await refuses(say(id(2053), 'booked'), /cannot be said here/, 'cancelled is cancelled: it is added again')
+
+  // ── Lead View, of a visit the showroom logged ──
+  for (const state of ['booked', 'no_show', 'cancelled']) await refuses(q('SELECT lead_booking_became($1, $2, $3)', [id(2031), state, 'Wei Lam']), /The showroom logged this visit/, `${state}: not while the visit is there`)
+  check((await q('SELECT (lead_booking_json(b)) ->> $2 l FROM lead_bookings b WHERE id = $1', [id(2031), 'logged']))[0].l, 'true', 'its card knows')
+  await as('authenticated', 'leads.edit', 'SELECT lead_delete_visit($1)', [id(3001)])
+  check([await kept(2031), (await q('SELECT shown, came_at FROM lead_contacts WHERE id = $1', [id(1001)]))[0]], [{ state: 'booked', visit_id: null, contact_id: id(1001) }, { shown: 'unknown', came_at: null }], 'the visit deleted: nobody has said anything of the booking')
+  check((await came(id(2031), id(3022), { phone: '' })).name, 'Mdm Lee', 'and it can be said again')
+  await q('DELETE FROM lead_contacts WHERE id = $1', [id(1001)])
+  check([await chatOf(3022), (await kept(2031)).contact_id], [null, null], 'a chat deleted leaves neither pointing at it')
+
+  // ── The showroom adds one ──
+  await refuses(add(2061), /not added on this link/, 'looking is one thing, adding another')
+  await setCal(true, true)
+  check((await cal()).adds, false, 'not while Lead View takes no bookings for it')
+  await refuses(add(2061), /takes no bookings/, '…asked straight either')
+  await q("UPDATE lead_calendar_shops SET taking = true WHERE shop = 'PJ'")
+  check((await cal()).adds, true, 'now it is')
+  for (const [over, re] of [[{ kinds: [] }, /come to see/], [{ name: ' ' }, /name, please/], [{ start: '' }, /day and a time/], [{ start: at(1, '15:20') }, /no booking at that time/], [{ start: at(15, '15:00') }, /next 14 days/], [{ start: at(-1, '15:00') }, /has passed/], [{ phone: '12345' }, /not complete/], [{ people: '99' }, /1 to 30/]])
+    await refuses(add(2061, over), re, JSON.stringify(over))
+  const ong = await add(2061, { phone: '012-999 8877', note: '房间小，怕放不下 King', contactId: id(1002), shop: 'CKJ', brandId: id(22) })
+  check([ong.by, ong.byName, ong.phone, ong.state, ong.kinds], ['showroom', 'Elvis', '•••• 8877', 'booked', ['Mattress']], 'added, by name')
+  check((await q('SELECT shop, contact_id, brand_id, phone FROM lead_bookings WHERE id = $1', [id(2061)]))[0], { shop: 'PJ', contact_id: null, brand_id: id(21), phone: '0129998877' }, 'of this showroom and of no chat, whatever is sent along; the whole number is the office’s to read')
+  check([(await add(2061)).name, (await q("SELECT count(*)::int n FROM lead_bookings WHERE name = 'Ms Ong'"))[0].n], ['Ms Ong', 1], 'sent twice: once')
+  await refuses(add(2052), /gone/, 'an id of somebody else’s booking changes nothing of it')
+  for (const n of [2062, 2063, 2064, 2065]) await add(n, { name: 'Party ' + n })
+  await refuses(add(2066, { name: 'The sixth' }), /full at/, 'the sixth party of an hour')
+  for (const n of [2067, 2068, 2069, 2070]) await add(n, { name: 'Party ' + n, start: at(2, '12:00') }, J)
+  await refuses(add(2072, { start: at(3, '12:00') }), /Too many/, 'eleven within the hour')
+  await q("UPDATE lead_bookings SET created_at = now() - interval '2 hours' WHERE by_kind = 'showroom'")
+  check((await add(2072, { start: at(3, '12:00') })).state, 'booked', 'and an hour later again')
+  await q("UPDATE lead_bookings SET created_at = now() - interval '3 hours' WHERE by_kind = 'showroom'")
+  await q("INSERT INTO lead_bookings (id, shop, starts_at, minutes, name, kinds, by_kind, created_at) SELECT gen_random_uuid(), 'PJ', $1, 60, 'x', '{Sofa}', 'showroom', now() - interval '5 hours' FROM generate_series(1, 20)", [at(9, '12:00')])
+  await refuses(add(2073, { start: at(4, '12:00') }), /Too many/, 'thirty in a day')
+
+  // ── A branch with bookings stays; practice; a link that is closed ──
+  const s9 = await addShop(id(21), '2990s Rawang')
+  check((await shopOf(s9)).mayDrop, true, 'a new branch may be deleted')
+  await booked(2081, at(1, '12:00'), { shop: s9 })
+  check((await shopOf(s9)).mayDrop, false, 'not with somebody booked to it')
+  await refuses(boss('SELECT showroom_log_shop_drop($1)', [s9]), /has visits/, '…asked straight either')
+  await q("UPDATE showroom_log_shops SET link_from = $1::date + 1 WHERE id = 'PJ'", [today])
+  check(await homeOf(), false, 'before its first day there is no calendar on it')
+  for (const no of [() => cal(), () => say(id(2052), 'no_show'), () => came(id(2052), id(3031), {}), () => add(2091)]) await refuses(no(), /not on this link/, 'practice touches no real booking')
+  await q("UPDATE showroom_log_shops SET link_from = $1::date WHERE id = 'PJ'", [ago(30)])
+  await boss("SELECT showroom_log_shop_set('PJ', 'sheet')")
+  await refuses(cal(), /closed/, 'the link switched off takes it along')
+  await boss("SELECT showroom_log_shop_set('PJ', 'link')")
+  await setCal(false, true)
+  await refuses(cal(), /not on this link/, 'and its own switch')
+}
+
 console.log(`showroom visit link: ${checks} checks passed`)
