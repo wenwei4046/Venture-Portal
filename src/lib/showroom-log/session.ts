@@ -2,6 +2,7 @@ import 'server-only'
 import { cookies } from 'next/headers'
 import { guestClient } from '@/lib/guest/client'
 import { readShopAds } from '@/lib/marketing/ads-server'
+import type { CalendarAnswer } from './booked'
 import { homeFromRow, isLogCode, pageFromRow, type LogAd, type LogHome, type LogPage } from './model'
 
 /** The token of the name picked, out of the page's own reach: for 90 days. On every path: a link has two addresses, /marketing/showroom/<name> and /v/<code>. */
@@ -29,4 +30,15 @@ export async function readLogAds(code: string): Promise<LogAd[] | null> {
   if (error) return null
   const { today, shop, accounts } = data as { today: string; shop: string; accounts: string[] }
   return readShopAds(shop, accounts, today)
+}
+
+/** Who is booked to their showroom (mig 20270107100000), or "the same" as what the page has (`seen`, the mark of it). It throws when the database does not answer: the page keeps what it has. */
+export async function readLogCalendar(code: string, seen: string): Promise<CalendarAnswer> {
+  if (!isLogCode(code)) return { out: 'This link is closed.' }
+  const { data, error } = await guestClient().rpc('showroom_log_calendar', { p_code: code, p_token: await logToken(), p_seen: seen || null })
+  if (!error) return (data as { same?: boolean }).same ? { same: true } : { calendar: data as Extract<CalendarAnswer, { calendar: unknown }>['calendar'] }
+  if (error.code === '28000') return { out: 'Please choose your name again.' }
+  if (error.code === '42501') return { out: 'This link is closed.' }
+  if (error.code === '22023') return { off: true }
+  throw new Error('The calendar could not be read')
 }

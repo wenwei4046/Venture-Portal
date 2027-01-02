@@ -7,6 +7,7 @@ export interface SetupField extends LogFieldDef { id: string; /** The reports' o
 export interface SetupShop {
   id: string; name: string; /** Lead View's brand it stands under. */ brand: string | null; /** Performance's showroom that counts its visits; null: none. */ branch: string | null; /** It has a Google Sheet to go back to. */ sheet: boolean; /** Made here, and nobody came yet. */ mayDrop: boolean
   /** Why may be said aloud on its link. */ voice: boolean
+  /** Whoever is booked to it is on its link (mig 20270107100000); its salespeople add one there; and Lead View › Calendar takes bookings for it. */ calendar: boolean; adds: boolean; taking: boolean
   log: 'sheet' | 'link'; /** The first day that is the link's, its sheet's before it. */ from?: string | null; /** Its name in its link's address. */ slug: string; staff: SetupStaff[]; products: SetupProduct[]; fields: SetupField[]; /** The parts of its form, in order. */ sections: LogSection[]
 }
 export interface SetupBrand { id: string; name: string; /** Its outlets nobody logs for yet. */ outlets: string[]; /** Performance's brand of that name, by its code; none: ''. */ perf: string }

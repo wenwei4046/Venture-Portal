@@ -193,6 +193,8 @@ export function toReportData(raw: RawReport, now: number): ReportData {
     const k = v.contactId && at ? v.contactId + '@' + at : null
     if (k && !visitOf.has(k)) visitOf.set(k, v)
   }
+  // Booked from one showroom's chat and logged at another (2027-01-02): the chat says they came, the visit says where.
+  const logged = new Set(raw.visits.map((v) => v.contactId))
   const chatShowroom = new Map(raw.lv.map((c) => [c.id, c.outletId ? showroomOfOutlet.get(c.outletId) ?? null : null]))
 
   for (const c of raw.lv) {
@@ -218,7 +220,7 @@ export function toReportData(raw: RawReport, now: number): ReportData {
       leads.push({
         ...base, id: `${c.id}@${showroom}`, b: showroom,
         ...(v ? { vd: daysBetween(today, v.visitOn), src: platformOfSource(v.source) } : came != null ? { vd: dayOf(came) } : {}),
-        show: base.show || !!v,
+        show: !!v || (base.show && !logged.has(c.id)),
         won: base.won || sold,
         amt: sold ? Number(v?.sales ?? 0) : base.amt,
         pd: sold && v?.purchaseOn ? daysBetween(today, v.purchaseOn) : base.pd,

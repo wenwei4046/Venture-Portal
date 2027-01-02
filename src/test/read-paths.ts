@@ -525,6 +525,8 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'showroom_log_page', 'showroom_log_sign_in', 'showroom_log_home', 'showroom_log_team', 'showroom_log_ads', 'showroom_log_save',
   // …and why said aloud (mig 20270102180000): a recording of a visit, by the same code and sign-in; the switch is Marketing · Manage's.
   'showroom_log_voice_ask', 'showroom_log_voice_kept', 'showroom_voice_awaited', 'showroom_log_voice_set',
+  // …its Calendar (mig 20270107100000): four of the link's own, asking the same; the switch Marketing · Manage.
+  'showroom_log_calendar', 'showroom_log_came', 'showroom_log_booking_say', 'showroom_log_book', 'showroom_log_calendar_set',
   'showroom_log_admin', 'showroom_log_link_name', 'showroom_log_shop_set', 'showroom_log_staff_save', 'showroom_log_product_save',
   'showroom_log_customers', 'showroom_log_shop_add', 'showroom_log_shop_name', 'showroom_log_shop_drop', 'showroom_log_field_save', 'showroom_log_fields_order', 'showroom_log_field_drop',
   'showroom_log_sections_save', 'showroom_log_staff_drop', 'showroom_log_product_drop', 'showroom_log_good_set', 'showroom_log_shop_connect',
