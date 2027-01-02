@@ -92,3 +92,5 @@ Date handling — store as `date` or `timestamptz` in DB, use `dayjs` for format
 - **A number goes up only for a reason**, written on its line and in the PR. First: join the read to one that is made already (`crm_rest`, `current_caller`), or make it when what shows it is opened.
 - **It comes down when the reads do**, or the next change takes the room: the test fails on fewer as on more.
 - It counts questions, not how heavy each is, and with next to no rows in the tables: a list read in pages counts once.
+
+**A MACHINE'S WRITE WRITES ONE ROW, NOT TWO (2027-01-02 — step 9 of the same; mig `20270103090000_audit_what_people_change`).** Each message, tick of delivery and look at a sheet was written once where it belongs and once more in the Audit Log, as two whole copies of the customer: two thirds of the log. A table written by a webhook, a feed or a job is registered `people` (`permissions.md` › THE APP-WIDE HISTORY).
