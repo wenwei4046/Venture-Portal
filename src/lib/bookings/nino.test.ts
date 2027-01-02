@@ -40,7 +40,7 @@ describe('what the agent is told', () => {
 
 describe('what goes out, and what is read of an answer', () => {
   it('puts the day, the place and the map in itself, and under it who sent it', () => {
-    expect(reminderText(GOOD, visit())).toBe(`${GOOD.opening}\n\nSun 10 Jan, 2:00 pm\n2990s PJ · 51, Jln Utara, PJS 12, 46200 Petaling Jaya\nhttps://maps.app.goo.gl/x\n\nWill you be coming?\n\nThis reminder was sent by our AI assistant. Reply here and our team will read it.`)
+    expect(reminderText(GOOD, visit())).toBe(`${GOOD.opening}\n\nSun 10 Jan, 2:00 pm\n2990s PJ · 51, Jln Utara, PJS 12, 46200 Petaling Jaya\nhttps://maps.app.goo.gl/x\n\nWill you be coming?\n\nThis is an automatic reminder. Reply here and our team will read it.`)
     expect(reminderText(w('Hi, we did not get to see you yesterday.', 'Another time?'), visit({ kind: 'missed' }))).not.toContain('Sun 10 Jan')
   })
   it('reads nothing that is not in its shape', () => expect([readWritten('no'), readWritten('{"send":"maybe","language":"en"}'), readWritten('{"send":"yes","language":"fr"}'), readWritten('{"send":"unsure","language":"en","why":" a  b "}'), readWritten('{"send":"not_needed","language":"zh","why":"x"}')?.send]).toEqual([null, null, null, { send: 'unsure', why: 'a b', language: 'en', opening: '', closing: '' }, 'not_needed']))

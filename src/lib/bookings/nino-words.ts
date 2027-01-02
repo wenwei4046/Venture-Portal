@@ -72,7 +72,7 @@ const PROMISE = new RegExp([
   String.raw`\b(?:kami|saya|dah|telah|akan)\s+simpan|\b(?:di)?simpankan\b|\b(?:di|me[mn]y?|men)?(?:sediakan|yediakan|siapkan|yiapkan)\b|\b(?:dah|sudah|telah) sedia\b`,
   '(帮|幫|替|为|為|给|給)(你|您|妳)们?(留|准备|準備|预留|預留|安排|备)|(我们|我們|已经|已經|都|会|會)[^，。！？]{0,3}(准备|準備|安排|留)(?!好?了?[吗嗎没沒])|(留|准备|準備|预留|預留|安排)好(?!了?[吗嗎没沒])|预留|預留',
 ].join('|'), 'i')
-/** Who is writing: a machine, a name, or one person. Under the message stands that our AI sent it. */
+/** Who is writing: a machine, a name, or one person. Under the message stands that it is automatic. */
 const SELF = new RegExp([
   String.raw`\b(ai|a\.i\.|bot|robot|chatbot|assistant|automated|auto-?repl\w+|my name is|nama saya|pembantu|(?:mesej|balasan) automatik)\b`, String.raw`\bthis is (?!your|the|a\b|just|our)[a-z]+ (from|here|at)\b|\bit['’]?s\s+\w+\s+(from|here)\b|,\s*\w+ here\b`, String.raw`(?<![\w'’])(i|i['’]\w+|my|saya|aku)(?![\w'’])`,
   '机器人|機器人|人工智能|自动[回发]|自動[回發]|助理|助手|(这边|這邊|这里|這裡|我们|我們)是|我(?![们們])',

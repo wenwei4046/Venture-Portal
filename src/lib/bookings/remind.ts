@@ -60,11 +60,11 @@ export function plainWords(kind: ReminderKind, b: Pick<Booking, 'name' | 'start'
   return zh ? `${b.name} 你好，提醒你约好的时间：\n${facts}\n\n会到吗？` : `Hi ${b.name}, a reminder of your visit:\n${facts}\n\nWill you be coming?`
 }
 
-/** Said under every reminder by code, never by the agent: that no person wrote it. */
+/** Said under every reminder by code, never by the agent: that it is automatic, and who reads the answer. Not a word of AI (the owner, 2 Jan 2027: "Set don't talk about ai"). */
 export const TOLD: Readonly<Record<Lang, string>> = {
-  en: 'This reminder was sent by our AI assistant. Reply here and our team will read it.', zh: '这是 AI 助理发的提醒。你回复这里，会有同事看。', ms: 'Peringatan ini dihantar oleh pembantu AI kami. Balas di sini, pasukan kami akan baca.',
+  en: 'This is an automatic reminder. Reply here and our team will read it.', zh: '自动提醒。回复这里，会有同事看。', ms: 'Ini peringatan automatik. Balas di sini, pasukan kami akan baca.',
 }
-/** …as a person sends it from their own WhatsApp: no AI does. */
+/** …as a person sends it from their own WhatsApp: that one is not automatic. */
 export const byHand = (words: string): string => Object.values(TOLD).reduce((t, s) => t.replace(s, ''), words).trim()
 
 // ── How it reads on a visit ──

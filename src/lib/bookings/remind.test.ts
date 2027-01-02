@@ -25,10 +25,12 @@ describe('the words code puts in', () => {
     expect(plainWords('day', { name: '陈小姐', start }, { ...shop, address: '', mapUrl: '' })).toBe('陈小姐 你好，提醒你约好的时间：\n礼拜日 10 Jan，2:00 pm\n2990s PJ\n\n会到吗？')
     expect(plainWords('missed', { name: 'Raj', start }, shop)).toBe('Hi Raj, we did not get to see you on Sun 10 Jan, 2:00 pm. Would you like another time?')
   })
-  it('do not say that an AI sent it where a person does', () => {
+  it('do not say that it is automatic where a person sends it', () => {
     for (const t of Object.values(TOLD)) expect(byHand(`Hi!\n\n${t}`)).toBe('Hi!')
     expect(byHand('')).toBe('')
   })
+  it('say of one that goes by itself that it is automatic, and nothing of AI', () =>
+    expect([/automatic/.test(TOLD.en), /自动/.test(TOLD.zh), /automatik/.test(TOLD.ms), /\bAI\b|assistant|助理|助手|机器人|pembantu/i.test(Object.values(TOLD).join(' '))]).toEqual([true, true, true, false]))
 })
 
 describe('how it reads on a visit', () => {
