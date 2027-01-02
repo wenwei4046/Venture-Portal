@@ -45,6 +45,9 @@ vi.mock('server-only', () => ({}))
 /** The watch outside Venture: not set up, as in every test that is not about it. */
 const watch = vi.hoisted(() => ({ on: false }))
 vi.mock('@/lib/system-health/door', () => ({ door: () => (watch.on ? { feed: 'https://watch.example/feed', key: {} } : null) }))
+/** The look at what Venture is connected to (lib/system-health/connections.ts): it goes on beside the rest, and ends when told. */
+const links = vi.hoisted(() => ({ asked: [] as unknown[], ends: Promise.resolve() as Promise<void> }))
+vi.mock('@/lib/system-health/connections', () => ({ lookAtConnections: (db: unknown) => { links.asked.push(db); return links.ends } }))
 vi.mock('@/lib/storage/sweep',() => ({ sweepFileObjects: vi.fn(async () => ({ rowsWithoutFile: 0, filesWithoutRow: 0, stagedLeft: 0 })) }))
 
 import { keepCustomerMedia } from '@/lib/member/crm-media-keep'
@@ -197,6 +200,37 @@ describe('the hourly sweep', () => {
 })
 
 // 2 January 2027: most of these steps failed into the log alone, and the job answered 200. It still does; the watch is told.
+describe('beside the hourly work, what Venture is connected to', () => {
+  const hang = () => { let end = () => {}; links.ends = new Promise(done => { end = done }); return () => end() }
+  beforeEach(() => { links.asked.length = 0; for (const way of ['info', 'error'] as const) vi.spyOn(console, way).mockImplementation(() => undefined) })
+  afterEach(() => { links.ends = Promise.resolve(); down.on = false })
+
+  it('is looked at once, as it begins: nothing of the work waits for it, and the answer does', async () => {
+    const end = hang()
+    let answered = false
+    const swept = sweep().then(res => { answered = true; return res })
+    await vi.waitFor(() => expect(calls).toContain('mkt_product_sweep'))
+    await new Promise(go => setTimeout(go, 20))
+    expect([links.asked.length, answered]).toEqual([1, false])
+    expect(links.asked[0]).toHaveProperty('rpc')
+    end()
+    expect((await swept).status).toBe(200)
+  })
+
+  it('is waited for too where the work broke off, and is not begun where it never could', async () => {
+    const { flushPush } = await import('@/lib/push/outbox')
+    vi.mocked(flushPush).mockRejectedValueOnce(new Error('no'))
+    const end = hang()
+    setTimeout(end, 20)
+    expect((await sweep()).status).toBe(503)
+    expect(links.asked).toHaveLength(1)
+    down.on = true
+    expect((await sweep()).status).toBe(503)
+    await sweep('Bearer another')
+    expect(links.asked).toHaveLength(1)
+  })
+})
+
 describe('what the watch outside Venture is told of it', () => {
   const told: { url: string; body: { job: string; steps: Record<string, string> } }[] = []
   let answer: () => Promise<Response>

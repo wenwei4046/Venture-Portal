@@ -1,4 +1,5 @@
 import { Chip, GridHead, GridRow, GridTable, SectHead, type ChipTone } from '@/components/hrv/kit'
+import { connectionRows, type ConnectionState } from '@/lib/system-health/connection-words'
 import { jobRows, pace, took, type JobState } from '@/lib/system-health/job-words'
 import { PLACES, type Reading } from '@/lib/system-health/reading'
 import { NAME, stamp } from '@/lib/system-health/words'
@@ -14,7 +15,15 @@ const HOW: Readonly<Record<JobState, [string, ChipTone]>> = {
   well: ['Well', 'ledger'], missed: ['Failed last time', 'alert'], failing: ['Failing', 'alert'], late: ['No report', 'danger'], due: ['Overdue', 'alert'], none: ['No report yet', 'plain'], unknown: ['Unknown', 'plain'],
 }
 
-/** Every part of Venture the watch asks, and the watch itself: how each is now. An old reading, a watch that has stopped, or none says so of none of them. Then the portal's own jobs, as each last said that it ran. */
+const LINKS = 'minmax(220px, 1.8fr) minmax(130px, 1fr) minmax(140px, 1fr) minmax(110px, .8fr)'
+const IS: Readonly<Record<ConnectionState, [string, ChipTone]>> = {
+  well: ['Connected', 'ledger'], cut: ['Cut off', 'danger'], failing: ['Failing', 'alert'], quiet: ['Nothing came', 'alert'], missed: ['Failed last time', 'alert'], unknown: ['Not known', 'plain'], none: ['Not checked yet', 'plain'],
+}
+
+/**
+ * Every part of Venture the watch asks, and the watch itself: how each is now. An old reading, a watch that has stopped, or none says so of
+ * none of them. Then what Venture is connected to, and the portal's own jobs, as each last said that it ran.
+ */
 export default function StatusTab({ reading, old, today }: { reading: Reading; old: boolean; today: number }) {
   const said = reading.state === 'said' ? reading.said : null
   const watch: [string, ChipTone] = old || reading.state === 'unset' || reading.state === 'refused' ? NOW.unknown
@@ -41,6 +50,24 @@ export default function StatusTab({ reading, old, today }: { reading: Reading; o
           </GridRow>
         ))}
       </GridTable>
+
+      <div className={s.next}>
+        <SectHead title="Connections" />
+        <GridTable label="Connections" style={{ minWidth: 660 }}>
+          <GridHead cols={LINKS} cells={['What', 'With', 'Now', 'Last checked']} />
+          {connectionRows(said, said !== null && !old, reading.at).map((c, i) => {
+            const [word, tone] = IS[c.state]
+            return (
+              <GridRow key={c.key} cols={LINKS} zebra={i % 2 === 1}>
+                <span role="cell" className={`${s.cell} ${s.part}`}>{c.name}</span>
+                <span role="cell" className={s.cell}>{c.whose || '—'}</span>
+                <span role="cell" className={s.cell}><Chip tone={tone}>{word}</Chip></span>
+                <span role="cell" className={`${s.cell} ${s.figure}`}>{c.checked === null ? '—' : stamp(c.checked, today)}</span>
+              </GridRow>
+            )
+          })}
+        </GridTable>
+      </div>
 
       <div className={s.next}>
         <SectHead title="Jobs" />

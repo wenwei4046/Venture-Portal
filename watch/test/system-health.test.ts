@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { JOBS, PACES, type JobKey } from '../../src/lib/system-health/job-list'
+import { EVERY } from '../../src/lib/system-health/connection-list'
+import { JOBS, type JobKey } from '../../src/lib/system-health/job-list'
 import { knock, sign, throughAccess } from './access'
 import sample from './system-health.sample.json'
 import { late, makePhone, makeWorld, MIN, says, T0, WELL, type World } from './world'
@@ -26,12 +27,21 @@ async function read(now = w.now): Promise<Said> {
 }
 /** One of Venture's jobs says that it ran, so many minutes after T0: well, but for what `wrong` names. */
 async function ran(job: JobKey, minute: number, ms: number, wrong: Record<string, string> = {}) {
+  await said(job, minute, ms, { steps: { ...Object.fromEntries(Object.keys(JOBS[job].steps).map((step) => [step, 'ok'])), ...wrong }, once: [] })
+}
+async function said(job: string, minute: number, ms: number, more: object) {
   const began = T0 + minute * MIN
-  const steps = { ...Object.fromEntries(Object.keys(JOBS[job].steps).map((step) => [step, 'ok'])), ...wrong }
   vi.spyOn(Date, 'now').mockReturnValue(began + ms)
-  const res = await knock(w, '/feed/jobs', await sign({ common_name: PORTAL, sub: '' }, FEED), { method: 'POST', body: JSON.stringify({ job, began, ms, steps, once: [], every: PACES }) })
+  const res = await knock(w, '/feed/jobs', await sign({ common_name: PORTAL, sub: '' }, FEED), { method: 'POST', body: JSON.stringify({ job, began, ms, every: EVERY, ...more }) })
   expect(res.status).toBe(204)
 }
+/** What Venture is connected to, an hour ago and now: one put right by itself, one cut off, one nothing came from, one that did not answer. */
+const NAMES = {
+  'lead-page-1000001': 'Carres · Messenger', 'lead-ig-1000002': '@carres · Instagram', 'crm-form-1000003': 'The Conts · Facebook forms', 'crm-wa-1000004': 'The Conts · WhatsApp', 'from-messenger': 'Messenger · what comes in',
+  'from-whatsapp': 'WhatsApp · what comes in', 'orders-houzs': 'Houzs orders', 'orders-2990': '2990 orders', 'erp-lists': 'Products, prices, Sales Attending', pos: 'Product stories',
+}
+const looked = (minute: number, wrong: Record<string, string>, ring: Record<string, string> = {}, every = EVERY) =>
+  said('connections', minute, 2400, { every, steps: { ...Object.fromEntries(Object.keys(NAMES).map((key) => [key, 'ok'])), ...wrong }, once: Object.keys(NAMES), names: NAMES, ring })
 /** How long a place took to answer is the one thing a test cannot know. A job says itself how long it took. */
 const timed = (said: Said): Said => JSON.parse(JSON.stringify(said, function (this: object, name, v: unknown) {
   return name === 'ms' && v !== null && !('job' in this) ? 132 : v
@@ -41,6 +51,7 @@ const version = (build: string) => () => Response.json({ ok: true, build, at: '2
 describe('what the portal’s page is told', () => {
   // The same file is what the page's own test reads (src/lib/system-health/reading.test.ts): neither half changes alone.
   it('is the sample both halves are held to: one that is over, and one that goes on', async () => {
+    await looked(-43, {}, {}, { connections: 60 })
     await w.accepted(await makePhone())
     await w.minutes(3)
     w.answers.web = version('dpl_new')
@@ -55,6 +66,7 @@ describe('what the portal’s page is told', () => {
     for (const minute of [14, 19, 24]) await ran('chats', minute, 31_000, { chats: 'no-answer' })
     await ran('conts-orders', 25, 1900, { read: 'failed' })
     await ran('hourly', 17, 41_000, { 'conts-skus': 'skipped' })
+    await looked(17, { 'lead-page-1000001': 'no-access', 'lead-ig-1000002': 'skipped', 'crm-form-1000003': 'mended', 'orders-2990': 'quiet' }, { 'lead-page-1000001': 'Meta 不再让我们用' })
     await ran('sheets', 23, 3200)
     await ran('follow-ups', 22, 300, { 'follow-ups-sent': 'skipped' })
     w.answers.auth = late
@@ -64,8 +76,8 @@ describe('what the portal’s page is told', () => {
     await w.minutes(3)
     w.answers.db = late
     await w.minutes(1)
-    const said = timed(await read())
-    expect(said, JSON.stringify(said, null, 2)).toEqual(sample)
+    const answer = timed(await read())
+    expect(answer, JSON.stringify(answer, null, 2)).toEqual(sample)
   })
 
   it('a place that missed once is not down yet, and the watch that has stopped knows nothing of any', async () => {

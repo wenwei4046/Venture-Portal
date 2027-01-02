@@ -1,3 +1,4 @@
+import { connectionFixes } from './connection-words'
 import { jobFixes } from './job-words'
 import type { Problem, Reading, Said, Step } from './reading'
 import { affects, downNow, evidence, knownTo, names, span, stamp, type Line } from './words'
@@ -8,7 +9,7 @@ export interface Fix {
   title: string
   /** How it stands, beside the title. */
   chip: string
-  /** Something of Venture's is down; or only the watch is, and nobody would be told. */
+  /** Something of Venture's is down, or customers cannot reach us; or only the watch is, and nobody would be told. */
   tone: 'danger' | 'alert'
   since: number | null
   why: string[]
@@ -46,7 +47,7 @@ function outage(p: Problem, { watch: { quiet } }: Said, to: number, today: numbe
 
 /**
  * What is to be put right, the most urgent first: what is down of Venture, what is everybody's before the sign-in and the longest
- * before the latest, then the watch itself, then the portal's own jobs. `answered`: when the watch last answered this browser, `page` its own page, `today` what
+ * before the latest, then what customers cannot reach us through, then the watch itself, the other connections, and the portal's own jobs. `answered`: when the watch last answered this browser, `page` its own page, `today` what
  * its times are told by (words.ts › stamp).
  */
 export function toFix(reading: Reading, answered: number | null, page: string, today = reading.at): Fix[] {
@@ -69,9 +70,11 @@ export function toFix(reading: Reading, answered: number | null, page: string, t
     })]
   }
   const { problems, watch } = reading.said
+  const connections = connectionFixes(reading.said, at, today)
   const everybodys = (p: Problem) => (p.parts.some(x => x.to === null && x.place !== 'auth') ? 0 : 1)
   return [
     ...problems.filter(p => !p.over).sort((a, b) => everybodys(a) - everybodys(b) || a.from - b.from).flatMap(p => outage(p, reading.said, knownTo(reading.said, at), today)),
+    ...connections.filter(f => f.tone === 'danger'),
     ...(watch.quiet
       ? [own('quiet', watch.looked === null ? 'The watch has not begun checking' : 'The watch has stopped checking', watch.looked === null ? 'Not begun' : `Stopped ${span(at - watch.looked).toLowerCase()}`, {
           since: watch.looked,
@@ -87,6 +90,7 @@ export function toFix(reading: Reading, answered: number | null, page: string, t
           press: [{ words: 'On the phone itself: Finance app › Profile › This phone › Outage alerts', href: null }],
         })]
       : []),
+    ...connections.filter(f => f.tone !== 'danger'),
     ...jobFixes(reading.said, at, today),
   ]
 }

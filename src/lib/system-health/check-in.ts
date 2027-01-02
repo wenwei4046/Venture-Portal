@@ -1,10 +1,11 @@
 import 'server-only'
+import { EVERY } from './connection-list'
 import { door } from './door'
-import { JOBS, PACES, type JobKey, type JobStep, type StepKey } from './job-list'
+import { JOBS, type JobKey, type JobStep, type StepKey } from './job-list'
 
 /**
  * A job says to the watch outside Venture that it ran, and how each of its steps went (`.claude/rules/portal-wide/system-health.md` ›
- * THE JOBS SAY THAT THEY RAN). The six crons and nothing else.
+ * THE JOBS SAY THAT THEY RAN). The crons of vercel.json, and the hourly look at what Venture is connected to (connections.ts). Nothing else.
  *
  * The job comes first: it does what it did, in its order, and answers what it answered. Said at its end, two seconds at the most and a
  * second try within them, and whatever becomes of that is nobody's trouble: nothing thrown, nothing asked of the database.
@@ -35,6 +36,49 @@ export interface Run<J extends JobKey> {
   done(): Promise<void>
 }
 
+/** What the watch takes (watch/src/jobs.ts › Report). The last three are the connections' alone. */
+export interface Report {
+  job: string
+  began: number
+  ms: number
+  steps: Record<string, string>
+  once: string[]
+  names?: Record<string, string>
+  ring?: Record<string, string>
+  quiet?: Record<string, number>
+}
+
+/** Said, or not: two seconds, and nothing of it is thrown. */
+export async function hand(said: Report): Promise<void> {
+  const open = door()
+  if (!open) return
+  const until = Date.now() + TIMEOUT_MS
+  const signal = AbortSignal.timeout(TIMEOUT_MS)
+  const report = JSON.stringify({ ...said, every: EVERY })
+  // Once more where the way there broke: an hourly job is late once one report of its is lost. The watch knows a run by when it began.
+  for (const last of [false, true]) {
+    try {
+      const res = await fetch(`${open.feed}/jobs`, {
+        method: 'POST',
+        headers: { ...open.key, 'Content-Type': 'application/json' },
+        body: report,
+        // Sent on to a sign-in page, the key was not taken: it is not carried there.
+        redirect: 'manual',
+        cache: 'no-store',
+        signal,
+      })
+      await res.body?.cancel()
+      if (res.ok) return
+      console.warn(`[system-health] the watch did not take a report: ${res.status}`)
+      if (res.status < 500) return
+    } catch (error) {
+      console.warn(`[system-health] the watch did not answer a report: ${error instanceof Error ? error.name : 'unknown'}`)
+    }
+    if (last || Date.now() + AGAIN_MS >= until) return
+    await new Promise(go => setTimeout(go, AGAIN_MS))
+  }
+}
+
 export function begin<J extends JobKey>(job: J): Run<J> {
   const began = Date.now()
   const all = Object.entries(JOBS[job].steps as Readonly<Record<string, JobStep>>)
@@ -58,34 +102,6 @@ export function begin<J extends JobKey>(job: J): Run<J> {
     },
     wrong: key => error => note(key, codeOf(error)),
     say: note,
-    async done() {
-      const open = door()
-      if (!open) return
-      const until = Date.now() + TIMEOUT_MS
-      const signal = AbortSignal.timeout(TIMEOUT_MS)
-      const report = JSON.stringify({ job, began, ms: Date.now() - began, steps, once: all.filter(([, step]) => step.once).map(([key]) => key), every: PACES })
-      // Once more where the way there broke: an hourly job is late once one report of its is lost. The watch knows a run by when it began.
-      for (const last of [false, true]) {
-        try {
-          const res = await fetch(`${open.feed}/jobs`, {
-            method: 'POST',
-            headers: { ...open.key, 'Content-Type': 'application/json' },
-            body: report,
-            // Sent on to a sign-in page, the key was not taken: it is not carried there.
-            redirect: 'manual',
-            cache: 'no-store',
-            signal,
-          })
-          await res.body?.cancel()
-          if (res.ok) return
-          console.warn(`[system-health] the watch did not take a report: ${res.status}`)
-          if (res.status < 500) return
-        } catch (error) {
-          console.warn(`[system-health] the watch did not answer a report: ${error instanceof Error ? error.name : 'unknown'}`)
-        }
-        if (last || Date.now() + AGAIN_MS >= until) return
-        await new Promise(go => setTimeout(go, AGAIN_MS))
-      }
-    },
+    done: () => hand({ job, began, ms: Date.now() - began, steps, once: all.filter(([, step]) => step.once).map(([key]) => key) }),
   }
 }

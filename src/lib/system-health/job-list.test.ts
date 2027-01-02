@@ -28,9 +28,9 @@ describe('the list of the portal’s own jobs', () => {
     expect([...new Set([...route.matchAll(/\brun\.(?:step|say)\('([^']+)'/g)].map(m => m[1]))].sort()).toEqual(Object.keys(job.steps).sort())
     // What gives up without a word is heard under the name of the step it is.
     for (const [, step] of route.matchAll(/\brun\.wrong\('([^']+)'\)/g)) expect(Object.keys(job.steps)).toContain(step)
-    expect(route.match(/await run\.done\(\)/g)).toHaveLength(1)
-    // In a `finally`, but for the one whose only step never throws.
-    if (key !== 'push') expect(route).toMatch(/\} finally \{\n\s*await run\.done\(\)\n\s*\}\n\}\s*$/)
+    expect(route.match(/\brun\.done\(\)/g)).toHaveLength(1)
+    // In a `finally`, but for the one whose only step never throws. The hourly one waits there for its look at the connections too.
+    if (key !== 'push') expect(route).toMatch(/\} finally \{\n\s*await (run\.done\(\)|Promise\.all\(\[run\.done\(\), connections\]\))\n\s*\}\n\}\s*$/)
     // And nobody but Vercel's own clock makes it say anything.
     expect(route.indexOf("begin('")).toBeGreaterThan(route.indexOf('status: 401'))
   })

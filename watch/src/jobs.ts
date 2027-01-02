@@ -1,8 +1,11 @@
 import type { Env } from './env'
+import { tellAll } from './push'
+import { stamp, type Words } from './words'
 
 /**
  * Venture's own work on a clock: each job says, once it has run, how its steps went (.claude/rules/portal-wide/watch.md › THE JOBS SAY
- * THAT THEY RAN). Nobody is rung for it: the portal's System Health tells it, and Claude's hourly reading.
+ * THAT THEY RAN). Nobody is rung for it: the portal's System Health tells it, and Claude's hourly reading. One of them is the hourly look at
+ * what Venture is connected to, whose steps are the connections: the phone is told of those a customer cannot reach us through.
  *
  * What the jobs are is the portal's to know (src/lib/system-health/job-list.ts). Each report brings the list as the portal has it now,
  * so a job that is new, gone, or runs at another pace needs no deploy here.
@@ -18,6 +21,9 @@ export const enough = (every: number) => (often(every) ? 3 : 2)
 const STILL = 5
 /** What was tried once, and failed, is told for this long after: nothing may come that proves it well again. */
 const DAY = 1440 * MINUTE
+const HOUR = 60 * MINUTE
+/** What a step says where nothing is wrong with it now. */
+const WELL: readonly string[] = ['ok', 'skipped', 'mended']
 
 // ── A report ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -31,10 +37,19 @@ interface Report {
   job: string
   began: number
   ms: number
-  /** Every step it has: `ok`, `skipped` — there was nothing for it to do, which says nothing of it — or the code it failed with. */
+  /**
+   * Every step it has: `ok`, `skipped` — there was nothing for it to do, which says nothing of it —, `mended` — it was wrong, and the job has
+   * put it right there and then —, or the code it failed with.
+   */
   steps: Record<string, string>
-  /** The steps that try each thing once: what they fail at is lost, and one failure is a problem. */
+  /** The steps of which one failure is a problem: what is tried once is lost, and what was asked outright needs no second answer. */
   once: string[]
+  /** What the steps are called, where the portal's list cannot say it: our Pages, our numbers. */
+  names: Record<string, string>
+  /** Those of the failed ones a phone is told of, and why: in the words it is told in. */
+  ring: Record<string, string>
+  /** Those that failed by silence alone, and how many hours of it are too many. */
+  quiet: Record<string, number>
   /** Every job there is, and its pace in minutes. */
   every: Record<string, number>
 }
@@ -45,17 +60,23 @@ function named<T>(v: unknown, most: number, good: (one: unknown) => one is T): v
   const all = Object.entries(v)
   return all.length > 0 && all.length <= most && all.every(([key, one]) => KEY.test(key) && good(one))
 }
+/** Something of some of the steps, or of none. */
+const ofSteps = <T>(v: unknown, steps: Record<string, string>, good: (one: unknown) => one is T): v is Record<string, T> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([key, one]) => Object.hasOwn(steps, key) && good(one))
+/** They are shown, and told to a phone. */
+const someWords = (v: unknown): v is string => typeof v === 'string' && /^[^\p{Cc}\p{Cf}<>]{1,80}$/u.test(v)
 
 function readReport(text: string, now: number): Report | null {
   if (text.length > MOST) return null
   try {
-    const { job, began, ms, steps, once = [], every } = JSON.parse(text) as Record<string, unknown>
+    const { job, began, ms, steps, once = [], every, names = {}, ring = {}, quiet = {} } = JSON.parse(text) as Record<string, unknown>
     // Its clock is Vercel's: a minute ahead of this one is no lie, an hour is.
     if (typeof job !== 'string' || !whole(began, now - 60 * MINUTE, now + MINUTE) || !whole(ms, 0, 60 * MINUTE)) return null
     if (!named(steps, 60, (one): one is string => typeof one === 'string' && CODE.test(one))) return null
     if (!Array.isArray(once) || !once.every((one): one is string => typeof one === 'string' && Object.hasOwn(steps, one))) return null
     if (!named(every, 40, (one): one is number => whole(one, 1, 7 * 1440)) || !Object.hasOwn(every, job)) return null
-    return { job, began, ms, steps, once, every }
+    if (!ofSteps(names, steps, someWords) || !ofSteps(ring, steps, someWords) || !ofSteps(quiet, steps, (one): one is number => whole(one, 1, 7 * 24))) return null
+    return { job, began, ms, steps, once, every, names, ring, quiet }
   } catch {
     return null
   }
@@ -80,6 +101,7 @@ interface JobRow {
   ms: number | null
   wrong: number | null
   failing: string
+  links: string | null
 }
 interface TroubleRow {
   id: number
@@ -90,6 +112,9 @@ interface TroubleRow {
   ended_at: number | null
   times: number | null
   code: string | null
+  name: string | null
+  ring: string | null
+  told_at: number | null
 }
 /** A while in which no job could come, or none could be heard. `to` null: it goes on. */
 interface Stop {
@@ -152,8 +177,11 @@ export async function takeReport(request: Request, env: Env, now: number): Promi
 
   const writes: D1PreparedStatement[] = []
   const end = (id: number, at: number) => writes.push(db.prepare('UPDATE job_troubles SET ended_at = ? WHERE id = ? AND ended_at IS NULL').bind(at, id))
+  /** Not on the portal's list any more: it is over, and no phone is told that it is back. */
+  const drop = (id: number) => writes.push(db.prepare('UPDATE job_troubles SET ended_at = ?1, eased_at = ?1 WHERE id = ?2 AND ended_at IS NULL').bind(now, id))
   const open = (step: string | null, from: number, known: number, to: number | null, times: number | null, code: string | null) =>
-    writes.push(db.prepare('INSERT OR IGNORE INTO job_troubles (job, step, started_at, opened_at, ended_at, times, code) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(said.job, step, from, known, to, times, code))
+    writes.push(db.prepare('INSERT OR IGNORE INTO job_troubles (job, step, started_at, opened_at, ended_at, times, code, name, ring) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(said.job, step, from, known, to, times, code, (step && said.names[step]) ?? null, (step && said.ring[step]) ?? null))
 
   // The list, as the portal has it now.
   for (const [job, pace] of Object.entries(said.every)) {
@@ -163,7 +191,7 @@ export async function takeReport(request: Request, env: Env, now: number): Promi
   }
   for (const gone of rows.filter((j) => !Object.hasOwn(said.every, j.job))) writes.push(db.prepare('DELETE FROM jobs WHERE job = ?').bind(gone.job))
   const all = troubles!.results as unknown as TroubleRow[]
-  for (const t of all) if (!Object.hasOwn(said.every, t.job)) end(t.id, now)
+  for (const t of all) if (!Object.hasOwn(said.every, t.job)) drop(t.id)
 
   // It did not come for a while, and here it is again.
   const missed = was ? await lateFor(db, was, stops, now) : null
@@ -171,32 +199,57 @@ export async function takeReport(request: Request, env: Env, now: number): Promi
 
   const before = was ? (JSON.parse(was.failing) as Record<string, Failing>) : {}
   const failing: Record<string, Failing> = {}
+  const linked = linksOf(was)
+  // A long stop of ours makes its own silence: Meta hands nothing over once it had no answer for an hour. So many hours of it count from
+  // when Venture was last back, and until then nothing is known.
+  const ours = (hours: number) => stops.some((s) => s.to === null || (s.to - s.from >= HOUR && said.began - s.to < hours * HOUR))
+  for (const [step, hours] of Object.entries(said.quiet)) if (ours(hours)) said.steps[step] = 'skipped'
   const mine = all.filter((t) => t.job === said.job)
   for (const [step, how] of Object.entries(said.steps)) {
     const trouble = mine.find((t) => t.step === step)
     const once = said.once.includes(step)
     const so = Object.hasOwn(before, step) ? before[step] : undefined
+    // What has a name of its own is somebody else's, asked outright: what it says is so whether or not Venture was down, and where it says
+    // nothing it is as it was.
+    const other = Object.hasOwn(said.names, step)
     if (how === 'ok') {
       if (trouble) end(trouble.id, said.began)
-    } else if (how === 'skipped' || down) {
+    } else if (how === 'mended') {
+      // Wrong since some time after it was last seen well, and over. What goes on already ends like any other.
+      if (trouble) end(trouble.id, said.began)
+      else if (!twice) open(step, linked.find((l) => l.key === step)?.well ?? said.began, now, said.began, 1, how)
+    } else if (how === 'skipped' || (down && !other)) {
       // Nothing to do this time, or Venture itself is down: that says nothing of the step. But what failed and is tried again would have been
       // there to do: so many runs without it, and somebody else has done it. What is tried once has had its day.
       if (!so) continue
+      if (other) {
+        failing[step] = so
+        continue
+      }
       const idle = so.idle + (down ? 0 : 1)
       const over = !down && (once ? said.began - so.last >= DAY : idle >= enough(every))
       if (!over) failing[step] = { ...so, idle }
       else if (trouble) end(trouble.id, so.last)
     } else {
-      const f = (failing[step] = { times: so ? so.times + (twice ? 0 : 1) : 1, since: so?.since ?? said.began, last: said.began, idle: 0, code: how })
-      if (trouble) writes.push(db.prepare('UPDATE job_troubles SET times = ?, code = ? WHERE id = ?').bind(f.times, how, trouble.id))
+      const ring = said.ring[step] ?? null
+      // It has become worse, and the phone is told after all: of that, from now. What it was before is over.
+      const worse = trouble !== undefined && trouble.ring === null && ring !== null
+      if (worse) end(trouble.id, said.began)
+      const f = (failing[step] = { times: so && !worse ? so.times + (twice ? 0 : 1) : 1, since: so && !worse ? so.since : said.began, last: said.began, idle: 0, code: how })
+      // The phone is told by the latest reason: after a new key it is another one.
+      if (trouble && !worse) writes.push(db.prepare('UPDATE job_troubles SET times = ?, code = ?, ring = coalesce(?, ring) WHERE id = ?').bind(f.times, how, ring, trouble.id))
       else if (f.times >= (once ? 1 : enough(every))) open(step, f.since, now, null, f.times, how)
     }
   }
   // A step the job no longer has.
-  for (const t of mine) if (t.step !== null && !Object.hasOwn(said.steps, t.step)) end(t.id, now)
+  for (const t of mine) if (t.step !== null && !Object.hasOwn(said.steps, t.step)) drop(t.id)
 
-  writes.push(db.prepare('UPDATE jobs SET came = ?, began = ?, ms = ?, wrong = ?, failing = ? WHERE job = ?')
-    .bind(now, said.began, said.ms, Object.values(said.steps).filter((how) => how !== 'ok' && how !== 'skipped').length, JSON.stringify(failing), said.job))
+  const links = Object.entries(said.names).map(([key, name]): Link => {
+    const how = said.steps[key]!
+    return { key, name, how, well: how === 'ok' || how === 'mended' ? said.began : (linked.find((l) => l.key === key)?.well ?? null) }
+  })
+  writes.push(db.prepare('UPDATE jobs SET came = ?, began = ?, ms = ?, wrong = ?, failing = ?, links = ? WHERE job = ?')
+    .bind(now, said.began, said.ms, Object.values(said.steps).filter((how) => !WELL.includes(how)).length, JSON.stringify(failing), JSON.stringify(links), said.job))
   await db.batch(writes)
   return done
 }
@@ -216,6 +269,17 @@ export interface Trouble {
   to: number | null
   times: number | null
   code: string | null
+  /** What the step was called, where the portal's list does not say. */
+  name: string | null
+  /** A phone is told of it. */
+  rang: boolean
+}
+/** A step the report named itself, how it was at the last run, and when it was last seen well. */
+export interface Link {
+  key: string
+  name: string
+  how: string
+  well: number | null
 }
 export interface JobNow {
   job: string
@@ -225,11 +289,15 @@ export interface JobNow {
   ms: number | null
   /** How many of its steps went wrong in that run, whether or not that counts for anything yet. */
   wrong: number | null
+  /** Which have not gone well since they last failed. */
+  failing: string[]
+  links: Link[]
   /** Since when it should have come, once that is long enough. */
   late: { since: number; known: number } | null
 }
 
-const trouble = (t: TroubleRow): Trouble => ({ id: t.id, job: t.job, step: t.step, from: t.started_at, known: t.opened_at, to: t.ended_at, times: t.times, code: t.code })
+const linksOf = (job: JobRow | undefined): Link[] => (job?.links ? (JSON.parse(job.links) as Link[]) : [])
+const trouble = (t: TroubleRow): Trouble => ({ id: t.id, job: t.job, step: t.step, from: t.started_at, known: t.opened_at, to: t.ended_at, times: t.times, code: t.code, name: t.name, rang: t.ring !== null })
 
 /** Each job as it stands, and what went wrong: what goes on, then the latest that are over. */
 export async function readJobs(db: D1Database, now: number): Promise<{ jobs: JobNow[]; troubles: Trouble[] }> {
@@ -240,7 +308,49 @@ export async function readJobs(db: D1Database, now: number): Promise<{ jobs: Job
   return {
     jobs: await Promise.all((jobs!.results as unknown as JobRow[]).map(async (j) => ({
       job: j.job, every: j.every, came: j.came, began: j.began, ms: j.ms, wrong: j.wrong, late: await lateFor(db, j, stops, now),
+      failing: Object.keys(JSON.parse(j.failing) as object), links: linksOf(j),
     }))),
     troubles: [...open!.results, ...over!.results].map((t) => trouble(t as unknown as TroubleRow)),
+  }
+}
+
+// ── What the phone is told ────────────────────────────────────────────────────────────────────────────────────────────
+
+const only = (list: readonly string[]) => [...new Set(list)]
+/** Three names, and how many there are. */
+const called = (list: readonly TroubleRow[]) => `${list.slice(0, 3).map((t) => t.name ?? t.step ?? t.job).join('、')}${list.length > 3 ? ` 等 ${list.length} 条` : ''}`
+
+/** 10:43 — or, of several, the first of them and the last. */
+const first = (times: readonly number[], at: number) => (new Set(times).size > 1 ? `最早 ${stamp(Math.min(...times), at)}` : stamp(times[0]!, at))
+const last = (times: readonly number[], at: number) => (new Set(times).size > 1 ? `最后 ${stamp(Math.max(...times), at)}` : stamp(times[0]!, at))
+
+/** What is cut now, all of it, whether or not it was told before; and what is back. */
+const cutWords = (cut: readonly TroubleRow[], back: readonly TroubleRow[], at: number): Words => ({
+  title: '跟客人的连接断了',
+  body: `${only(cut.map((t) => t.ring!)).map((why) => `${called(cut.filter((t) => t.ring === why))}：${why}`).join('；')}。${first(cut.map((t) => t.started_at), at)} 发现。${back.length ? `恢复了：${called(back)}。` : ''}怎样做，看 System Health。`,
+})
+/** When it was found is all that is known: looked at once an hour, it may have begun long before. */
+const backWords = (back: readonly TroubleRow[], at: number): Words => ({
+  title: '跟客人的连接恢复了',
+  body: `${called(back)}。${first(back.map((t) => t.started_at), at)} 发现，${last(back.map((t) => t.ended_at!), at)} 恢复。发现之前进来的也可能有漏。`,
+})
+
+/**
+ * That customers and we cannot reach each other through a Page or a number, once as it is known; and that we can again, once (the owner, 2
+ * January 2027: of these alone). The phone keeps the last notice alone, so each says how all of it stands. Until one phone has taken it,
+ * each minute again.
+ */
+export async function ringCut(env: Env, at: number, fetcher: typeof fetch = fetch): Promise<void> {
+  const db = env.DB
+  // What goes on, and what is over and was told: of what nobody heard nobody is told that it is over.
+  const { results } = await db.prepare('SELECT * FROM job_troubles WHERE ring IS NOT NULL AND eased_at IS NULL AND (ended_at IS NULL OR told_at IS NOT NULL) ORDER BY told_at IS NOT NULL, id').all<TroubleRow>()
+  // What is new stands first: of many only three are named.
+  const cut = results.filter((t) => t.ended_at === null)
+  const back = results.filter((t) => t.ended_at !== null)
+  const news = [...cut.filter((t) => t.told_at === null), ...back]
+  if (!news.length) return
+  const made = Math.max(...news.map((t) => t.ended_at ?? t.opened_at))
+  if ((await tellAll(env, cut.length ? cutWords(cut, back, at) : backWords(back, at), `cut-${news.map((t) => t.id).join('.')}`, 'watch-cut', at, fetcher, made)) > 0) {
+    await db.batch(news.map((t) => db.prepare(`UPDATE job_troubles SET ${t.ended_at === null ? 'told_at' : 'eased_at'} = ? WHERE id = ?`).bind(at, t.id)))
   }
 }

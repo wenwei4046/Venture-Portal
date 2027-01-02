@@ -136,8 +136,8 @@ describe('when something is down', () => {
     const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
     show({ at, state: 'said', said })
     expect(card('Venture now')).toBe('Venture nowDownDatabase')
-    // Beside it, a job of the portal's own that failed before it.
-    expect(screen.getByRole('tab', { name: /Problems/ })).toHaveTextContent('2')
+    // Beside it, a Page that is cut off, orders that do not come, and a job of the portal's own that failed before it.
+    expect(screen.getByRole('tab', { name: /Problems/ })).toHaveTextContent('4')
     const it = within(screen.getByRole('article', { name: 'Database is down' }))
     for (const words of ['Down 7 minutes', '11:11', 'Every connection to the database is taken (PGRST003)', 'Everybody. No page works, and orders and customers’ messages do not come in.']) expect(it.getByText(words)).toBeInTheDocument()
     expect(it.getByRole('link', { name: /Restart project/ })).toHaveAttribute('href', expect.stringMatching(/^https:\/\/supabase\.com\//))
@@ -245,7 +245,7 @@ describe('the portal’s own jobs', () => {
 
   it('Problems says which one nothing is heard of and which keeps failing, and copies a prompt of its own', async () => {
     const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
-    show(well({ jobs: WELL.jobs.map(j => (j.job === 'push' ? { ...j, late: AT - 30 * MIN } : j)), troubles: said.troubles }))
+    show(well({ jobs: WELL.jobs.map(j => (j.job === 'push' ? { ...j, late: AT - 30 * MIN } : j)), troubles: said.troubles.filter(t => t.job !== 'connections') }))
     expect(card('Venture now')).toContain('Up')
     expect(screen.getAllByRole('article').map(a => a.getAttribute('aria-label'))).toEqual(['Phone notifications: no report', 'Messenger and Instagram chats: failing'])
     const it = within(screen.getByRole('article', { name: 'Messenger and Instagram chats: failing' }))
@@ -258,6 +258,59 @@ describe('the portal’s own jobs', () => {
     show(well())
     tab(/History/)
     expect(rows('Jobs that failed')).toEqual(['10:54Phone notifications15 minutesThe database had no connection free.'])
+  })
+})
+
+describe('what Venture is connected to', () => {
+  it('Status says of each whose it is, how it is now and when that was seen, what is wrong first', () => {
+    show({ at, state: 'said', said })
+    tab(/Status/)
+    expect(rows('Connections')).toEqual([
+      'Carres · MessengerMetaCut off11:00',
+      '2990 ordersHouzs ERPNothing came11:00',
+      'The Conts · ordersThe Conts ERPFailed last time11:08',
+      // It gave no answer this hour.
+      '@carres · InstagramMetaNot known11:00',
+      'The Conts · Facebook formsMetaConnected11:00', 'The Conts · WhatsAppMetaConnected11:00', 'Messenger · what comes inMetaConnected11:00', 'WhatsApp · what comes inMetaConnected11:00',
+      'Houzs ordersHouzs ERPConnected11:00', 'Products, prices, Sales AttendingHouzs ERPConnected11:00', 'Product stories2990 POSConnected11:00',
+      'The Conts · products and pricesThe Conts ERPConnected11:00',
+      // At 11:18 the job that reads them should have run again.
+      'Showroom sheetsGoogleNot known11:06',
+      'Ads, and which still runMetaConnected11:00', 'Voice notes in wordsElevenLabsNot known11:07', 'Phone notificationsApple and GoogleConnected11:09',
+    ])
+  })
+
+  it('once the reading has had its time nothing of them is known, nor without one', () => {
+    show(well()).rerender(<SystemHealthView reading={well()} watchPage={PAGE} />)
+    tab(/Status/)
+    later(3 * MIN + 10_000)
+    expect(rows('Connections').every(r => r!.includes('Not known'))).toBe(true)
+  })
+  it.each(['unset', 'refused', 'silent'] as const)('%s: none is known', state => {
+    show({ at, state })
+    tab(/Status/)
+    expect(rows('Connections')).toHaveLength(7)
+    expect(rows('Connections').every(r => r!.endsWith('Not known—'))).toBe(true)
+  })
+
+  it('Problems says which is cut off, and where to press: with a prompt only where the code may be at fault', async () => {
+    const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+    show(well({ troubles: said.troubles }))
+    expect(screen.getAllByRole('article').map(a => a.getAttribute('aria-label'))).toEqual(['Carres · Messenger: cut off', '2990 orders: nothing came', 'Messenger and Instagram chats: failing'])
+    const it = within(screen.getByRole('article', { name: 'Carres · Messenger: cut off' }))
+    for (const words of ['Last check 11:00', 'Customer Service. Nobody can answer its customers from Lead View, and what they write may not come in.']) expect(it.getByText(words)).toBeInTheDocument()
+    expect(it.getByRole('link', { name: /^Meta Business Settings › Accounts/ })).toHaveAttribute('href', 'https://business.facebook.com/settings')
+    expect(it.queryByRole('button', { name: 'Copy prompt' })).toBeNull()
+    await act(async () => { fireEvent.click(within(screen.getByRole('article', { name: '2990 orders: nothing came' })).getByRole('button', { name: 'Copy prompt' })) })
+    expect(copied).toHaveBeenCalledWith(expect.stringContaining('Venture 跟 Houzs ERP 的连接有问题：2990 orders'))
+  })
+
+  it('History says what the portal put right by itself, and that it was off for no longer than an hour', () => {
+    show(well({ troubles: [...WELL.troubles, { id: 90, job: 'connections', step: 'pos', from: AT - 300 * MIN, to: AT - 180 * MIN, times: 2, code: 'quiet', name: 'Product stories', rang: false }] }))
+    tab(/History/)
+    expect(rows('Connections that failed')).toEqual(['10:00The Conts · Facebook formsAt most 1 hourMeta had stopped handing over what comes in. The portal switched that on again by itself.',
+      // Looked at once an hour, it was off for as long at least.
+      '06:18Product storiesAt least 2 hoursThe POS has not asked for two hours or more. It asks every 30 seconds.'])
   })
 })
 
