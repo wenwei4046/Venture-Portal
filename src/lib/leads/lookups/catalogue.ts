@@ -2,6 +2,7 @@
 // `lead_ai_catalogue` answers it (mig 20270102100000). Read whole when something in it changed, kept in between (read.ts). Pure.
 
 import { rowsOf } from '@/lib/marketing/board'
+import { fabricBook, type FabricBook } from '@/lib/marketing/fabrics'
 import { fold, productFromRow, type ProductDoc } from '@/lib/marketing/stories'
 import type { LeadInfo } from '../info'
 import { SOFA_PRICE_TIERS, normalizeCompartmentCode, type PriceLevel } from './pos-pricing.mjs'
@@ -59,6 +60,8 @@ export interface Catalogue {
   today: string
   products: Product[]
   fabrics: Map<string, Fabric>
+  /** What Marketing wrote each fabric series can do. */
+  fabricCan: FabricBook
   /** What a fabric's add-on A or B comes to: on any sofa, on one with this piece, on this very product. `null`: nothing was said of it. */
   addOns: { sofa: Amounts; bed: Amounts; withPiece: Map<string, { A: number | null; B: number | null }>; ofModel: Map<string, { A: number | null; B: number | null }> }
   extras: Extra[]
@@ -144,6 +147,7 @@ export function catalogueOf(raw: unknown): Catalogue | null {
     orderAddOns: rowsOf(pos.orderAddOns).flatMap(a => { const rm = num(a.price); return rm && str(a.name) ? [{ name: line(a.name), about: line(a.about), rm, per: str(a.per), freeFloors: num(a.freeFloors) }] : [] }),
     series: new Map(rowsOf(raw.series).map(s => [str(s.id), { name: line(s.name), text: str(s.text), features: str(s.feat) }])),
     // Its lines as they were typed.
+    fabricCan: fabricBook(raw.fabricFeatures),
     warranty: { of: Object.fromEntries(Object.entries(isRow(warranty.of) ? warranty.of : {}).filter((x): x is [string, string] => typeof x[1] === 'string' && !!x[1].trim())), own: new Set(strings(warranty.own)) },
     campaigns: rowsOf(raw.campaigns).filter(c => line(c.name)).map(c => ({ name: line(c.name), kind: str(c.kind), theme: line(c.theme), products: rowsOf(c.products).filter(p => line(p.name)).map(p => ({ id: str(p.id), name: line(p.name) })), from: str(c.from), until: str(c.until) })),
     ads: rowsOf(raw.ads).filter(a => str(a.id) && str(a.kind)).map(a => ({ id: str(a.id), name: line(a.name), kind: str(a.kind), products: rowsOf(a.products).filter(p => str(p.key)).map(p => ({ key: str(p.key), name: line(p.name) })) })),

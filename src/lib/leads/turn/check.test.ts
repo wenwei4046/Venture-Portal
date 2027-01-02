@@ -301,3 +301,12 @@ describe('false alarms of the exam’s rehearsal (2027-01-03)', () => {
     expect(wrong('I can’t promise free delivery, a colleague in the showroom decides the fee.', [FEE], 'free delivery?')).toEqual([])
   })
 })
+
+describe('a measure Marketing wrote', () => {
+  const raw = structuredClone(LIST_2990) as unknown as { docs: Array<{ rows: unknown[] }> }
+  raw.docs[0].rows.push({ id: 'size', name: 'Size', v: '3-seater: W 210 × D 95 × H 100 cm' })
+  const input = { product: 'MERANTI' }, sized: Look = { tool: 'get_product', input, answer: look(catalogueOf(raw)!, 'get_product', input) }
+  it.each([['The 3-seater is 210 cm wide and 95 cm deep.'], ['三人座宽 210 cm、深 95 cm、高 100 cm。'], ['It is W 210 × D 95 × H 100 cm.']])('may be said: %s', t => expect(wrong(t, [sized], 'how wide is it?')).toEqual([]))
+  it.each([['The 3-seater is 220 cm wide.'], ['It is 90 cm deep.']])('no other: %s', t => expect(wrong(t, [sized], 'how wide is it?')).toEqual(['facts']))
+  it('and none where none is written', () => expect(wrong('The 3-seater is 210 cm wide.', [MERANTI], 'how wide is it?')).toEqual(['facts']))
+})

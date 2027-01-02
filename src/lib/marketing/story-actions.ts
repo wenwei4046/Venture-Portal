@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/server'
 import {
   brandOf, groupsFromRow, productFromRow, rowFromRow, seriesFromRow, shopFromRow, warrantiesFromRow, type NameGroup, type ProductDoc, type ProductRow, type Series, type Warranties,
 } from './stories'
+import { fabricsFromRow, type FabricBook, type Fabrics } from './fabrics'
 import type { ProductPatch, SeriesPatch, WarrantyFields } from './story-edit'
 import { rowsOf } from './board'
 
@@ -27,6 +28,7 @@ import { rowsOf } from './board'
 const PAGE = '/marketing/product'
 export type StoryDone = { ok: true; doc: ProductDoc } | { ok: false; reason: string; fresh?: ProductDoc; bad?: boolean; lost?: string }
 export type SeriesDone = { ok: true; series: Series } | { ok: false; reason: string; fresh?: Series; bad?: boolean }
+export type FabricsDone = { ok: true; fabrics: Fabrics } | { ok: false; reason: string; fresh?: Fabrics; bad?: boolean }
 export type WarrantyDone = { ok: true; warranty: Warranties } | { ok: false; reason: string; fresh?: Warranties; bad?: boolean }
 export type StoryAnswer = { ok: true } | { ok: false; reason: string }
 
@@ -131,6 +133,22 @@ export async function nameMktItem(brand: string, kind: string, name: string, on:
   if (error) return { ok: false, reason: words(error, UNSAVED) }
   revalidatePath(PAGE)
   return { ok: true, names: groupsFromRow(data) }
+}
+
+/** What a brand's fabrics can do, each series written once: only those that changed, on the count they were read at. */
+export async function saveMktFabrics(brand: string, rev: number, patch: FabricBook): Promise<FabricsDone> {
+  await requireActionOn('/marketing/product', 'marketing', 'edit')
+  const b = brandOf(brand)
+  if (!b || !Number.isInteger(rev)) return { ok: false, reason: UNSAVED }
+  const db = await client()
+  const set = Object.fromEntries(Object.entries(patch ?? {}).map(([k, x]) => [k, { can: Object.fromEntries(Object.entries(x?.can ?? {}).filter(c => c[1])), note: String(x?.note ?? '') }]))
+  const { data, error } = await db.rpc('mkt_product_fabric', { p_brand: b.code, p_rev: rev, p_set: set })
+  if (error?.code === 'PT409') {
+    const now = await db.rpc('mkt_product_list', { p_brand: b.code })
+    return { ok: false, reason: words(error, UNSAVED), ...(now.error ? {} : { fresh: shopFromRow(now.data).fabrics }) }
+  }
+  if (error || !data) return refusal(error, UNSAVED)
+  return { ok: true, fabrics: fabricsFromRow(data) }
 }
 
 /** What each kind of a brand's products is covered for, said by every one of them that says nothing else: only the kinds that changed,

@@ -97,6 +97,7 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
 .addLine { display: flex; align-items: center; gap: 14px; height: 32px; padding: 0 14px; border-radius: 16px; color: rgb(var(--mv-grey)); }
 .addLine:hover { color: rgb(var(--mv-ink)); }
 .addLine > svg { width: 14px; height: 14px; }
+.addLine > small { margin-left: -8px; font-size: var(--mv-s); }
 
 /* More items: the names of this kind of product, one press each. */
 .more { display: grid; gap: 12px; margin-top: 4px; padding: 14px; border-radius: var(--mv-in); background: rgb(var(--mv-black) / .03); }
@@ -129,8 +130,8 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
 .spec td:last-child:not(:nth-child(2)) { width: 34px; }
 .spec td > button { width: 34px; height: 36px; color: rgb(var(--mv-grey)); }
 .spec td > button > svg { width: 16px; height: 16px; }
-.spec td > .cut { opacity: 0; }
-.spec tr:is(:hover, :focus-within) .cut { opacity: 1; }
+.spec td > .cut, .spec tr:not([data-hid]) > td > .eyeOn { opacity: 0; }
+.spec tr:is(:hover, :focus-within) :is(.cut, .eyeOn) { opacity: 1; }
 .spec tr[data-hid] > :is(th, td) > span { color: rgb(var(--mv-black) / .34); text-decoration: line-through; }
 .spec .in { background: rgb(var(--mv-black) / .04); transition: background-color .15s; }
 /* A warranty that is its kind's: there to be read, and written over. */
@@ -138,6 +139,70 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
 .spec tr[data-given] .in { padding-right: 74px; }
 .spec td > .given { position: absolute; right: 6px; top: 6px; width: auto; height: 24px; padding: 0 10px; border-radius: 12px; font-size: var(--mv-s); color: rgb(var(--mv-grey)); background: rgb(var(--mv-sheet)); }
 .spec td > .given:hover { color: rgb(var(--mv-ink)); }
+/* What it is usually answered with, a press away. */
+.spec tr[data-pick] > td { position: relative; }
+.spec tr[data-pick] .in { padding-right: 38px; }
+.spec td > .pick { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 16px; }
+.spec td > .pick:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .06); }
+.spec td > .pick > svg { width: 12px; height: 12px; }
+.colName { width: 112px; }
+.colCut { width: 34px; }
+/* How large it is: a line for each seat size or bed size, three figures. */
+.spec tr[data-sizes] > th { width: auto; }
+.spec tr[data-sizes] > th > div:first-child { display: flex; align-items: center; justify-content: space-between; min-height: 36px; padding-left: 12px; }
+.spec tr[data-sizes] .cut { width: 34px; height: 36px; }
+.sizes { margin: 0 0 8px; color: rgb(var(--mv-ink)); }
+.sizeBlock { padding: 4px 0 8px 12px; }
+.sizeHead, .sizeLine { display: grid; grid-template-columns: minmax(78px, 1fr) repeat(3, minmax(48px, 84px)) 34px; align-items: center; gap: 4px; }
+.sizeLine + .sizeLine { margin-top: 4px; }
+.sizeHead { min-height: 30px; }
+.sizeHead > b { font-weight: 600; }
+.sizeHead > span { text-align: center; color: rgb(var(--mv-grey)); }
+.sizeHead small { margin-left: 4px; font-size: var(--mv-s); }
+.sizeHead > button { display: grid; place-items: center; height: 30px; border-radius: 15px; color: rgb(var(--mv-grey)); }
+.sizeHead > button > svg { width: 14px; height: 14px; }
+.sizeLine > span { color: rgb(var(--mv-grey)); }
+.sizeLine > .in { width: 100%; min-width: 0; min-height: 36px; padding: 0 6px; text-align: center; font-variant-numeric: tabular-nums; }
+/* The fabrics it comes in, each with what it can do. */
+.cloths { margin: 0 0 8px; padding: 0 0 0 12px; }
+.cloths > ul { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; padding: 0; list-style: none; }
+.cloths li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 24px; }
+.cloths li:has(i) { flex-basis: 100%; }
+.cloths b { font-weight: 400; color: rgb(var(--mv-grey)); }
+.cloths li:has(i) > b { color: inherit; }
+.cloths i { display: flex; align-items: center; gap: 4px; font-size: var(--mv-s); font-style: normal; white-space: nowrap; }
+.cloths i[data-is='yes'] { color: var(--mv-done); }
+.cloths i[data-is='no'] { color: rgb(var(--mv-late)); }
+.cloths i > svg { width: 11px; height: 11px; }
+.cloths > button { display: flex; align-items: center; gap: 6px; height: 32px; margin: 4px 0 0 -10px; padding: 0 10px; border-radius: 16px; color: var(--mv-pro); }
+.cloths > button:hover { background: rgb(var(--mv-black) / .04); }
+.cloths > button > svg { width: 14px; height: 14px; }
+/* What a fabric can do. */
+.fabrics { display: grid; }
+.fabric { display: grid; grid-template-columns: 150px minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; align-items: start; padding: 8px 0; }
+.fabric + .fabric { border-top: 1px solid rgb(var(--mv-black) / .06); }
+.fabric > header { padding: 8px 0; }
+.fabric > header > b { display: block; font-weight: 650; }
+.fabric > header > small { font-size: var(--mv-s); color: rgb(var(--mv-grey)); }
+.can { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 5px 12px; border-radius: 12px; text-align: left; color: rgb(var(--mv-grey)); background: rgb(var(--mv-black) / .04); }
+.can:not(:disabled):hover { background: rgb(var(--mv-black) / .07); }
+.can > span { display: flex; flex: 1; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.can > svg { flex: none; width: 12px; height: 12px; }
+.can i { display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 13px; font-style: normal; color: var(--mv-done); background: color-mix(in srgb, var(--mv-done) 12%, transparent); }
+.can i[data-is='no'] { color: rgb(var(--mv-late)); background: rgb(var(--mv-late) / .08); }
+.can i > svg { width: 11px; height: 11px; }
+.fabric > .in { width: 100%; min-height: 40px; padding: 0 12px; }
+/* By the screen: this stands in a window too, which is outside the page's container. */
+@media (max-width: 700px) {
+  .fabric { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 12px 0; }
+  .fabric > header { display: flex; align-items: baseline; gap: 8px; padding: 0; }
+  .can, .fabric > .in { min-height: 44px; }
+}
+/* Its kind's rows that it does not have. */
+.lacks { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 12px 6px; }
+.lacks > button { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 10px; border-radius: 16px; color: rgb(var(--mv-grey)); background: rgb(var(--mv-black) / .04); }
+.lacks > button:hover { color: rgb(var(--mv-ink)); }
+.lacks > button > svg { width: 12px; height: 12px; }
 .spec .in:focus { background: color-mix(in srgb, var(--mv-pro) 13%, transparent); outline: 0; }
 
 /* ── Homes ── */
@@ -203,8 +268,13 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
 .aiRing > svg { position: relative; width: 19px; height: 19px; }
 .aiHead > h2 { flex: 1; font-size: 20px; line-height: 28px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .aiHead > h2 > small { font-size: inherit; font-weight: 400; color: rgb(var(--mv-grey)); }
+.aiHead > h2 > span { display: block; font-size: var(--mv-s); line-height: 18px; font-weight: 400; letter-spacing: 0; color: rgb(var(--mv-grey)); }
+.aiHead > h2 > [data-live] { color: var(--mv-done); }
 .aiHead > button { padding: 0 16px 0 13px; }
 .aiHead > button > svg { width: 16px; height: 16px; }
+.aiMore { display: flex; align-items: center; gap: 8px; height: 36px; margin: 16px 0 0 -12px; padding: 0 12px; border-radius: 18px; color: rgb(var(--mv-grey)); }
+.aiMore:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .04); }
+.aiMore > svg { width: 14px; height: 14px; }
 .aiList { display: grid; gap: 17px; margin: 0; }
 .aiList > div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 0 14px; }
 .aiList dt { line-height: 32px; color: rgb(var(--mv-grey)); }
@@ -256,10 +326,16 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
   .in, .sides > .in, .own > .in { min-height: 44px; }
   .media > div { height: 40px; }
   .chip { height: 44px; border-radius: 22px; padding: 0 16px 0 12px; }
-  .addLine { height: 44px; border-radius: 22px; }
+  .colCut { width: 44px; }
+  .cloths > button { height: 44px; border-radius: 22px; }
+  .sizeHead, .sizeLine { grid-template-columns: minmax(70px, 1fr) repeat(3, minmax(44px, 84px)) 44px; }
+  .sizeHead > button, .sizeLine > .in, .can, .fabric > .in { min-height: 44px; }
+  .addLine, .lacks > button { height: 44px; border-radius: 22px; }
   .spec td:last-child:not(:nth-child(2)), .spec td > button { width: 44px; }
   .spec td > button, .spec th > input { height: 44px; }
   .spec :is(th, td) > span { min-height: 44px; padding-block: 12px; }
+  .spec td > .pick { top: 0; right: 0; }
+  .spec tr[data-pick] .in { padding-right: 46px; }
   .spec td > .given { top: 10px; }
   .spec td > .given::before { content: ''; position: absolute; inset: -10px -6px; }
   .body .use, .fresh figcaption > button { height: 44px; }
@@ -285,6 +361,6 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
   .right > .paneHead > .publish[data-done] { width: 44px; justify-content: center; }
   .publish[data-done] > span { display: none; }
 }
-@media (hover: none) { .spec td > .cut { opacity: 1; } }
+@media (hover: none) { .spec td > .cut, .spec tr:not([data-hid]) > td > .eyeOn { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .shotAdd[data-busy] > svg { animation: none; } }
 @supports not (field-sizing: content) { .body textarea { height: 132px; } }

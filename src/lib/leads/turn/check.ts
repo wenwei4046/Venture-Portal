@@ -258,7 +258,10 @@ const LINK = /\b(?:https?:\/\/|www\.)[^\s)，。]+|\b[a-z0-9-]+\.(?:com|my|app|n
 
 /** What makes the number before it a measure. */
 const MEASURE = /^\s*-?\s*(?:″|"|”|inch|英寸|寸|吋|inci\b|cm\b|厘米|公分|mm\b|m\b|met(?:re|er)s?\b|米|ft\b|feet|foot\b|尺|呎|kaki\b|kg\b|公斤)/i
-const measured = (s: string) => [...s.matchAll(/\d+(?:\.\d+)?/g)].filter(m => MEASURE.test(s.slice(m.index + m[0].length, m.index + m[0].length + 9))).map(m => String(Number(m[0])))
+/** “W 210 × D 95 × H 100 cm”: the unit at the end is every figure's. */
+const ROW = /(?:[WDHL]\s*)?\d+(?:\.\d+)?(?:\s*[x×*]\s*(?:[WDHL]\s*)?\d+(?:\.\d+)?)+(?=\s*(cm|mm|inch|″|"|m|ft)(?![a-z]))/gi
+const unitEach = (s: string) => s.replace(ROW, (m, unit: string) => m.replace(/\d+(?:\.\d+)?(?=\s*[x×*])/g, n => `${n} ${unit}`))
+const measured = (t: string) => { const s = unitEach(t); return [...s.matchAll(/\d+(?:\.\d+)?/g)].filter(m => MEASURE.test(s.slice(m.index + m[0].length, m.index + m[0].length + 9))).map(m => String(Number(m[0]))) }
 
 function factsOf(text: string, a: Against): Fault[] {
   const faults: Fault[] = [], bad = (why: string) => faults.push({ check: 'facts', why })

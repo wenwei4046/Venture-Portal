@@ -63,7 +63,14 @@ describe('1 · find a product', () => {
     expect(ask('search_products').parts[0].table).toEqual({ head: ['Kind', 'How many', 'From'], rows: [['sofa', '3', 'RM1,100'], ['mattress', '2', 'RM2,000'], ['bed frame', '2', 'RM1,000'], ['accessory', '2', 'RM90']] })
     expect(ask('search_products', {}, carres).parts[0].table).toEqual({ head: ['Kind', 'How many'], rows: [['mattress', '1']] })
   })
-  it('no width is made up', () => expect(ask('search_products', { kind: 'sofa' }).rules.join()).toContain('No width or length is in the system'))
+  it('no width is made up', () => expect(ask('search_products', { kind: 'sofa' }).rules.join()).toContain('No width or length stands here'))
+  it('a measure, an origin and a trial Marketing wrote are told under Details', () => {
+    const raw = structuredClone(LIST_2990) as { docs: Array<{ rows: unknown[] }> }
+    raw.docs[0].rows.push({ id: 'size', name: 'Size', v: '3-seater: W 210 × D 95 × H 100 cm' }, { id: 'made-in', name: 'Made in', v: 'Malaysia' }, { id: 'trial', name: 'Trial', v: '100 nights' })
+    const a = look(catalogueOf(raw)!, 'get_product', { product: 'MERANTI' })
+    expect(a.parts.find(p => p.title === 'Details')?.lines).toEqual(['Material: Solid wood', 'Size: 3-seater: W 210 × D 95 × H 100 cm', 'Made in: Malaysia', 'Trial: 100 nights'])
+    expect(a.rules.join()).toContain('Of a trial say what stands here')
+  })
 })
 
 describe('2 · one product', () => {

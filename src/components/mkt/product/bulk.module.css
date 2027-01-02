@@ -1,0 +1,64 @@
+/* Product › Bulk edit: a sheet as Excel's — what each product is stays at the left, what each column is on top. */
+.window { width: min(1480px, 100%); height: 100%; max-height: 100%; border-radius: var(--mv-out); }
+.state { display: flex; align-items: center; gap: 6px; padding: 0 8px; color: rgb(var(--mv-grey)); }
+.state > svg { width: 14px; height: 14px; color: var(--mv-done); }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 16px 12px 24px; }
+.kinds small { font-weight: 400; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.gap { flex: 1; }
+.search { width: 180px; }
+.naming { width: 180px; height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: rgb(var(--mv-black) / .05); }
+.sheet { flex: 1; min-height: 0; overflow: auto; scroll-padding: 76px 24px 24px 212px; border-top: 1px solid rgb(var(--mv-black) / .08); scrollbar-width: thin; }
+.sheet[data-pulling] { cursor: crosshair; }
+.sheet table { border-collapse: separate; border-spacing: 0; }
+.sheet :is(th, td) { position: relative; padding: 0; text-align: left; font-weight: 400; vertical-align: top; border-right: 1px solid rgb(var(--mv-black) / .07); border-bottom: 1px solid rgb(var(--mv-black) / .07); background: rgb(var(--mv-sheet)); }
+.sheet thead { position: sticky; top: 0; z-index: 3; }
+.sheet thead th { height: 36px; color: rgb(var(--mv-grey)); vertical-align: middle; }
+.sheet thead th > button { display: flex; align-items: center; gap: 4px; width: 100%; height: 36px; padding: 0 12px; text-align: left; white-space: nowrap; }
+.sheet thead th > button:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .04); }
+.sheet thead small { font-size: var(--mv-s); }
+.sheet th[data-group] { padding: 0 12px; font-weight: 600; color: rgb(var(--mv-ink)); }
+.sheet .name { position: sticky; left: 0; z-index: 2; width: 212px; min-width: 212px; max-width: 212px; }
+.sheet thead .name { z-index: 1; padding: 0 16px 0 24px; }
+.name > div { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 10px 0 24px; font-weight: 600; }
+.name [class*="pic"] { flex: none; width: 32px; height: 32px; border-radius: 9px; }
+.name [class*="pic"] > svg { width: 15px; height: 15px; }
+.name span[title]:not([role]) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet tr[data-off] .name span[title]:not([role]), .sheet tr[data-off] td > span { opacity: .5; }
+.sheet td { width: 184px; min-width: 184px; max-width: 184px; height: 44px; cursor: cell; user-select: none; }
+.figures td { width: 84px; min-width: 84px; max-width: 84px; }
+.figures td > :is(span, textarea) { text-align: right; font-variant-numeric: tabular-nums; }
+.sheet td > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-height: 52px; margin: 12px 12px 10px; overflow: hidden; line-height: 20px; white-space: pre-line; overflow-wrap: anywhere; }
+.sheet td > span[data-said] { color: rgb(var(--mv-grey)); }
+.sheet td[data-none] { background: rgb(var(--mv-shelf)); }
+.sheet td[data-in] { background: color-mix(in srgb, var(--mv-pro) 13%, rgb(var(--mv-sheet))); }
+.sheet td[data-here] { z-index: 1; background: rgb(var(--mv-sheet)); outline: 2px solid var(--mv-pro); outline-offset: -2px; }
+.sheet td > textarea { display: block; width: 100%; height: 43px; padding: 12px; border: 0; outline: 0; resize: none; line-height: 20px; overflow: hidden; background: none; cursor: cell; }
+.sheet td > textarea:is(:focus, :focus-visible) { outline: 0; box-shadow: none; }
+.sheet td > textarea:not(:last-child) { padding-right: 32px; }
+.sheet td:not([data-typing]) > textarea::selection { background: none; color: inherit; }
+.sheet td > textarea::placeholder { color: rgb(var(--mv-grey)); opacity: 1; }
+.sheet td[data-typing] { z-index: 2; }
+.sheet td[data-typing] > textarea { height: auto; min-height: 43px; max-height: 220px; field-sizing: content; overflow: auto; cursor: text; user-select: text; }
+.sheet td > button { position: absolute; top: 8px; right: 4px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 14px; color: rgb(var(--mv-grey)); }
+.sheet td > button:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .06); }
+.sheet td > button > svg { width: 12px; height: 12px; }
+.corner { position: absolute; right: -4px; bottom: -4px; z-index: 2; width: 9px; height: 9px; border: 1.5px solid rgb(var(--mv-sheet)); border-radius: 2px; background: var(--mv-pro); cursor: crosshair; }
+
+@media (max-width: 700px) {
+  .window { width: 100%; border-radius: 0; }
+  .tools { padding: 2px 12px 10px 16px; }
+  .kinds { max-width: 100%; overflow: auto hidden; scrollbar-width: none; }
+  .gap { display: none; }
+  .search { flex: 1 0 100%; width: auto; height: 44px; }
+  .naming { flex: 1; min-width: 160px; height: 44px; border-radius: 22px; }
+  .sheet { scroll-padding-left: 132px; }
+  .sheet .name { width: 132px; min-width: 132px; max-width: 132px; }
+  .sheet thead .name { padding: 0 8px 0 16px; }
+  .name > div { padding: 0 8px 0 16px; }
+  .name [class*="pic"] { display: none; }
+  .sheet td { width: 160px; min-width: 160px; max-width: 160px; }
+  .figures td { width: 76px; min-width: 76px; max-width: 76px; }
+  .sheet td > button { top: 0; right: 0; width: 44px; height: 44px; }
+  .sheet td > textarea:not(:last-child) { padding-right: 44px; }
+}
+@media (hover: none) { .corner { display: none; } }

@@ -2,6 +2,7 @@
 // anything. What one answers is a short sheet, the same for the AI and for whoever tries it on the Tools tab — so what an AI was told can
 // always be read. What is not known is said to be not known, and is listed for somebody to fill in. Pure: everything is in the catalogue.
 
+import { fabricWords, featuresAsked, saidOf, type FeatureId } from '@/lib/marketing/fabrics'
 import { fold, homesOf, isFilm, rowsSeen, shortSeries, told, type Home, type ProductDoc, type Shot } from '@/lib/marketing/stories'
 import { infoBody, isLive, type InfoCard } from '../info'
 import { LEVELS, meant, nameless, type About, type Campaign, type Catalogue, type Product, type Promotion } from './catalogue'
@@ -101,6 +102,22 @@ function shelves(cat: Catalogue): Answer {
   return answer('found', [{ title: `What ${cat.brand.name} sells`, table: { head: ['Kind', 'How many', ...(pos ? ['From'] : [])], rows } }], ['Ask which kind they are after, then look again with what they need.', ...(pos ? [] : [NO_PRICES])], pos ? [] : [lacks('price', `every product of ${cat.brand.name}`)])
 }
 /** What a fabric can do, not what it is called: “anti scratch”, “pet friendly”, 防水. */
+const canWords = (l: readonly { says: string }[]) => l.map(f => f.says).join(' and ')
+/** The groups less every series that is not written to do all that was asked. */
+const thatCan = (cat: Catalogue, groups: Group[], l: readonly { id: FeatureId }[]): Group[] => groups.map(g => ({ ...g, series: g.series.filter(s => l.every(f => saidOf(cat.fabricCan, s.name).can[f.id] === 'yes')) })).filter(g => g.series.length)
+const THESE_ALONE = 'What a fabric can do is true of the fabrics it is written of, never of the whole sofa: always name the fabric. Water repellent is not waterproof: never say one for the other. What is not written of a fabric is not known: say a colleague will check.'
+/** What is written of each fabric it comes in. */
+const fabricLinesCan = (cat: Catalogue, groups: Group[]) => [...new Map(groups.flatMap(g => g.series).map(s => [fold(s.name), s.name])).values()].flatMap(name => { const f = saidOf(cat.fabricCan, name), w = fabricWords(f, written(f.note)); return w ? [`${name}: ${w}`] : [] })
+/** The fabrics that fit, by name or by what they can do. */
+function fabricsFor(cat: Catalogue, p: Product, words: string): { groups: Group[]; no: boolean; said: Part[]; can: Part[]; rules: string[] } {
+  const all = groupsOf(cat, p), asked = featuresAsked(words)
+  const tail = (groups: Group[]) => { const lines = fabricLinesCan(cat, groups); return { can: [{ title: 'What its fabrics can do', lines: lines.slice(0, 20) }], rules: lines.length || asked.length ? [THESE_ALONE] : [] } }
+  if (!asked.length) { const fits = fabricAsked(all, words); return { groups: fits.groups, no: fits.no, said: fabricSaid(p, words, fits), ...tail(fits.groups) } }
+  const groups = thatCan(cat, all, asked), what = canWords(asked)
+  return groups.length
+    ? { groups, no: false, said: [{ title: `Its fabrics that are ${what}`, lines: [list(groups.flatMap(g => g.series.map(s => s.name)), 20)] }], ...tail(groups) }
+    : { groups: all, no: true, said: [{ title: `Whether it is ${what}`, lines: [`Of none of its fabrics is it written that it is ${what}. Neither promise it nor deny it: say a colleague will check.`] }], ...tail(all) }
+}
 const CAN_DO = /scratch|proof|resist|repel|stain|spill|\bpets?\b|\bcats?\b|\bdogs?\b|\bkids?\b|child|clean|wash|durab|breath|cooling|fade|\banti|friendly|防|耐|抗|易|[宠寵]物|猫|貓|kalis|tahan|mudah/i
 function search(cat: Catalogue, a: Asked): Answer {
   if (!cat.list) return NO_LIST(cat)
@@ -112,9 +129,10 @@ function search(cat: Catalogue, a: Asked): Answer {
   if (named && named.by !== 'like' && named.hits.every(p => !p.on)) return stopped(cat, named.hits[0])
   const wantsSofa = seats > 0 || shape !== 'any' || !!cover
   const kinds: readonly string[] = kind !== 'any' ? KINDS[kind] : wantsSofa ? KINDS.sofa : feel ? KINDS.mattress : size ? [...KINDS.mattress, ...KINDS['bed frame']] : []
+  const asked = featuresAsked(cover), known = asked.length > 0 && cat.products.some(p => p.on && thatCan(cat, groupsOf(cat, p), asked).length)
   const wants: Wants = {
     layout: l => (!seats || l.seats === seats) && (shape === 'any' || (shape === 'recliner' ? l.moves : l.shape === shape)),
-    size: code => !size || code === size, group: g => !cover || !fabricAsked([g], cover).no,
+    size: code => !size || code === size, group: g => !cover || (known ? thatCan(cat, [g], asked).length > 0 : !fabricAsked([g], cover).no),
   }
   if (!named && !kinds.length && !budget) return shelves(cat)
   const pool = (named ? named.hits : cat.products).filter(p => p.on && (!kinds.length || kinds.includes(p.kind)) && (!feel || p.name.toLowerCase().split(/[\s-]+/).includes(feel)))
@@ -137,8 +155,9 @@ function search(cat: Catalogue, a: Asked): Answer {
   return answer(shown.length || bare.length ? 'found' : 'none', [
     { title: fit.length || !over.length ? title : `Nothing within ${rm(budget)}; the nearest`, ...(shown.length ? { table: { head: ['Product', 'Kind', 'From', 'For', 'Sizes'], rows: shown.map(row) } } : { lines: bare.length ? [] : ['None sold today is like that.'] }) },
     { title: named?.by === 'like' ? `Nothing is called ${words}; these only look like it, and have no price in the system` : 'Sold, without a price for it in the system', lines: bare.slice(0, SHOWN).map(inList) },
+    { title: `The fabrics that are ${canWords(asked)}`, lines: known && shown.length ? fabricLinesCan(cat, shown.flatMap(x => thatCan(cat, groupsOf(cat, x.p), asked))).slice(0, 12) : [] },
     { title: 'More', lines: fit.length > SHOWN ? [`${fit.length - SHOWN} more fit. Ask one thing to narrow it: ${kinds.includes('SOFA') || !kinds.length ? 'how many seats, which shape, the budget' : 'the size, firm or soft, the budget'}.`] : [] },
-  ], ['“From” is the least it costs, for what stands beside it. For any other size, layout or fabric use get_product.', 'No width or length is in the system: ask for the room’s size and say a colleague will check the fit.', ASK_COLLEAGUE], bare.map(p => lacks('price', called(p))))
+  ], ['“From” is the least it costs, for what stands beside it. For any other size, layout or fabric use get_product.', ...(known ? [THESE_ALONE] : []), 'No width or length stands here. Where Marketing wrote one, get_product has it under Details; where it did not, ask for the room’s size and say a colleague will check the fit.', ASK_COLLEAGUE], bare.map(p => lacks('price', called(p))))
 }
 const sizesWords = (p: Product) => (p.kind === 'SOFA' ? seatSizes(p).map(seatWords).filter((x, i, l) => l.indexOf(x) === i).map(x => (x === 'one size' ? x : `seat ${x}`)).join(', ') : bedSizes(p).map(s => s.name).join(', '))
 
@@ -218,8 +237,8 @@ function fabricLines(cat: Catalogue, p: Product, groups: Group[], colours: boole
 
 /** A sofa's prices: every sofa it is sold as, in every size and every fabric it comes in. */
 function sofaParts(cat: Catalogue, p: Product, a: Asked, missing: Missing[]): { parts: Part[]; rules: string[] } {
-  const fits = fabricAsked(groupsOf(cat, p), a.text('fabric')), { groups, no } = fits
-  const parts: Part[] = fabricSaid(p, a.text('fabric'), fits), rules: string[] = []
+  const { groups, no, said, can, rules: ofFabric } = fabricsFor(cat, p, a.text('fabric'))
+  const parts: Part[] = [...said], rules: string[] = [...ofFabric]
   const asked = a.text('layout'), pieces = /^(single )?pieces?$|^parts?$|^modules?$/i.test(asked)
   const layouts = pieces ? [] : layoutsAsked(cat, p, asked)
   const notAs = { title: 'That sofa', lines: [`${p.name} is not sold as ${asked} at a price in the system. These are the sofas it is sold as.`] }, place = parts.length
@@ -232,7 +251,7 @@ function sofaParts(cat: Catalogue, p: Product, a: Asked, missing: Missing[]): { 
     .filter(r => r.cells.some(c => c !== '-')).map(r => [l.name, piecesSaid(l), r.sizes.join(', '), ...r.cells]))
   if (!layouts && rows.length) parts.splice(place, 0, notAs)
   const bare = groups.flatMap((g, i) => (empty(rows, i + 3) || !rows.length ? [g] : []))
-  parts.push({ title: 'Seat sizes', lines: [list(sizes.map(seatWords))] }, { title: 'Fabrics it comes in', lines: fabricLines(cat, p, groups, !!a.text('fabric') && !no) })
+  parts.push({ title: 'Seat sizes', lines: [list(sizes.map(seatWords))] }, { title: 'Fabrics it comes in', lines: fabricLines(cat, p, groups, !!a.text('fabric') && !no) }, ...can)
   if (rows.length) parts.push({ title: 'Price of the whole sofa in RM, by fabric; an add-on is in it already', table: { head: ['Sofa', 'Pieces', 'Seat size', ...groups.map((_, i) => LETTERS[i])], rows, rm: 3 } })
   if (pieces) {
     const levels = LEVELS.filter(l => groups.some(g => g.level === l.level))
@@ -267,10 +286,10 @@ function bedParts(cat: Catalogue, p: Product, a: Asked, missing: Missing[]): { p
     if (p.options.thick) parts.push({ title: 'Thickness', lines: [`${p.options.thick} cm`] })
     return { parts, rules: [] }
   }
-  const fits = fabricAsked(groupsOf(cat, p), a.text('fabric')), { groups, no } = fits
-  parts.push(...fabricSaid(p, a.text('fabric'), fits))
+  const { groups, no, said, can, rules: ofFabric } = fabricsFor(cat, p, a.text('fabric'))
+  parts.push(...said)
   const rows = at.map(s => [s.name, ...groups.map(g => cell(bedQuote(cat, p, s, g)))]).filter(r => r.slice(1).some(c => c !== '-'))
-  parts.push({ title: 'Fabrics it comes in', lines: fabricLines(cat, p, groups, !!a.text('fabric') && !no) })
+  parts.push({ title: 'Fabrics it comes in', lines: fabricLines(cat, p, groups, !!a.text('fabric') && !no) }, ...can)
   if (rows.length) parts.push({ title: 'Price in RM, by fabric; an add-on is in it already. The mattress is not in it', table: { head: ['Size', ...groups.map((_, i) => LETTERS[i])], rows, rm: 1 } })
   else { parts.push({ title: 'Price', lines: ['No price is in the system for the fabrics it comes in. Say a colleague will give the price.'] }); missing.push(lacks('price', called(p))) }
   const inch = (s: string) => parseFloat(s)
@@ -278,7 +297,7 @@ function bedParts(cat: Catalogue, p: Product, a: Asked, missing: Missing[]): { p
   const plain = p.options.divan.filter(d => !divan.some(x => inch(x.label) === inch(d))).map(d => `${inch(d)}″`)
   const specials = p.options.specials.flatMap(s => { const x = cat.extras.find(e => !e.divan && !e.withCorner && fold(e.label) === fold(s)); return x ? [`${full(s)}: ${rm(x.rm)}`] : [] })
   parts.push({ title: 'Extras it can have, on top', lines: [...(plain.length && divan.length ? [`Base height ${list(plain)}: no extra`] : []), ...byRm.map(r => `Base height ${list(divan.filter(x => x.rm === r).map(x => `${inch(x.label)}″`))}: ${rm(r)}`), ...specials] })
-  return { parts, rules: ['Say a price only as it stands in the table, with the size it is for. “-” is not sold.'] }
+  return { parts, rules: [...ofFabric, 'Say a price only as it stands in the table, with the size it is for. “-” is not sold.'] }
 }
 
 /** The frame of a 2990's sofa is covered for life, the frame alone (Loo, 2027-01-01). The rest is as Marketing wrote it, of the product or once for its kind, or a colleague's to say. */
@@ -312,7 +331,7 @@ const cut = (s: string, most: number) => (s.length <= most ? s : /^[\s\S]*(?:[.!
 function storyParts(cat: Catalogue, p: Product, missing: Missing[]): Part[] {
   const d = p.doc?.live ? p.doc : null, series = d?.series ? cat.series.get(d.series) : undefined
   const items = d ? told(d).flatMap(x => { const t = written(x.t), h = written(x.h), more = written(x.f); return t ? [`${x.name.trim()}: ${cut([h && !t.startsWith(h) ? `${h.replace(/[.。]$/, '')}.` : '', t, more].filter(Boolean).join(' '), 900)}`] : [] }) : []
-  const spec = d ? rowsSeen(d).flatMap(r => (!COVER.test(r.name) && written(r.name) && written(r.v) ? [`${r.name.trim()}: ${written(r.v)}`] : [])) : []
+  const spec = d ? rowsSeen(d).flatMap(r => (!COVER.test(r.name) && written(r.name) && written(r.v) ? [`${r.name.trim()}: ${written(r.v.trim().replace(/\s*\n+\s*/g, '; '))}`] : [])) : []
   const about = series ? [[written(series.text), written(series.features)].filter(Boolean).join(' ')].filter(Boolean).map(t => `${shortSeries(series.name)} series: ${t}`) : []
   if (!items.length) missing.push(lacks('material and comfort', called(p)))
   const warranty = warrantyOf(cat, p)
@@ -342,7 +361,8 @@ function product(cat: Catalogue, a: Asked): Answer {
   const { parts, rules } = !priced ? { parts: [{ title: 'Price', lines: ['Not in the system. Say a colleague will give the price.'] }], rules: [NO_PRICES] }
     : p.kind === 'SOFA' ? sofaParts(cat, p, a, missing) : p.kind === 'MATTRESS' || p.kind === 'BEDFRAME' ? bedParts(cat, p, a, missing) : flatParts(p, missing)
   if (!priced) missing.push(lacks('price', `every product of ${cat.brand.name}`))
-  return answer('found', [{ title: called(p), lines: [`${kindOf(p)[0].toUpperCase()}${kindOf(p).slice(1)} of ${cat.brand.name}. Sold today.`] }, ...parts, ...storyParts(cat, p, missing)], [...rules, ...ofTrial(warrantyOf(cat, p).said), ASK_COLLEAGUE], missing)
+  const told = storyParts(cat, p, missing)
+  return answer('found', [{ title: called(p), lines: [`${kindOf(p)[0].toUpperCase()}${kindOf(p).slice(1)} of ${cat.brand.name}. Sold today.`] }, ...parts, ...told], [...rules, ...ofTrial([...warrantyOf(cat, p).said, ...told.flatMap(x => x.lines ?? [])]), ASK_COLLEAGUE], missing)
 }
 function flatParts(p: Product, missing: Missing[]): { parts: Part[]; rules: string[] } {
   const rows = p.skus.flatMap(s => { const n = flatPrice(s.prices); return n ? [[s.size ?? 'One size', figure(n)]] : [] })

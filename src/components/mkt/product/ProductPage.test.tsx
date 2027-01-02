@@ -11,7 +11,7 @@ import { productKey, sampleProduct, sampleShop, SERIES_IDS, type Row } from '@/t
 // words and the rules are lib/marketing/stories.test.ts and story-edit.test.ts; what the database does with it is
 // tests/member-sql/validate-marketing-product-stories.mjs.
 
-const acts = vi.hoisted(() => ({ saveMktProduct: vi.fn(), putMktProducts: vi.fn(), dropMktProduct: vi.fn(), saveMktSeries: vi.fn(), dropMktSeries: vi.fn(), nameMktItem: vi.fn(), saveMktWarranty: vi.fn() }))
+const acts = vi.hoisted(() => ({ saveMktProduct: vi.fn(), putMktProducts: vi.fn(), dropMktProduct: vi.fn(), saveMktSeries: vi.fn(), dropMktSeries: vi.fn(), nameMktItem: vi.fn(), saveMktFabrics: vi.fn(), saveMktWarranty: vi.fn() }))
 vi.mock('@/lib/marketing/story-actions', () => acts)
 const db = vi.hoisted(() => ({ rpc: vi.fn(), upload: vi.fn() }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: db.rpc, storage: { from: () => ({ upload: db.upload }) } }) }))
@@ -118,10 +118,11 @@ const saveWarranty = async (b: BrandId, rev: number, patch: Record<string, strin
   covers[b].by = 'Rachel'
   return { ok: true, warranty: clone(covers[b]) }
 }
+let fabricsNow: ShopData['fabrics'] | null = null
 const shops = (): Record<BrandId, ShopData> => {
   const [ours, carres] = [shopFromRow(sampleShop('2990')), shopFromRow(sampleShop('carres'))]
   return {
-    2990: { ...ours, series: clone(series), warranty: clone(covers['2990']), rows: [...docs['2990'].values()].map(rowOf) },
+    2990: { ...ours, ...(fabricsNow ? { fabrics: clone(fabricsNow) } : {}), series: clone(series), warranty: clone(covers['2990']), rows: [...docs['2990'].values()].map(rowOf) },
     carres: { ...carres, warranty: clone(covers.carres), rows: [...docs.carres.values()].map(rowOf) },
   }
 }
@@ -508,6 +509,7 @@ describe('one product, as it is written', () => {
     expect([button('Publish', seen()), within(seen()).getByText('No info')].map(x => x.textContent)).toEqual(['Publish', 'No info'])
     expect(button('Publish', seen())).toBeDisabled()
     await tab('Spec')
+    await press(button(/^More details/))
     type(field('Care'), 'Wipe it')
     expect(within(seen()).getByText('Draft')).toBeInTheDocument()
     await press(button('Publish', seen()))
@@ -736,6 +738,7 @@ describe('one product, as it is written', () => {
     expect([within(written()).queryByTitle('More'), within(written()).queryByRole('button', { name: 'Saved' }), within(seen()).queryByRole('button', { name: /^Publish/ }), within(written()).queryByRole('button', { name: 'Item' })]).toEqual([null, null, null, null])
     expect(within(seen()).getByText('Published')).toBeInTheDocument()
     await see('AI')
+    await press(button(/^See \d+ missing$/, seen()))
     expect(within(seen()).getByRole('button', { name: 'Add tone' })).toBeDisabled()
   })
 })
@@ -1028,11 +1031,24 @@ describe('the photo its POS shows', () => {
 })
 
 describe('its spec and its homes', () => {
+  it('shows every row of its kind, those filled in last folded away; written in, one it had not got is put in its place', async () => {
+    change('2392', { rows: [{ id: 'care', name: 'Care', v: '' }, { id: 'mine', name: 'Cushions', v: 'Two' }] })
+    await draw('?brand=2990&model=2392')
+    await tab('Spec')
+    const names = () => [...written().querySelectorAll('[data-row]')].map(r => r.getAttribute('data-row'))
+    expect(names()).toEqual(['size', 'seat-feel', 'material', 'storage', 'made-in', 'mine'])
+    await press(button(/^More details/))
+    expect(names()).toEqual(['size', 'seat-feel', 'material', 'storage', 'made-in', 'mine', 'seat-height-and-depth', 'frame', 'foam', 'legs', 'care'])
+    type(field('Made in'), 'Malaysia')
+    await pass(900)
+    expect(docOf('2392').rows.map(r => [r.name, r.v])).toEqual([['Made in', 'Malaysia'], ['Care', ''], ['Cushions', 'Two']])
+  })
   it('a fact of SKU Master may be kept from customers; what Marketing fills in stands under it', async () => {
     await draw('?brand=2990&model=2392')
     await tab('Spec')
     expect(within(seen()).getAllByRole('row').map(r => r.textContent)).toEqual(['Seat size24″, 30″', 'Modules20', 'Fabric103 colours'])
     await press(button('Hide from customers: Modules'))
+    expect([screen.queryByDisplayValue('Material'), screen.queryByRole('button', { name: 'Add Material' })]).toEqual([null, null])
     type(field('Material'), 'Full-grain leather')
     expect(within(seen()).getAllByRole('row').map(r => r.textContent)).toEqual(['Seat size24″, 30″', 'Fabric103 colours', 'MaterialFull-grain leather'])
     await pass(900)
@@ -1180,6 +1196,128 @@ describe('its spec and its homes', () => {
   })
 })
 
+// 2 Jan 2027 — Loo: "加一个这个布料的特性，可以让 AI 更容易读，比方说 pet friendly 防水的".
+// 2 Jan 2027 — the user: "做一个按钮，是bulk edit … 像一个 Excel 一样直接去对应填写".
+describe('many products at once', () => {
+  const box = () => screen.getByRole('dialog', { name: 'Bulk edit' })
+  const open = async (at = '?brand=2990') => {
+    db.rpc.mockImplementation(async (name: string, q: { p_brand: string; p_key: string; p_whole?: boolean }) => {
+      const all = docs[q.p_brand === 'CAR' ? 'carres' : '2990']
+      return { data: name === 'mkt_product_list' ? { rows: [...all.values()].map(raw) } : raw(all.get(q.p_key)), error: null }
+    })
+    await draw(at)
+    await press(button('Bulk edit'))
+    await press(within(box()).getByRole('button', { name: 'More columns' }))
+  }
+  const cell = (name: string) => within(box()).getByRole('gridcell', { name })
+  const at = async (name: string, more = {}) => { await act(async () => { fireEvent.pointerDown(cell(name), { button: 0, ...more }) }); return within(box()).getByRole('textbox', { name: /, / }) as HTMLTextAreaElement }
+  const rowsSent = () => acts.saveMktProduct.mock.calls.map(c => [[...docs['2990'].values()].find(d => d.key === c[1])!.name, (c[3] as ProductPatch).rows!.filter(r => r.v).map(r => `${r.name}: ${r.v}`)])
+  const clip = (text: string) => ({ clipboardData: { getData: () => text, setData: vi.fn() } })
+
+  it('whoever may only read has no button', async () => { await draw('?brand=2990', { can: false }); expect(screen.queryByRole('button', { name: 'Bulk edit' })).toBeNull() })
+  it('a line a product, a category at a time; a cell typed is kept as the product’s own', async () => {
+    await open()
+    expect(within(box()).getAllByRole('rowheader').map(x => x.textContent)).toEqual(['2392', 'Annsa', 'BADDAK', 'Makoto'])
+    type(await at('BADDAK, Care'), 'Wipe dry')
+    expect(within(box()).getByRole('status').textContent).toBe('Saving…')
+    await pass(900)
+    expect(rowsSent().map(x => x[0])).toEqual(['BADDAK'])
+    expect(rowsSent()[0][1]).toContain('Care: Wipe dry')
+    expect(within(box()).getByRole('status').textContent).toBe('Saved')
+  })
+  it('pasted from Excel: each cell in its place, each product kept once; Undo has all of it back', async () => {
+    change('Annsa', { rows: [] }); change('BADDAK', { rows: [] })
+    await open()
+    const on = await at('Annsa, Made in')
+    await act(async () => { fireEvent.paste(on, clip('malaysia\tWipe\r\nChina\tVacuum\r\n')) })
+    await pass(900)
+    expect(rowsSent()).toEqual([['Annsa', ['Made in: Malaysia', 'Care: Wipe']], ['BADDAK', ['Made in: China', 'Care: Vacuum']]])
+    expect(said()).toContain('4 cells pasted')
+    await undo()
+    await pass(900)
+    expect(rowsSent().slice(2)).toEqual([['Annsa', []], ['BADDAK', []]])
+  })
+  it('a column of their own: named, written in, there again when it is opened next; a name there is already leads to its column', async () => {
+    change('Annsa', { rows: [] }); change('BADDAK', { rows: [{ id: 'x', name: 'Cushions', v: 'Two' }] })
+    await open()
+    const heads = () => within(box()).getAllByRole('columnheader').map(x => x.textContent)
+    expect(heads().at(-1)).toBe('Cushions')
+    const name = async (v: string) => {
+      await press(within(box()).getByRole('button', { name: 'New column' }))
+      const at = within(box()).getByRole('textbox', { name: 'Column name' }) as HTMLInputElement
+      type(at, v)
+      await act(async () => { fireEvent.keyDown(at, { key: 'Enter' }) })
+    }
+    await name('Assembly')
+    expect(heads().slice(-2)).toEqual(['Cushions', 'Assembly'])
+    type(await at('Annsa, Assembly'), 'Done by our team')
+    await pass(900)
+    expect(rowsSent()).toEqual([['Annsa', ['Assembly: Done by our team']]])
+    await name('cushions')
+    expect([heads().length, (document.activeElement as HTMLElement).getAttribute('aria-label')]).toEqual([13, '2392, Cushions'])
+  })
+  it('one answer picked goes into every cell that is marked', async () => {
+    for (const n of ['2392', 'Annsa', 'BADDAK', 'Makoto']) change(n, { rows: [] })
+    await open()
+    await at('2392, Seat feel')
+    await at('BADDAK, Seat feel', { shiftKey: true })
+    await press(within(box()).getByRole('button', { name: 'Choose Seat feel' }))
+    await press(screen.getByRole('option', { name: 'Medium firm' }))
+    await pass(900)
+    expect(rowsSent()).toEqual(['2392', 'Annsa', 'BADDAK'].map(n => [n, ['Seat feel: Medium firm']]))
+  })
+  it('Enter goes down, Esc takes back what was typed and closes nothing, Delete empties', async () => {
+    change('Annsa', { rows: [{ id: 'care', name: 'Care', v: 'Wipe' }] })
+    await open()
+    const on = await at('Annsa, Care')
+    type(on, 'Wash')
+    await key(on, 'Escape')
+    expect([cell('Annsa, Care').querySelector('textarea')!.value, !!box()]).toEqual(['Wipe', true])
+    await key(cell('Annsa, Care').querySelector('textarea')!, 'Delete')
+    await key(cell('Annsa, Care').querySelector('textarea')!, 'Enter')
+    expect(cell('BADDAK, Care').querySelector('textarea')).toBeTruthy()
+    await key(cell('BADDAK, Care').querySelector('textarea')!, 'Tab')
+    await key(cell('BADDAK, Warranty').querySelector('textarea')!, 'Enter')
+    expect(cell('Makoto, Care').querySelector('textarea')).toBeTruthy()
+    await pass(900)
+    expect(rowsSent()).toEqual([['Annsa', []]])
+  })
+})
+
+describe('what each fabric can do', () => {
+  it('stands beside the series a sofa comes in, as the POS has them on; one nobody wrote of leads to where it is written', async () => {
+    const d = docOf('2392'), was = clone(d)
+    fabricsNow = { rev: 0, of: { weave: { can: { repel: 'yes', proof: 'no' }, note: '' } }, by: '', at: '', series: [{ name: 'WEAVE', colours: 8 }, { name: 'BELONG', colours: 13 }, { name: 'AKEMI', colours: 2 }] }
+    change('2392', { options: { ...d.options, cloths: [{ name: 'BELONG', colours: 13 }, { name: 'WEAVE', colours: 8 }] } })
+    await draw(`?brand=2990&model=${encodeURIComponent('2392')}`)
+    await tab('Spec')
+    const list = screen.getByRole('list', { name: 'Fabric series' })
+    expect(within(list).getAllByRole('listitem').map(l => l.textContent)).toEqual(['BELONG', 'WEAVEWaterproofWater repellent'])
+    await press(within(written()).getByRole('button', { name: 'Fabric features' }))
+    expect(screen.getByRole('dialog', { name: 'Fabrics' })).toBeTruthy()
+    fabricsNow = null
+    change('2392', was)
+  })
+  const sold = { rev: 0, of: {}, by: '', at: '', series: [{ name: 'WEAVE', colours: 8 }, { name: 'Velvet Interlace', colours: 2 }] }
+  it('has no button where the POS sells no fabric', async () => { await draw('?brand=2990'); expect(screen.queryByRole('button', { name: 'Fabrics' })).toBeNull() })
+  it('is pressed once a series and kept; only the series that changed is sent', async () => {
+    fabricsNow = sold
+    acts.saveMktFabrics.mockImplementation(async (_b: string, rev: number, patch: object) => ({ ok: true, fabrics: { ...sold, rev: rev + 1, of: { ...patch }, by: 'Rachel' } }))
+    await draw('?brand=2990')
+    await press(button('Fabrics'))
+    const box = screen.getByRole('dialog', { name: 'Fabrics' }), weave = within(within(box).getByRole('region', { name: 'WEAVE' }))
+    // One drop-down that stays open: several are ticked in it, and a tick is taken off again.
+    await press(weave.getByRole('button', { name: 'Features of WEAVE' }))
+    for (const name of ['Water repellent', 'Pet friendly', 'Waterproof', 'Waterproof']) await press(screen.getByRole('option', { name }))
+    expect(screen.getAllByRole('option').filter(x => x.getAttribute('aria-selected') === 'true').map(x => x.textContent)).toEqual(['Water repellent', 'Pet friendly'])
+    type(weave.getByRole('textbox') as HTMLInputElement, 'Wipe dry')
+    await pass(900)
+    expect(acts.saveMktFabrics.mock.calls.at(-1)).toEqual(['2990', expect.any(Number), { weave: { can: { repel: 'yes', pet: 'yes' }, note: 'Wipe dry' } }])
+    expect(within(box).getByRole('button', { name: 'Saved' })).toBeDisabled()
+    fabricsNow = null
+  })
+})
+
 // 31 Dec 2026 — the user: "need a place for default set warranty info. cause all warranty are same depends on catogory … no need save one by one".
 describe('what a kind is covered for, written once', () => {
   const box = () => screen.getByRole('dialog', { name: 'Default warranty' })
@@ -1238,7 +1376,7 @@ describe('what a kind is covered for, written once', () => {
     cover({ SOFA: 'Frame 10 years' })
     await draw('?brand=2990&model=2392')
     await see('AI')
-    expect(within(seen()).getByRole('heading').textContent).toBe('AI knows 14 of 24')
+    expect(within(seen()).getByRole('heading').textContent).toMatch(/^14 of 27 filled in/)
     await press(button('Warranty: Frame 10 years', seen()))
     expect(document.activeElement).toBe(field('Warranty'))
   })
@@ -1366,10 +1504,12 @@ describe('what customers see', () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } })
     await draw('?brand=2990&model=2392')
     await see('AI')
-    expect(within(seen()).getByRole('heading').textContent).toBe('AI knows 13 of 24')
+    expect(within(seen()).getByRole('heading').textContent).toMatch(/^13 of 27 filled in/)
     await press(button('Copy', seen()))
     const card = JSON.parse((copy.mock.calls as unknown as string[][])[0][0])
     expect([card.product, card.price, card.for_customers, said()]).toEqual(['2392', 'RM 3,990', true, 'Copied, paste it to any AI'])
+    expect(within(seen()).queryByRole('button', { name: 'Add material' })).toBeNull()
+    await press(button(/^See \d+ missing$/, seen()))
     await press(button('Add material', seen()))
     expect(document.activeElement).toBe(field('Material'))
     await press(button('Featured', seen()))
