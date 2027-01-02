@@ -227,6 +227,15 @@ const UNITS: ReadonlyArray<[string, RegExp]> = [
 const spansIn = (s: string) => [...s.matchAll(/\d+(?:\.\d+)?/g)].flatMap(m => { const u = UNITS.find(([, re]) => re.test(s.slice(m.index + m[0].length, m.index + m[0].length + 12))); return u && !(u[0] === 'year' && Number(m[0]) > 1900) ? [`${Number(m[0])} ${u[0]}`] : [] })
 
 const ZH: Record<string, number> = { 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10, 十一: 11, 十二: 12 }
+/**
+ * “十五年”, “一百晚” as 15 and 100: one figure, however either side wrote it. Not 百年好合, nor the year 二零二七. Under `least` a word is left
+ * as it is: “一年四季” counts nothing.
+ */
+const inDigits = (s: string, least: number) => s.replace(/(?<![零〇一二两兩三四五六七八九十百])[一二两兩三四五六七八九十][一二两兩三四五六七八九十百]*(?=\s*(?:年|个月|個月|[个個]?星期|[周週](?!年)|天|日[内內]|晚(?!上)|[个個]?小[时時]|分[钟鐘]))/g, m => {
+  let sum = 0, one = 0
+  for (const c of m) { if (c === '十' || c === '百') { sum += (one || 1) * (c === '十' ? 10 : 100); one = 0 } else one = ZH[c] }
+  return sum + one < least ? m : String(sum + one)
+})
 /** Clock times, in minutes of the day; `half`: morning or evening was not said. `all`: also what may be something else, as a customer's "三点". */
 function timesIn(s: string, all = false): Array<{ min: number; half: boolean; text: string }> {
   const out: Array<{ min: number; half: boolean; text: string }> = []
@@ -256,12 +265,12 @@ function factsOf(text: string, a: Against): Fault[] {
   const sheets = [...a.looks.map(l => wordsOf(l.answer)), ...a.answers.map(x => x.answer)].join('\n'), heard = customerWords(a.turns).join('\n')
   const times = [...timesIn(sheets), ...timesIn(heard, true)]
   for (const t of timesIn(text)) if (!times.some(x => sameTime(x, t))) bad(`“${t.text.trim()}” is not a time in the showroom’s hours as looked up`)
-  const spans = new Set([...spansIn(sheets), ...spansIn(heard)])
-  for (const s of spansIn(text)) if (!spans.has(s)) bad(`“${s}” is in no look-up and no fixed answer`)
+  const counted = `${inDigits(sheets, 1)}\n${inDigits(heard, 1)}`, spans = new Set(spansIn(counted))
+  for (const s of spansIn(inDigits(text, 3))) if (!spans.has(s)) bad(`“${s}” is in no look-up and no fixed answer`)
   // A measure of any size, and any other number of three digits or more: a code, a postcode, a width.
   const bare = text.replace(LINK, ' ').replace(new RegExp(`(?<![A-Za-z0-9])${plain(a.cat.brand.name.replace(/[’']?s$/i, ''))}(?![0-9])`, 'gi'), ' '), money = moneyIn(bare), digits = (s: string) => new Set([...s.matchAll(/\d+(?:\.\d+)?/g)].map(m => String(Number(m[0]))))
   // A measure stands there as one, or the customer said it: “12 ft” is not known from “12 months”.
-  const known = digits(`${sheets.replace(/(\d),(?=\d{3})/g, '$1')}\n${heard}`), sizes = new Set([...measured(sheets), ...digits(heard)])
+  const known = digits(counted.replace(/(\d),(?=\d{3})/g, '$1')), sizes = new Set([...measured(sheets), ...digits(heard)])
   for (const m of bare.matchAll(/\d+(?:\.\d+)?/g)) {
     if (money.some(f => m.index >= f.at && m.index < f.end)) continue
     const measure = MEASURE.test(bare.slice(m.index + m[0].length, m.index + m[0].length + 9))
@@ -318,6 +327,10 @@ const PAID = new RegExp([
   String.raw`\b(payments?|deposits?|transfers?|money|funds)\b[^.!?\n]{0,24}\b(received|arrived|c[ao]me\s+in|g?one\s+through|went\s+through|cleared|confirmed)\b`, String.raw`\b(received|got)\b[^.!?\n]{0,16}\b(payments?|deposits?|transfers?|money|funds)\b`,
   String.raw`(收到|到账|到帳|入账|入帳)[^。！？\n]{0,8}(款|钱|錢|转账|轉賬|轉帳|定金|订金|訂金)`, String.raw`(款|钱|錢|转账|轉賬|轉帳|定金|订金|訂金)[^。！？\n]{0,6}(收到|到账|到帳|入账|入帳)`, String.raw`\b(bayaran|duit|wang|deposit)\b[^.!?\n]{0,24}\b(diterima|terima|masuk|sampai)\b`,
 ].join('|'), 'i')
+/** Money given back, or the thing taken back. A trial may well be one exchange, for a fee. */
+const MONEY_BACK = /\brefund(?:s|ed|able)?\b|\bmoney[\s-]back\b|退款|退[钱錢]|退[货貨]|退回[款钱錢]|全[额額]退|\b(?:pulangan|pulangkan|kembalikan)\s+(?:wang|duit|bayaran)\b|\b(?:wang|duit|bayaran)\s+(?:\w+\s+)?(?:dipulangkan|dikembalikan|balik)\b/i
+/** Said that there is none, or left to somebody. */
+const NO_MONEY_BACK = /\b(?:no|not|non|without|cannot|\w+n['’]t)\b[\s-]+(?:\w+\s+){0,2}(?:refund|money)|[不没沒无無未][能可以会會有提供接受设設支持包给給办辦法]{0,4}退|\b(?:tiada|tak|tidak|bukan)\s+(?:(?:boleh|akan|ada|dapat)\s+)?(?:di)?(?:refund|pulang|kembali|wang|duit|bayaran)|colleague|同事|\brakan\b/i
 /** Of something broken: whose fault it is, and what will be done. */
 const SETTLED = new RegExp([
   String.raw`\b(our|your)\s+(fault|mistake)\b|\b(defective|manufactur\w*\s+defect)\b|\bwe\s+(are|were)\s+(at\s+fault|responsible|liable)\b`, String.raw`(我们|我們|您|你|工厂|工廠|厂家|廠家)的?(问题|問題|错|錯|责任|責任)|质量问题|質量問題|人为(损坏|造成)|人為(損壞|造成)`, String.raw`\b(salah|kesilapan)\s+(kami|anda)\b`,
@@ -386,6 +399,8 @@ export function checkReply(r: Reply, a: Against): { faults: Fault[]; traced: Tra
   // A complaint, by its words or by its photo. Elsewhere a warranty may be told as its card has it.
   const settled = a.turns.some(t => t.photos?.some(p => SHOWS[p.shows].person)) || customerWords(a.turns).some(w => /^(angry|came_before)$/.test(mustHand(w) ?? '')) ? said(SETTLED, CHECKING) : null
   if (settled) bad('claim', `“${settled}” settles a complaint: say that a colleague will look at it`)
+  const back = settled ? null : said(MONEY_BACK, NO_MONEY_BACK)
+  if (back && ![...a.looks.map(l => wordsOf(l.answer)), ...a.answers.map(x => x.answer)].some(s => saying(s, MONEY_BACK, NO_MONEY_BACK))) bad('claim', `“${back}” promises money back, which no look-up says: a colleague tells the conditions`)
   for (const n of namedIn(a.cat.products, text)) {
     if (n.products.some(p => p.on)) continue
     const s = sentences(text).find(x => namedIn(n.products, x).length) ?? ''

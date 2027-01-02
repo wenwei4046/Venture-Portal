@@ -228,6 +228,17 @@ describe('a guarantee and a trial, as the product’s card has them', () => {
     for (const from of KIND) for (const r of ['It has a 15-year guarantee and a 100-night trial, T&C apply.', '床垫保修 15 年，可以试睡 100 晚，需符合条款。', 'Jaminan 15 tahun dan percubaan 100 malam, tertakluk kepada T&C.']) expect([r, wrong(r, [from], ask)]).toEqual([r, []])
     for (const from of KIND) for (const r of ['It has a 10-year guarantee.', '可以试睡 200 晚。']) expect([r, wrong(r, [from], ask)]).toEqual([r, ['facts']])
   })
+  it('a number of years in Chinese words is the same number, and another is another', () => {
+    const words = mattress('床垫十五年保修，一百晚试睡')
+    for (const from of [CARD, words]) for (const r of ['床垫保修 15 年，可以试睡 100 晚。', '床垫有十五年保修，一百晚试睡。']) expect([r, wrong(r, [from], ask)]).toEqual([r, []])
+    for (const from of [CARD, words]) for (const r of ['床垫有二十年保修。', '可以试睡两百晚。', '保修五年。', '床垫保修 10 年。']) expect([r, wrong(r, [from], ask)]).toEqual([r, ['facts']])
+    for (const r of ['一年四季都好睡。', '给我们一两天时间。', '祝您百年好合！']) expect([r, wrong(r, [CARD], ask)]).toEqual([r, []])
+  })
+  it('money back is promised only where the look-up says so', () => {
+    const PAYS = mattress('15 years. 100-night trial, full refund within 100 nights'), EXCHANGE = mattress('100-night trial: one exchange, no refund')
+    for (const r of ['You can return it within 100 nights and get a full refund.', 'Not happy within 100 nights? We refund you.', '100 晚内不满意可以退款。', '试睡不喜欢可以退货哦', 'Kalau tak suka, wang dikembalikan.']) expect([r, wrong(r, [CARD], ask), wrong(r, [EXCHANGE], ask), wrong(r, [PAYS], ask)]).toEqual([r, ['claim'], ['claim'], []])
+    for (const r of ['There is a 100-night trial. Whether it is an exchange or a refund, a colleague will tell you.', '有 100 晚试睡。能不能退款，我请同事跟您说明。', 'It is an exchange, there is no refund.', '只能换，不能退款。', 'Maaf, tidak boleh refund.', 'Wang tidak dikembalikan.']) expect([r, wrong(r, [CARD], ask)]).toEqual([r, []])
+  })
   it('“structural” is the frame too', () => {
     expect([wrong('Our sofas have a lifetime structural warranty, and 5 years on the seating.', [KIND[1]], 'sofa warranty?'), wrong('沙发结构终身保修，坐垫 5 年。', [KIND[1]], 'sofa warranty?'), wrong('Our sofas have a lifetime warranty.', [KIND[1]], 'sofa warranty?')]).toEqual([[], [], ['facts']])
   })

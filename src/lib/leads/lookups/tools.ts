@@ -294,6 +294,8 @@ const coverLines = (r: { name: string; v: string }) => {
   const [first, ...more] = typed(r.v).map(written).filter(Boolean)
   return [...(first ? [`${r.name.trim()}: ${first}`, ...more] : []), ...(MONEY.test(r.v) ? ['Something of money is written with it: say a colleague will tell that part.'] : [])]
 }
+const ONE_TRIAL = 'Of a trial say what stands here and no more: whether money is given back or the product is exchanged is a colleague’s to tell, unless it is written.'
+const ofTrial = (lines: readonly string[]) => (lines.some(l => /\btrials?\b|试睡|試睡|\b(per)?cubaan\b/i.test(l)) ? [ONE_TRIAL] : [])
 /** What one product, or a whole kind, is covered for; `left`: what nobody wrote, '' for nothing. */
 function covered(cat: Catalogue, kind: string, rows: ReadonlyArray<{ name: string; v: string }>): { said: string[]; left: string } {
   const frame = cat.list === '2990' && kind === 'SOFA', said = rows.flatMap(coverLines)
@@ -329,7 +331,7 @@ function mattressesOf(cat: Catalogue, a: Asked): Answer | null {
   // Most have their kind's warranty, and so the same.
   const cover = on.map(p => warrantyOf(cat, p).said), same = cover.every(c => c.join() === cover[0].join()) ? cover[0] : []
   return rows.length ? answer('found', [{ title: on.map(called).join(', '), lines: [`Mattresses of ${cat.brand.name}, sold today. Ask the customer which one.`] }, { title: 'Price in RM', table: { head: ['Product', 'Size', 'Price'], rows, rm: 2 } }, { title: 'Warranty of each of them', lines: same }],
-    [`For what one of them is like${same.length ? ' or its thickness' : ', its thickness or its warranty'}, ask with its whole name.`, ASK_COLLEAGUE]) : null
+    [`For what one of them is like${same.length ? ' or its thickness' : ', its thickness or its warranty'}, ask with its whole name.`, ...ofTrial(same), ASK_COLLEAGUE]) : null
 }
 function product(cat: Catalogue, a: Asked): Answer {
   const two = mattressesOf(cat, a)
@@ -340,7 +342,7 @@ function product(cat: Catalogue, a: Asked): Answer {
   const { parts, rules } = !priced ? { parts: [{ title: 'Price', lines: ['Not in the system. Say a colleague will give the price.'] }], rules: [NO_PRICES] }
     : p.kind === 'SOFA' ? sofaParts(cat, p, a, missing) : p.kind === 'MATTRESS' || p.kind === 'BEDFRAME' ? bedParts(cat, p, a, missing) : flatParts(p, missing)
   if (!priced) missing.push(lacks('price', `every product of ${cat.brand.name}`))
-  return answer('found', [{ title: called(p), lines: [`${kindOf(p)[0].toUpperCase()}${kindOf(p).slice(1)} of ${cat.brand.name}. Sold today.`] }, ...parts, ...storyParts(cat, p, missing)], [...rules, ASK_COLLEAGUE], missing)
+  return answer('found', [{ title: called(p), lines: [`${kindOf(p)[0].toUpperCase()}${kindOf(p).slice(1)} of ${cat.brand.name}. Sold today.`] }, ...parts, ...storyParts(cat, p, missing)], [...rules, ...ofTrial(warrantyOf(cat, p).said), ASK_COLLEAGUE], missing)
 }
 function flatParts(p: Product, missing: Missing[]): { parts: Part[]; rules: string[] } {
   const rows = p.skus.flatMap(s => { const n = flatPrice(s.prices); return n ? [[s.size ?? 'One size', figure(n)]] : [] })
@@ -504,7 +506,7 @@ function store(cat: Catalogue, a: Asked): Answer {
     return answer(known.length ? 'found' : 'unknown', [
       ...known.map(k => ({ title: `Warranty, ${k.name}`, lines: [...k.said, ...(k.left ? [k.left] : [])] })),
       { title: known.length ? 'Warranty, the others' : 'Warranty', lines: bare.length ? [`Nothing general is written for ${list(bare.map(k => k.name))}.`] : known.length ? [] : ['Nothing general is written of it.'] },
-    ], ['This is what a whole kind goes by, and one product may have its own: where the customer named one, look at it with get_product before you say its warranty.', ASK_COLLEAGUE])
+    ], ['This is what a whole kind goes by, and one product may have its own: where the customer named one, look at it with get_product before you say its warranty.', ...ofTrial(known.flatMap(k => k.said)), ASK_COLLEAGUE])
   }
   const on = cards(k => k.kind === 'showroom'), shown = on.slice(0, 6), bare = shown.filter(c => !HOURS.test(plain(infoBody(c))))
   return on.length ? answer('found', shown.map(c => ({ title: plain(c.name), lines: [...lines(c), ...(bare.includes(c) ? ['Opening hours: not written. Say a colleague will confirm them.'] : [])] })), ['Say an address, its hours and its link exactly as they stand here.'], bare.map(c => lacks('opening hours', plain(c.name))))

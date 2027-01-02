@@ -292,6 +292,10 @@ describe('a kind’s warranty, written once (2027-01-03)', () => {
     const c = given({ MATTRESS })
     expect([of(c, 'TENUN-FIRM'), of(c, 'TENUN-SOFT'), of(c, 'RUSA')]).toEqual([[['Warranty: 15-year guarantee', '100-night trial (T&C apply)'], false], [['Warranty: 15-year guarantee', '100-night trial (T&C apply)'], false], [['Not written. Say a colleague will check.'], true]])
   })
+  it('with a trial comes that nothing says of money back', () => {
+    const rule = (c: ReturnType<typeof given>, id: ToolId, input: object) => ask(id, input, c).rules.filter(r => /^Of a trial/.test(r)).length
+    expect([['get_product', { product: 'TENUN-FIRM' }], ['get_product', { product: 'tenun' }], ['get_store_info', { about: 'warranty' }], ['get_product', { product: 'RUSA' }]].map(([id, input]) => [rule(given({ MATTRESS }), id as ToolId, input as object), rule(given({ MATTRESS: '15 years' }), id as ToolId, input as object)])).toEqual([[1, 0], [1, 0], [1, 0], [0, 0]])
+  })
   it('beside the frame of a sofa, which has the owner’s word', () => {
     expect(of(given({ SOFA }), 'JATI')).toEqual([['Frame: lifetime warranty. That is the frame alone.', 'Warranty: Lifetime Structural Warranty', '5-Year Seating Warranty', '3-Year Mechanism Warranty'], false])
     for (const two of ['Frame: 10 years\nFoam: 5 years', 'Frame:\n10 years', '5 years on foam, 10 years on the structure', '骨架保修十年', 'Rangka 10 tahun; span 5 tahun']) expect([two, of(given({ SOFA: two }), 'JATI')]).toEqual([two, [['Two answers are written for its frame: say a colleague will check.', 'Not written. Say a colleague will check.'], true]])
