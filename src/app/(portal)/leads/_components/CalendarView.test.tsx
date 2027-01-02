@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Booking, Showroom } from '@/lib/bookings/model'
@@ -58,6 +60,11 @@ describe('the week', () => {
       return found
     }
     expect([card({}), card({ logged: true })]).toEqual([[false, true], [true, false]])
+  })
+  it('keeps the cross over the name it stands beside, where it can be pressed', () => {
+    // The name is drawn up into the cross's line (-40px) and covered it: a hand could not close a visit opened alone (live on 2 Jan 2027).
+    const css = readFileSync(join(process.cwd(), 'src/app/(portal)/leads/_components/calendar.module.css'), 'utf8')
+    expect(/\.panelHead\[data-one\] \{([^}]*)\}/.exec(css)![1]).toMatch(/position: relative; z-index: 1/)
   })
   it('lets somebody who may only look, look', () => {
     draw({ canEdit: false })
