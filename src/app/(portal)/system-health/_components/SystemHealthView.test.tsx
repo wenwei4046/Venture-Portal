@@ -306,7 +306,7 @@ describe('what Venture is connected to', () => {
   it('History says what the portal put right by itself, and that it was off for no longer than an hour', () => {
     show(well())
     tab(/History/)
-    expect(rows('Connections that were cut off')).toEqual(['10:00The Conts · MessengerAt most 1 hourMeta had stopped handing its messages over. The portal switched that on again by itself.'])
+    expect(rows('Connections that failed')).toEqual(['10:00The Conts · MessengerAt most 1 hourMeta had stopped handing its messages over. The portal switched that on again by itself.'])
   })
 })
 

@@ -202,7 +202,7 @@ export async function takeReport(request: Request, env: Env, now: number): Promi
     const so = Object.hasOwn(before, step) ? before[step] : undefined
     if (how === 'ok') {
       if (trouble) end(trouble.id, said.began)
-    } else if (how === 'mended' && !down) {
+    } else if (how === 'mended') {
       // Wrong since some time after the last run, which knew nothing of it; and over. What goes on already ends like any other.
       if (trouble) end(trouble.id, said.began)
       else if (!twice) open(step, was?.began ?? said.began, now, said.began, 1, how)
@@ -226,7 +226,7 @@ export async function takeReport(request: Request, env: Env, now: number): Promi
 
   const links = Object.entries(said.names).map(([key, name]): Link => ({ key, name, how: said.steps[key]! }))
   writes.push(db.prepare('UPDATE jobs SET came = ?, began = ?, ms = ?, wrong = ?, failing = ?, links = ? WHERE job = ?')
-    .bind(now, said.began, said.ms, Object.values(said.steps).filter((how) => !WELL.includes(how)).length, JSON.stringify(failing), links.length ? JSON.stringify(links) : null, said.job))
+    .bind(now, said.began, said.ms, Object.values(said.steps).filter((how) => !WELL.includes(how)).length, JSON.stringify(failing), JSON.stringify(links), said.job))
   await db.batch(writes)
   return done
 }

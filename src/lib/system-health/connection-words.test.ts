@@ -80,6 +80,8 @@ describe('a connection that is wrong', () => {
     expect(ig.press[0].words).toMatch(/^In the Instagram app: Settings /)
     expect(page.press[0].words).toMatch(/^Meta Business Settings/)
     expect([houzs.tone, ig.tone]).toEqual(['alert', 'danger'])
+    // Of a key Meta does not take its owner knows nothing.
+    expect(fixes([cut('lead-ig-1000002', 'key-refused')])[0].press.map(p => p.words).join()).not.toContain('Instagram')
   })
 
   it('more than three in the same way are one card, of the side they have in common; the others stay by themselves', () => {
@@ -137,6 +139,7 @@ describe('how each is now', () => {
     const conts = (over: Partial<JobNow>, troubles: Trouble[] = []) => connectionRows({ ...said, jobs: [job('conts-orders', over)], troubles }, true, at).find(r => r.key === 'conts-orders')!.state
     expect([conts({ failing: [] }), conts({}), conts({ failing: [], came: at - 11 * MIN }), conts({ came: null, began: null, failing: [] })]).toEqual(['well', 'missed', 'unknown', 'unknown'])
     expect(conts({}, [{ ...cut('read', 'quiet'), job: 'conts-orders', code: '57014' }])).toBe('failing')
+    expect(connectionRows({ ...said, jobs: [job('conts-orders')], troubles: [{ ...cut('read', 'quiet'), job: 'conts-orders' }] }, false, at).find(r => r.key === 'conts-orders')!.state).toBe('unknown')
     // Another step of the same job says nothing of it.
     const voices = connectionRows({ ...said, jobs: [job('chats', { came: at - MIN, began: at - 2 * MIN, failing: ['comments'] })], troubles: [] }, true, at)
     expect(voices.find(r => r.key === 'voices')!.state).toBe('well')

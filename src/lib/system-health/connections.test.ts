@@ -165,6 +165,7 @@ describe('what is told', () => {
       expect(arg(q, 'select')?.[0]).toMatch(/^(doc_no, )?received_at$/)
     }
     expect(queries.find(q => q.table === 'lead_pages')!.calls).toContainEqual(['eq', 'paused', false])
+    expect(queries.find(q => q.table === 'crm_channels')!.calls.slice(1)).toEqual([['eq', 'kind', 'form'], ['eq', 'linked', true]])
   })
 
   it('a name as somebody typed it is made one the watch takes', async () => {
@@ -249,6 +250,12 @@ describe('a Page whose messages Meta stopped handing over', () => {
     const fields = (id: string) => (JSON.parse(posts().find(p => p.how.includes(id))!.body!) as { subscribed_fields: string }).subscribed_fields
     const crm = 'messages,messaging_postbacks,messaging_referrals,message_deliveries,message_reads,messaging_handovers'
     expect([fields(contsPage), fields(dcPage)]).toEqual([`${crm},leadgen`, crm])
+  })
+
+  it('is told as put right though its chats gave no answer meanwhile', async () => {
+    off(COUCH)
+    meta[`GET ${COUCH}/conversations messenger`] = no(2)
+    expect(await steps()).toMatchObject({ [K.couch]: 'mended' })
   })
 
   it('what else it was still given stays', async () => {
@@ -342,8 +349,8 @@ describe('a WhatsApp number', () => {
     expect(said.steps).toMatchObject({ [K.contsWa]: 'ok', [K.dcWa]: 'blocked' })
     expect(said.ring).toEqual({})
   })
-  it('is not held blocked for what only calls need, nor for a health Meta does not tell', async () => {
-    meta[`GET ${BRAND_WHATSAPP.dc}`] = yes({ health_status: { can_send_message: 'BLOCKED', entities: [{ entity_type: 'PHONE_NUMBER', can_send_message: 'AVAILABLE', can_receive_call_sip: 'BLOCKED' }] } })
+  it('is not held blocked for what only calls need, for a limit, nor for a health Meta does not tell', async () => {
+    meta[`GET ${BRAND_WHATSAPP.dc}`] = yes({ health_status: { can_send_message: 'BLOCKED', entities: [{ entity_type: 'PHONE_NUMBER', can_send_message: 'LIMITED', can_receive_call_sip: 'BLOCKED' }, { entity_type: 'WABA' }] } })
     meta[`GET ${BRAND_WHATSAPP.conts}`] = no(100)
     expect(await steps()).toMatchObject({ [K.contsWa]: 'ok', [K.dcWa]: 'ok' })
   })
@@ -408,6 +415,12 @@ describe('what sends to Venture by itself', () => {
   it('one without a number cannot be looked for, and is told for a day; any other for a week', async () => {
     events.push({ doc_no: null, status: 'rejected', received_at: ago(25) }, { doc_no: '2990-SO-2612-080', status: 'rejected', received_at: ago(7 * 24 + 1) })
     expect(await steps()).toMatchObject({ 'orders-houzs': 'ok', 'orders-2990': 'ok' })
+  })
+  it('with the database unable to say whether it was taken since, nothing is known', async () => {
+    events.push({ doc_no: 'HC-SO-2612-140', status: 'error', received_at: ago(5) })
+    const well = tables.erp_sync_events
+    tables.erp_sync_events = q => (arg(q, 'in')?.[0] === 'doc_no' ? broken() : well(q))
+    expect(await steps()).toMatchObject({ 'orders-houzs': 'skipped', pos: 'skipped' })
   })
   it('with the database unable to say, nothing is known: the Pages are told all the same', async () => {
     tables.erp_sync_events = broken

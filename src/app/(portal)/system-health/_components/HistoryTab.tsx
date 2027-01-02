@@ -22,7 +22,7 @@ export default function HistoryTab({ reading, today }: { reading: Reading; today
   const to = said ? knownTo(said, at) : at
   const days = versionsByDay(said?.releases ?? [])
   const wrong = [
-    { title: 'Connections that were cut off', list: connectionHistory(said?.troubles ?? []) },
+    { title: 'Connections that failed', list: connectionHistory(said?.troubles ?? []) },
     { title: 'Jobs that failed', list: jobHistory(said?.troubles ?? []) },
   ]
   const shown = stops.find(p => p.id === open)

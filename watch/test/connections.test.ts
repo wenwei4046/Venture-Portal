@@ -104,6 +104,13 @@ describe('what the portal put right by itself', () => {
     await look(120)
     expect((await told(121)).troubles).toHaveLength(1)
   })
+  it('is told though Venture was down by then', async () => {
+    await look(0)
+    w.answers.web = late
+    await w.minutes(3)
+    await look(60, { [CHATS]: 'mended' })
+    expect((await told(61)).troubles).toMatchObject([{ step: CHATS, code: 'mended' }])
+  })
   it('on the first look of all it has no before', async () => {
     await look(0, { [CHATS]: 'mended' })
     expect((await told(1)).troubles).toMatchObject([{ from: at(0), to: at(0) }])
@@ -161,7 +168,7 @@ describe('the phone', () => {
     expect(w.rang).toEqual([])
     await look(60, { [CHATS]: 'number-off' }, { [CHATS]: WHY })
     await w.minutes(60)
-    expect(w.rang).toHaveLength(1)
+    expect(heard().map(([, body]) => body)).toEqual(['The Conts · Messenger：Meta 不再让我们看。10:43 发现。要按哪里，看 System Health。'])
   })
 
   it('each minute again until one has taken it, and as the same notice', async () => {
@@ -171,9 +178,12 @@ describe('the phone', () => {
     await w.minutes(3)
     w.push.reply = push
     await w.minutes(3)
-    const notices = w.rang.map((r) => [r.message.id, r.message.watch.made])
-    expect(new Set(notices.map((n) => n.join())).size).toBe(1)
     expect((await w.env.DB.prepare('SELECT told_at FROM job_troubles').first<number>('told_at'))).toBe(at(3))
+    // Taken, and that it was never heard of here: it goes out again, and the phone knows it by its number and its minute.
+    await w.env.DB.prepare('UPDATE job_troubles SET told_at = NULL').run()
+    await w.minutes(1)
+    const notices = w.rang.map((r) => `${r.message.id} ${r.message.watch.made}`)
+    expect([notices.length, new Set(notices).size]).toEqual([2, 1])
   })
 
   it('is not told that it is back where it never heard that it was gone, nor of a Page taken off the list', async () => {

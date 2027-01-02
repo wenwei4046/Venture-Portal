@@ -2,7 +2,7 @@
 -- it is the names, which only the portal knows, and that the phone is told when customers cannot reach us. Names of our own Pages and
 -- numbers, and codes: no customer, no message, no order's number. Times as in 0003.
 
--- Each step by its name and how it was at the last run, in the report's order: [{ key, name, how }]. NULL: the portal's own list names them.
+-- The steps the report names itself, and how each was at the last run, in its order: [{ key, name, how }].
 ALTER TABLE jobs ADD COLUMN links TEXT;
 
 ALTER TABLE job_troubles ADD COLUMN name TEXT;       -- the step's name then: a Page may have been taken off since
