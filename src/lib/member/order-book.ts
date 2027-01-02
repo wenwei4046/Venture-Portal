@@ -366,8 +366,12 @@ export interface DepartmentInsight {
   team: Omit<MemberScore, "staffId" | "lastOrder">;
   /** Everybody, by sales. */
   people: MemberDownlineRow[];
-  /** `threshold`: a PERSON's first rung, never the sub-department's. */
-  kpi: { enabled: boolean; threshold: number | null };
+  /**
+   * `threshold`: a PERSON's first rung, never the sub-department's. `items` (2027-01-02): what was sold in a month, by the
+   * item's own name, the most first — the bills name the goods, and a fabric's units sit on many sofas. Empty for several
+   * months and for an answer from before.
+   */
+  kpi: { enabled: boolean; threshold: number | null; items: { label: string; quantity: number }[] };
 }
 
 /** Validate and project `member_principal_department_insight`; null when its shape is not the one this app reads. */
@@ -392,6 +396,13 @@ export function readDepartmentInsight(value: unknown): DepartmentInsight | null 
     team: { sales: team.sales, held: team.held, orders: team.orders, kpiQty: team.kpiQty, marginRevenue: team.marginRevenue,
       marginCost: team.marginCost, blindOrders: team.blindOrders },
     people,
-    kpi: { enabled: value.kpi.enabled, threshold: value.kpi.enabled ? num(value.kpi.threshold) : null },
+    kpi: {
+      enabled: value.kpi.enabled, threshold: value.kpi.enabled ? num(value.kpi.threshold) : null,
+      items: (Array.isArray(value.kpi.items) ? value.kpi.items : []).flatMap(item => {
+        const label = isObject(item) ? text(item.label) : null;
+        const quantity = isObject(item) ? num(item.quantity) : null;
+        return label && quantity !== null && quantity > 0 ? [{ label, quantity }] : [];
+      }),
+    },
   };
 }

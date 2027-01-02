@@ -27,3 +27,13 @@ describe('sweepDeliveryPhotos', () => {
     expect(await sweepDeliveryPhotos(client(['a'], vi.fn(async () => ({ data: [], error: { message: 'no' } }))).db)).toEqual({ listed: 1, deleted: 0 })
   })
 })
+
+// 2 January 2027, System Health's jobs.
+it('tells whoever asks what the database refused, and a bucket that deletes none of three and more', async () => {
+  const heard = async (...args: Parameters<typeof client>) => { const wrong = vi.fn(); await sweepDeliveryPhotos(client(...args).db, wrong); return wrong.mock.calls.flat() }
+  const shut = vi.fn(async () => ({ data: [], error: { message: 'no' } }))
+  expect(await heard(['a', 'b', 'c'])).toEqual([])
+  expect(await heard(null, undefined, { code: 'PGRST202' })).toEqual([{ code: 'PGRST202' }])
+  expect(await heard(['a', 'b', 'c'], shut)).toEqual(['not-deleted'])
+  expect(await heard(['a', 'b'], shut)).toEqual([])
+})

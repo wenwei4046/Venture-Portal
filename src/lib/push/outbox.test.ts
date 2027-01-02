@@ -96,6 +96,44 @@ describe('pushing what is due', () => {
     const client = { rpc: async () => { throw new Error('network') } }
     expect(await flushPush({ client: client as never })).toBeNull()
   })
+
+  // 2 January 2027: with nobody's phone reached, or the outbox not read, the job said "ok". Now it hears what was wrong.
+  describe('says what was wrong to whoever asks', () => {
+    const phone = (n: number) => ({ id: `n${n}`, title: 'A', body: '', refKind: 'booking', refId: 'b', subs: [{ endpoint: `https://fcm.googleapis.com/${n}`, ...DEVICE, app: 'hr' }] })
+    const heard = async (client: unknown, status: (url: string) => number = () => 201) => {
+      process.env.VAPID_PRIVATE_KEY = PRIVATE
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const wrong: unknown[] = []
+      await flushPush({ client: client as never, fetcher: (async (url: string) => new Response(null, { status: status(url) })) as never, wrong: e => wrong.push(e) })
+      vi.restoreAllMocks()
+      return wrong
+    }
+
+    it('the database’s no, at either end, and what was thrown', async () => {
+      const no = { code: 'PGRST003' }
+      expect(await heard({ rpc: async () => ({ data: null, error: no }) })).toEqual([no])
+      const db = fakeDb([phone(1)])
+      expect(await heard({ rpc: async (fn: string, args: never) => (fn === 'push_outbox_done' ? { data: null, error: no } : db.client.rpc(fn, args)) })).toEqual([no])
+      const thrown = new Error('network')
+      expect(await heard({ rpc: async () => { throw thrown } })).toEqual([thrown])
+    })
+
+    it('how many phones took something and how many refused: those that are gone are neither, and where nothing was due there is no number', async () => {
+      const count = async (due: unknown[], status: (url: string) => number) => {
+        process.env.VAPID_PRIVATE_KEY = PRIVATE
+        vi.spyOn(console, 'error').mockImplementation(() => undefined)
+        const phones = vi.fn()
+        await flushPush({ client: fakeDb(due).client as never, fetcher: (async (url: string) => new Response(null, { status: status(url) })) as never, phones })
+        vi.restoreAllMocks()
+        return phones.mock.calls
+      }
+      const three = [phone(1), phone(2), phone(3)]
+      expect(await count(three, () => 403)).toEqual([[0, 3]])
+      expect(await count(three, url => (url.endsWith('/3') ? 201 : 403))).toEqual([[1, 2]])
+      expect(await count(three, () => 410)).toEqual([])
+      expect(await count([], () => 201)).toEqual([])
+    })
+  })
 })
 
 describe('a notice', () => {

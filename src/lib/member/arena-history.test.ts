@@ -121,6 +121,15 @@ describe("booth boards", () => {
 });
 
 describe("arenaFairRecords", () => {
+  // 2027-01-02 — ZACK's record was 2990s' standing booth over eleven days, RM 72,680, beside fairs of three and four. The
+  // database gives that booth a board a week now; a record is the best of them, never their sum.
+  it("is one week of a booth that stood for several", () => {
+    const week = (friday: string, start: string, end: string, sales: number, scoring = true) =>
+      ({ ...event(`penang|2990S|${friday}`, start, end, [{ ...person("z", "ZACK", sales), scoring }], "PENANG"), brand: "2990S", fairId: "penang", week: friday });
+    const weeks = [week("2026-12-18", "2026-12-14", "2026-12-20", 90000, false), week("2026-12-25", "2026-12-21", "2026-12-27", 40255), week("2027-01-01", "2026-12-28", "2026-12-31", 32425)];
+    expect(arenaFairRecords(history(weeks))).toEqual([expect.objectContaining({ name: "ZACK", value: 40255, start: "2026-12-21", end: "2026-12-27" })]);
+  });
+
   it("keeps the all-time best fair per person, across years and outside any window", () => {
     const records = arenaFairRecords(history([
       event("jan", "2025-01-10", "2025-01-12", [person("a", "Ada", 100000)], "MITC MELAKA"),

@@ -1,0 +1,19 @@
+{
+  "job": "chats",
+  "began": 1798771380000,
+  "ms": 21000,
+  "steps": {
+    "chats": "57014",
+    "comments": "ok",
+    "photos": "skipped"
+  },
+  "once": [],
+  "every": {
+    "push": 5,
+    "sheets": 5,
+    "chats": 5,
+    "follow-ups": 5,
+    "conts-orders": 5,
+    "hourly": 60
+  }
+}

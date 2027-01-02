@@ -46,12 +46,16 @@ export async function sheetLinks(opts: { client?: SupabaseClient; secret?: strin
 
 export interface SheetSyncLine { branch: string; ok: boolean; added?: number; updated?: number; unchanged?: number; failed?: number; reason?: string }
 
-export async function syncAllSheets(opts: { client?: SupabaseClient; fetcher?: typeof fetch; secret?: string } = {}): Promise<SheetSyncLine[] | null> {
+/**
+ * `wrong` is told that a sheet was not read, or what the database would not keep of it (System Health's jobs). A branch with no outlet, and a
+ * new sheet with nobody in it yet, are how things are set up.
+ */
+export async function syncAllSheets(opts: { client?: SupabaseClient; fetcher?: typeof fetch; secret?: string; wrong?: (error: unknown) => void } = {}): Promise<SheetSyncLine[] | null> {
   const secret = opts.secret ?? (await serverSecret())
   if (!secret) return null
   const db = opts.client ?? cronClient()
   const due = await db.rpc('report_sheet_due', { p_secret: secret })
-  if (due.error) throw new Error('report_sheet_due: ' + due.error.message)
+  if (due.error) throw new Error('report_sheet_due: ' + due.error.message, { cause: due.error })
   const branches = (Array.isArray(due.data) ? due.data : []) as SheetBranch[]
   // One after the other: two sheets at a time would only race for the same minute.
   const out: SheetSyncLine[] = []
@@ -59,12 +63,13 @@ export async function syncAllSheets(opts: { client?: SupabaseClient; fetcher?: t
     if (!b.outlets?.length) { out.push({ branch: b.id, ok: false, reason: 'no Lead View outlet' }); continue }
     const read = await readSheet(b.sheetUrl, b.outlets, opts.fetcher)
     if (!read.ok) {
+      if (!read.empty) opts.wrong?.('not-read')
       await db.rpc('report_sheet_save', { p_secret: secret, p_branch: b.id, p_rows: [], p_error: read.reason })
       out.push({ branch: b.id, ok: false, reason: read.reason })
       continue
     }
     const kept = await db.rpc('report_sheet_save', { p_secret: secret, p_branch: b.id, p_rows: sheetRowsPayload(read.parsed.rows), p_error: null })
-    if (kept.error) { out.push({ branch: b.id, ok: false, reason: kept.error.message }); continue }
+    if (kept.error) { opts.wrong?.(kept.error); out.push({ branch: b.id, ok: false, reason: kept.error.message }); continue }
     const r = kept.data as { added: number; updated: number; unchanged: number; failed: unknown[] }
     out.push({ branch: b.id, ok: true, added: r.added, updated: r.updated, unchanged: r.unchanged, failed: (r.failed?.length ?? 0) + read.parsed.skipped.length })
   }

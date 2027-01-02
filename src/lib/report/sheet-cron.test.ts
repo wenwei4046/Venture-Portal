@@ -23,3 +23,16 @@ it('are none where the server has no secret or is refused: the sheets are not re
   expect(await sheetLinks({ client, secret: 'another' })).toEqual({})
   expect(said).toHaveBeenCalledOnce()
 })
+
+// 2 January 2027, System Health's jobs: a sheet that was read and not kept was told as one Google had not given.
+it('what was wrong with a sheet is told: Google, headings nobody knows, or what the database would not keep; a new one with nobody in it yet is how things are', async () => {
+  const csv = (rows: string, head = 'Date,Name,Phone') => (async () => new Response(`${head}\n${rows}`, { headers: { 'content-type': 'text/csv' } })) as unknown as typeof fetch
+  const no = { code: '57014', message: 'canceling statement' }
+  const client = { rpc: async (fn: string) => (fn === 'report_sheet_due' ? { data: [{ id: 'CKJ', sheetUrl: `https://docs.google.com/spreadsheets/d/${'a'.repeat(24)}/edit#gid=0`, outlets: [{ id: 'o', name: 'PJ' }] }], error: null } : { data: null, error: no }) } as unknown as SupabaseClient
+  const run = async (fetcher: typeof fetch) => { const wrong = vi.fn(); const lines = await syncAllSheets({ client, secret: 's', fetcher, wrong }); expect(lines).toMatchObject([{ branch: 'CKJ', ok: false }]); return wrong.mock.calls.flat() }
+  expect(await run(csv('1/1/2027,Ali,0123456789\n'))).toEqual([no])
+  expect(await run(csv(''))).toEqual([])
+  expect(await run(csv('1/1/2027,Ali,0123456789\n', 'Tarikh,Nama,Telefon'))).toEqual(['not-read'])
+  expect(await run(csv('1/1/2027,,\n'))).toEqual(['not-read'])
+  expect(await run((async () => new Response('', { status: 404 })) as unknown as typeof fetch)).toEqual(['not-read'])
+})

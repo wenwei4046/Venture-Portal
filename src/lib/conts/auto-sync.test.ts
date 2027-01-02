@@ -28,7 +28,9 @@ describe("the hourly sync", () => {
   });
   it("does nothing where the ERP is not connected", async () => {
     const d = db("r1");
-    expect(await autoSyncConts(d.client, 60_000)).toBeNull();
+    const wrong = vi.fn();
+    expect(await autoSyncConts(d.client, 60_000, undefined, wrong)).toBeNull();
+    expect(wrong).toHaveBeenCalledWith("not-set");
     expect(d.rpc).not.toHaveBeenCalled();
   });
 });

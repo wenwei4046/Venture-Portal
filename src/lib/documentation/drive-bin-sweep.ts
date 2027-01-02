@@ -23,10 +23,11 @@ export const DATA_CENTER_BIN_PER_RUN = 200
  *
  * The member-queue cron hands in its service-role client — this module imports nothing from admin.ts. It answers
  * counts only (the names are people's files), or null when the purge could not run. A file the bucket would not
- * delete stays a leftover that HR's next Data center write clears.
+ * delete stays a leftover that HR's next Data center write clears. `wrong` is told what was refused (System Health's jobs).
  */
-export async function sweepDataCenterBin(db: SupabaseClient): Promise<DataCenterBinSweep | null> {
+export async function sweepDataCenterBin(db: SupabaseClient, wrong?: (error: unknown) => void): Promise<DataCenterBinSweep | null> {
   const purged = await db.rpc('hr_drive_bin_purge', { p_limit: DATA_CENTER_BIN_PER_RUN }).then(r => r, () => null)
+  if (purged?.error) wrong?.(purged.error)
   if (!purged || purged.error || !purged.data || typeof purged.data !== 'object') return null
   const answer = purged.data as { count?: unknown; paths?: unknown }
   const expired = Number(answer.count) || 0
@@ -38,9 +39,10 @@ export async function sweepDataCenterBin(db: SupabaseClient): Promise<DataCenter
       .remove(paths)
       .then(r => r, () => null)
     deleted = res && !res.error ? (res.data?.length ?? 0) : 0
+    if (!deleted && paths.length >= 3) wrong?.('not-deleted')
     if (deleted) await db.rpc('hr_drive_bin_files_gone', { p_paths: paths }).then(() => undefined, () => undefined)
   }
-  return { expired, deleted, orphans: await sweepDataCenterOrphans(db) }
+  return { expired, deleted, orphans: await sweepDataCenterOrphans(db, wrong) }
 }
 
 /**
@@ -49,13 +51,16 @@ export async function sweepDataCenterBin(db: SupabaseClient): Promise<DataCenter
  * so nobody else's write can sweep it — the hourly sweep does (`hr_drive_orphans`, the service role's). Answers how
  * many went; 0 when the list could not be read.
  */
-export async function sweepDataCenterOrphans(db: SupabaseClient): Promise<number> {
+export async function sweepDataCenterOrphans(db: SupabaseClient, wrong?: (error: unknown) => void): Promise<number> {
   const listed = await db.rpc('hr_drive_orphans', { p_limit: DATA_CENTER_ORPHANS_PER_RUN }).then(r => r, () => null)
+  if (listed?.error) wrong?.(listed.error)
   const paths = listed && !listed.error && Array.isArray(listed.data) ? listed.data.filter((p): p is string => typeof p === 'string' && p.startsWith('drive/')) : []
   if (paths.length === 0) return 0
   const res = await db.storage
     .from(DOC_BUCKET)
     .remove(paths)
     .then(r => r, () => null)
-  return res && !res.error ? (res.data?.length ?? 0) : 0
+  const gone = res && !res.error ? (res.data?.length ?? 0) : 0
+  if (!gone && paths.length >= 3) wrong?.('not-deleted')
+  return gone
 }

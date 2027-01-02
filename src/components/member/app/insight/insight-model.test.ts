@@ -91,6 +91,19 @@ describe("Insight › KPI, brand, the order sheet", () => {
     expect(vm).toMatchObject({ total: "3", pill: "7 to go", need: "10 needed for the threshold", above: "7 to go", orderCount: "1 order" });
     expect(vm.orders[0].items).toBe("PILLOW × 3");
   });
+  // 2027-01-02 — the card named a SKU with its size, twice over: "TRION (A) (HB STR) BEDFRAME (6FT) (183X190CM) 12 · TRION …".
+  it("names the two items sold most on the card, one item in its sizes counted together", () => {
+    const trion = (size: string, quantity: number) => ({ productCode: size, label: `TRION (A) (HB STR) BEDFRAME ${size}`, quantity });
+    const items = [trion("(6FT) (183X190CM)", 12), trion("(3.5FT) (107X190CM)", 1), trion("(200X200CM)", 2), trion("(CUSTOM)", 3),
+      { productCode: "W", label: "WEAVE · Sofa fabric", quantity: 28 }, { productCode: "E", label: "EMBRACE · Sofa fabric", quantity: 4 }, { productCode: "Z", label: "HOMELY · Sofa fabric", quantity: 0 }];
+    const kpi = { schemeId: "s", period: "2026-09", asOf: "x", enabled: true, items, total: 50, threshold: null, hit: null };
+    expect(insightMain(input({ kpi })).personal.kpi.top).toEqual([{ name: "WEAVE · Sofa fabric", n: 28 }, { name: "TRION (A) (HB STR) BEDFRAME", n: 18 }]);
+    // The KPI page lists each as it was sold.
+    expect(kpiView(input({ kpi: { ...kpi, items: [{ ...items[0], brand: "X" }, items[1]], total: 13, ladderTotal: 1 } }), "Fair").how?.items.map(i => i.name))
+      .toEqual(["TRION (A) (HB STR) BEDFRAME (6FT) (183X190CM)", "TRION (A) (HB STR) BEDFRAME (3.5FT) (107X190CM)"]);
+    // Nothing sold: the card says so.
+    expect(insightMain(input({ kpi: { ...kpi, items: [], total: 0 } })).personal.kpi).toMatchObject({ sub: "No KPI items yet", top: [] });
+  });
   // 2026-11-12 — a brand on its own commission scheme (2990s) has KPI items of its own: counted whatever the
   // sub-department's KPI switch says, named by the item (the unit sits on the sofa's line), no part of its ladder.
   describe("a brand's own items", () => {
@@ -105,7 +118,7 @@ describe("Insight › KPI, brand, the order sheet", () => {
       expect(vm).toMatchObject({ enabled: true, total: "1", pill: "No threshold", need: "No threshold this month", above: "", hit: false, orderCount: "1 order" });
       // Named by the item, not by the sofa that carries it.
       expect(vm.how?.items.map(i => [i.name, i.n])).toEqual([["Upgrade fabric", 1]]);
-      expect(insightMain(input({ book: book(bills), kpi: off })).personal.kpi).toMatchObject({ value: "1", pill: "No threshold", sub: "Upgrade fabric 1" });
+      expect(insightMain(input({ book: book(bills), kpi: off })).personal.kpi).toMatchObject({ value: "1", pill: "No threshold", top: [{ name: "Upgrade fabric", n: 1 }] });
     });
 
     it("reads the sub-department's threshold against its own units alone", () => {
@@ -229,6 +242,14 @@ describe("Insight › the whole sub-department", () => {
     const kpi = { schemeId: "s", period: "2026-09", asOf: "x", enabled: true, items: [], total: 5, threshold: 30, hit: null };
     expect(insightMain(whole({ kpi })).personal.kpi).toMatchObject({ value: "5", pill: "All of Fair", pillTone: "neutral" });
     expect(kpiView(whole({ kpi }), "Fair")).toMatchObject({ total: "5", pill: "All of Fair", hit: false, marker: null, need: "Every KPI item sold in Fair", above: "" });
+    // Named by the item where the read names them (2027-01-02): a fabric's units sit on the sofas made in it, so the bills'
+    // own names had WEAVE, 28 of December's 52, on no list — and a bed frame of 12 as the most sold.
+    const items = [{ productCode: "W", label: "WEAVE · Sofa fabric", quantity: 4 }, { productCode: "T", label: "TRION (A) (HB STR) BEDFRAME (6FT) (183X190CM)", quantity: 1 }];
+    const sofas = ALL.map(o => o.id === "1" ? { ...o, kpiQty: 5, lines: [{ name: "SOFA KABBIN L(RHF)", code: "K", qty: 1, amount: 100, goods: true, kpiQty: 5 }] } : o);
+    expect(insightMain(whole({ book: book(sofas), kpi: { ...kpi, items } })).personal.kpi.top).toEqual([{ name: "WEAVE · Sofa fabric", n: 4 }, { name: "TRION (A) (HB STR) BEDFRAME", n: 1 }]);
+    expect(kpiView(whole({ book: book(sofas), kpi: { ...kpi, items } }), "Fair").how?.items.map(i => [i.name, i.n])).toEqual([["WEAVE · Sofa fabric", 4], ["TRION (A) (HB STR) BEDFRAME (6FT) (183X190CM)", 1]]);
+    // An answer without them: the bills' names, as before.
+    expect(kpiView(whole({ book: book(sofas), kpi }), "Fair").how?.items.map(i => [i.name, i.n])).toEqual([["SOFA KABBIN L(RHF)", 5]]);
     // …while the team says who hit their own.
     expect(insightMain(whole({ kpi })).team.kpiHit).toEqual({ value: "0 of 3", sub: "3 still pending" });
   });

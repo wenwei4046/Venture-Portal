@@ -1,6 +1,7 @@
 import { isOwner, readerOf } from './access'
 import type { Env } from './env'
 import { feed } from './feed'
+import { takeReport } from './jobs'
 import { minute } from './minute'
 import { statusPage } from './page'
 import { phone, unseal } from './phone'
@@ -57,9 +58,14 @@ export default {
     const { pathname, searchParams } = new URL(request.url)
     const at = Date.now()
     if (pathname.startsWith('/phone/')) return phone(request, env, at)
-    if (pathname === '/feed') {
+    if (pathname === '/feed' || pathname === '/feed/jobs') {
       const reader = await readerOf(request, env)
       if (reader === null || reader === 'unset') return new Response(null, { status: reader === null ? 403 : 503 })
+      if (pathname === '/feed/jobs') {
+        // The one thing under /feed that writes: Venture's jobs say here that they ran. By the portal's token alone: Claude's only reads.
+        if (reader !== 'portal') return new Response(null, { status: 403 })
+        return request.method === 'POST' ? takeReport(request, env, at) : new Response(null, { status: 405 })
+      }
       if (request.method !== 'GET') return new Response(null, { status: 405 })
       return reader === 'claude' ? feed(env, at) : systemHealth(env, at)
     }

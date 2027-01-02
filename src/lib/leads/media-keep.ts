@@ -37,13 +37,15 @@ function alreadyThere(e: { message?: string; statusCode?: string | number; statu
 
 interface Row { id: number; contactId: string; url: string | null; mediaId?: string | null; body: string }
 
-export async function keepMedia(client: SupabaseClient, fetchImpl: typeof fetch = fetch): Promise<number> {
+export async function keepMedia(client: SupabaseClient, fetchImpl: typeof fetch = fetch, wrong?: (error: unknown) => void): Promise<number> {
   const listed = await client.rpc('lead_media_to_keep')
   if (listed.error) {
     console.error('lead_media_to_keep failed:', listed.error.message)
+    wrong?.(listed.error)
     return 0
   }
   const kept: Array<{ id: number; path: string; mime: string }> = []
+  let refused = 0
   const one = async (row: Row) => {
     const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
     const info = row.mediaId && token ? await whatsAppMediaInfo(row.mediaId, token, fetchImpl) : null
@@ -65,6 +67,7 @@ export async function keepMedia(client: SupabaseClient, fetchImpl: typeof fetch 
       }
       if (up.error) {
         console.error('lead media copy failed:', up.error.message)
+        refused++
         return
       }
       kept.push({ id: row.id, path, mime })
@@ -75,10 +78,13 @@ export async function keepMedia(client: SupabaseClient, fetchImpl: typeof fetch 
   // Six at a time (2026-12-30): one by one, the 15,000 of the imported chats would have expired at Meta first.
   const rows = (listed.data ?? []) as Row[]
   for (let i = 0; i < rows.length; i += AT_ONCE) await Promise.all(rows.slice(i, i + AT_ONCE).map(one))
+  // One odd file is its own trouble; three, where none was kept, are not.
+  if (!kept.length && refused >= 3) wrong?.('not-copied')
   if (!kept.length) return 0
   const done = await client.rpc('lead_media_kept', { p_rows: kept })
   if (done.error) {
     console.error('lead_media_kept failed:', done.error.message)
+    wrong?.(done.error)
     return 0
   }
   return Number(done.data ?? 0)
