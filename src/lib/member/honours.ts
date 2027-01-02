@@ -1,5 +1,5 @@
-import { arenaMonthFridays, arenaRankings, marginBrandCodes, type MemberArenaSnapshot } from "./arena";
-import type { ArenaHistorySnapshot } from "./arena-history";
+import { arenaRankings, arenaWeekNo, marginBrandCodes, type MemberArenaSnapshot } from "./arena";
+import { arenaBoardMonth, type ArenaHistorySnapshot } from "./arena-history";
 import { championshipMonth, championshipStandings } from "./championship";
 
 /**
@@ -92,14 +92,12 @@ export function monthFinishes(input: {
   board("Championship", "Championship", champ.map(s => ({ id: s.id, position: s.position })));
 
   // The month's fair boards: each booth ranks everybody who sold there; a
-  // member's finish is the booth of their brand week (one a week).
-  const fridays = arenaMonthFridays(month);
+  // member's finish is each booth of theirs that scores.
   for (const event of history?.events ?? []) {
-    const week = event.week ?? event.end;
-    if (week.slice(0, 7) !== month) continue;
+    if (arenaBoardMonth(event) !== month) continue;
     const places = placed(event.people.map(p => ({ id: p.id, value: p.sales })));
-    const n = fridays.indexOf(week);
-    const sub = [n >= 0 ? `Week ${n + 1}` : null, event.brand ? brandName(event.brand) : null, label].filter(Boolean).join(" · ");
+    const n = arenaWeekNo(month, event.week ?? event.end);
+    const sub = [n ? `Week ${n}` : null, event.brand ? brandName(event.brand) : null, label].filter(Boolean).join(" · ");
     for (const p of event.people) {
       const place = places.get(p.id);
       if (p.scoring === false || place === undefined) continue;

@@ -109,6 +109,19 @@ export function arenaMonthFridays(period: string): string[] {
   }
   return fridays;
 }
+/**
+ * Which week of a month (`YYYY-MM`) the week named by `friday` is: 1 is its first fair weekend's — and the days after its
+ * last weekend are one more, though their Friday is the next month's (2027-01-02: Mon 28 – Thu 31 December are December's
+ * week 5). Null: no week of that month.
+ */
+export function arenaWeekNo(period: string, friday: string): number | null {
+  const fridays = arenaMonthFridays(period);
+  const i = fridays.indexOf(friday);
+  if (i >= 0) return i + 1;
+  const last = fridays[fridays.length - 1];
+  if (!last) return null;
+  return new Date(Date.parse(`${last}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10) === friday ? fridays.length + 1 : null;
+}
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 /** "13 Sep" — the day a week closes. */
 export function arenaShortDay(date: string): string {

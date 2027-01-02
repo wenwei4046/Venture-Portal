@@ -1,5 +1,5 @@
 import { arenaIncentive, arenaOwnOnly, arenaRankings, type ArenaMetric, type ArenaPerson, type ArenaRankedPerson, type ArenaTier, type MemberArenaSnapshot } from "@/lib/member/arena";
-import { arenaFairRecords, type ArenaHistorySnapshot } from "@/lib/member/arena-history";
+import { arenaBoardMonth, arenaFairRecords, type ArenaHistorySnapshot } from "@/lib/member/arena-history";
 import { CHAMP_ITEMS, type ChampItem, type ChampStanding } from "@/lib/member/championship";
 import type { Board } from "../route";
 import type { InsightPeriod } from "../insight/period";
@@ -223,11 +223,11 @@ export function champBreakdown(standings: readonly ChampStanding[], selfId: stri
 export interface FairFinish { week: string; venue: string; brand: string | null; start: string; end: string; sales: number; position: number; of: number }
 interface FairTally { id: string; name: string; self: boolean; g: number; s: number; b: number; fairs: FairFinish[]; position: number | null; joint: boolean }
 
-/** Each person's finishes at the booth of their brand week, in the window's weeks. */
+/** Each person's finishes at the booths that score for them, in the window's months. */
 export function fairTallies(people: readonly Pick<ArenaPerson, "id" | "name" | "self">[], history: ArenaHistorySnapshot | null, from: string, through: string): FairTally[] {
   const finishes = new Map<string, FairFinish[]>();
   for (const event of history?.events ?? []) {
-    const month = (event.week ?? event.end).slice(0, 7);
+    const month = arenaBoardMonth(event);
     if (month < from || month > through) continue;
     const ranked = event.people.filter(p => Number.isFinite(p.sales) && p.sales > 0)
       .sort((a, b) => b.sales - a.sales || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
@@ -235,7 +235,7 @@ export function fairTallies(people: readonly Pick<ArenaPerson, "id" | "name" | "
     ranked.forEach((p, i) => {
       if (previous !== p.sales) position = i + 1;
       previous = p.sales;
-      // Only the booth of their brand week is theirs to count (2026-10-03).
+      // Only a booth that scores is theirs to count: their brand week's (2026-10-03), or the days before it at a long fair.
       if (p.scoring === false) return;
       const list = finishes.get(p.id) ?? [];
       list.push({ week: event.week ?? event.end, venue: event.venue, brand: event.brand ?? null, start: event.start, end: event.end, sales: p.sales, position, of: ranked.length });

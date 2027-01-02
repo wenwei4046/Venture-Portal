@@ -1,7 +1,7 @@
 import type { MemberBand, MemberDownlineRow, MemberScore, MemberTarget } from "@/lib/member/types";
 import { kpiLadderUnits, type MemberKpiSummary } from "@/lib/member/kpi-summary";
 import type { MemberBookOrder, MemberOrderBook } from "@/lib/member/order-book";
-import { arenaMonthFridays } from "@/lib/member/arena";
+import { arenaWeekNo } from "@/lib/member/arena";
 import { holdersLine, pctLabel } from "@/lib/member/share-requests";
 import { dayRange, firstName, initials, klDate, monthName, monthShort, rm, shortDay } from "../format";
 import { ratioLabel } from "@/lib/commission/bill-comm-ratio";
@@ -449,7 +449,10 @@ const EARLIER = "earlier";
 
 interface Group { key: string; title: string; orders: MemberBookOrder[] }
 
-/** A month's bills by fair weekend (named by the month's Fridays); a quarter's or a year's by month. */
+/**
+ * A month's bills by week — the week their fair opens in; of a fair of more than seven days, the week each was sold in
+ * (2027-01-02, `comm_bill_week`) — and a quarter's or a year's by month.
+ */
 export function billGroups(input: Pick<InsightInput, "book" | "period">): Group[] {
   const orders = input.book?.orders ?? [];
   if (input.period.kind !== "monthly") {
@@ -457,7 +460,6 @@ export function billGroups(input: Pick<InsightInput, "book" | "period">): Group[
     for (const o of orders) byMonth.set(o.recognitionMonth, [...(byMonth.get(o.recognitionMonth) ?? []), o]);
     return [...byMonth.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([m, list]) => ({ key: m, title: monthName(m).slice(0, 3), orders: list }));
   }
-  const fridays = arenaMonthFridays(input.period.from);
   const byWeek = new Map<string, MemberBookOrder[]>();
   const earlier: MemberBookOrder[] = [];
   for (const o of orders) {
@@ -467,16 +469,19 @@ export function billGroups(input: Pick<InsightInput, "book" | "period">): Group[
     else byWeek.set(o.week, [...(byWeek.get(o.week) ?? []), o]);
   }
   const groups: Group[] = [...byWeek.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([week, list]) => {
-    const i = fridays.indexOf(week);
-    return { key: week, title: i >= 0 ? `Week ${i + 1}` : shortDay(week), orders: list };
+    const n = arenaWeekNo(input.period.from, week);
+    return { key: week, title: n ? `Week ${n}` : shortDay(week), orders: list };
   });
   if (earlier.length) groups.unshift({ key: EARLIER, title: "Earlier", orders: earlier });
   return groups;
 }
 
-/** The brand a week is worked for: the stored brand-week pick, else the booth (or brand) with the most bills. */
-function weekBrand(group: Group, picks: Record<string, string>): string | null {
-  if (picks[group.key]) return picks[group.key];
+/**
+ * The brand a week is worked for: the stored brand-week pick, else the booth (or brand) with the most bills. The days after
+ * the month's last weekend have a Friday of the next month, whose brand week is that month's, not theirs.
+ */
+function weekBrand(group: Group, picks: Record<string, string>, month: string): string | null {
+  if (picks[group.key] && group.key.slice(0, 7) <= month) return picks[group.key];
   const count = new Map<string, { n: number; revenue: number }>();
   for (const o of group.orders) {
     const b = o.booth ?? (o.brand === "UNCLASSIFIED" ? null : o.brand);
@@ -498,13 +503,18 @@ function weekFair(group: Group, brand: string | null) {
   return [...tally.values()].sort((a, b) => b.n - a.n)[0]?.o ?? null;
 }
 
+const plusDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
 function weekDates(group: Group, fair: MemberBookOrder | null): string {
-  if (fair?.fairStart && fair.fairEnd) return dayRange(fair.fairStart, fair.fairEnd);
-  if (group.key === EARLIER) return "Carried in";
-  if (/^\d{4}-\d{2}-\d{2}$/.test(group.key)) {
-    const sunday = new Date(new Date(`${group.key}T00:00:00Z`).getTime() + 2 * 86_400_000).toISOString().slice(0, 10);
-    return dayRange(group.key, sunday);
+  const isWeek = /^\d{4}-\d{2}-\d{2}$/.test(group.key);
+  if (fair?.fairStart && fair.fairEnd) {
+    // Of a fair of more than seven days, the days it was open in this Monday–Sunday week.
+    const long = isWeek && plusDays(fair.fairStart, 7) <= fair.fairEnd;
+    const [monday, sunday] = long ? [plusDays(group.key, -4), plusDays(group.key, 2)] : [fair.fairStart, fair.fairEnd];
+    return dayRange(monday > fair.fairStart ? monday : fair.fairStart, sunday < fair.fairEnd ? sunday : fair.fairEnd);
   }
+  if (group.key === EARLIER) return "Carried in";
+  if (isWeek) return dayRange(group.key, plusDays(group.key, 2));
   return plural(group.orders.length, "bill");
 }
 
@@ -553,7 +563,7 @@ export function billsView(input: InsightInput): BillsVM {
   const weeks: Record<string, WeekCardVM> = {};
   for (const g of groups) {
     // A whole sub-department works every booth of a week: no one brand week is its.
-    const brand = g.key === EARLIER || whole ? null : weekBrand(g, picks);
+    const brand = g.key === EARLIER || whole ? null : weekBrand(g, picks, input.period.from);
     const colors = brand ? brandColors(brand) : NEUTRAL_BRAND;
     const fair = g.key === EARLIER ? null : weekFair(g, brand);
     const dates = weekDates(g, fair);
@@ -741,7 +751,7 @@ export function kpiView(input: InsightInput, subName: string): KpiVM {
     } : null,
     weeks: enabled ? groups.map((g, i) => {
       // A whole sub-department's week is every booth's.
-      const brand = monthly && !input.whole ? weekBrand(g, picks) : null;
+      const brand = monthly && !input.whole ? weekBrand(g, picks, input.period.from) : null;
       const colors = brand ? brandColors(brand) : NEUTRAL_BRAND;
       const label = brand ? brandName(brand) : !monthly ? `Month ${i + 1}` : input.whole ? plural(boothsOf(g.orders).booths, "booth") : "No booth";
       return { key: g.key, week: monthly ? (g.title.startsWith("Week ") ? `W${g.title.slice(5)}` : g.title) : g.title, n: g.orders.filter(o => o.cleared && sold(o)).reduce((s, o) => s + o.kpiQty, 0), brand: label, ...colors };

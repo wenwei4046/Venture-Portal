@@ -1,5 +1,5 @@
 import { arenaIncentive, arenaRankings, ladderKpiQty, type ArenaPerson, type ArenaScore, type ArenaTier } from "./arena";
-import { arenaFairRecords, type ArenaFairEvent, type ArenaHistorySnapshot } from "./arena-history";
+import { arenaBoardMonth, arenaFairRecords, type ArenaFairEvent, type ArenaHistorySnapshot } from "./arena-history";
 
 /**
  * The Championship: one points total per person per month, from seven
@@ -8,8 +8,10 @@ import { arenaFairRecords, type ArenaFairEvent, type ArenaHistorySnapshot } from
  *
  *   Total sales        place on the month's sales board
  *   Sales by brand     place on the board of the brand they sold MOST (no weighting)
- *   Fair results       the SUM of the week's points, one booth a week — the booth
- *                      of their brand week (`scoring` in the booth history)
+ *   Fair results       the SUM of the weeks' points, one booth a week — the booth
+ *                      of their brand week (`scoring` in the booth history), and
+ *                      the days before the weekend at a fair of several weeks when
+ *                      the weekend was at another (2027-01-02)
  *   Margin by brand    place on their main brand's margin board + that brand's tier
  *   Total margin       place on the margin board + the incentive tier earned
  *   KPI                place on the KPI board + the threshold award
@@ -139,12 +141,12 @@ function brandTier(score: ArenaScore | undefined, brand: string, tiers: readonly
 
 const tierBonus = (bandKey: string | null | undefined) => (bandKey ? CHAMP_TIER_BONUS[bandKey] ?? 0 : 0);
 
-/** The month's Fair results: one booth a week, the place there in points, added up. */
+/** The month's Fair results: each booth that scores, the place there in points, added up. */
 function fairWeeks(month: string, events: readonly ArenaFairEvent[]): Map<string, NonNullable<ChampPart["weeks"]>> {
   const out = new Map<string, NonNullable<ChampPart["weeks"]>>();
   for (const event of events) {
+    if (arenaBoardMonth(event) !== month) continue;
     const week = event.week ?? event.end;
-    if (week.slice(0, 7) !== month) continue;
     // Everybody on the board takes a place, scoring or not (2026-10-03).
     const ranked = [...event.people].filter(p => Number.isFinite(p.sales) && p.sales > 0)
       .sort((a, b) => b.sales - a.sales || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));

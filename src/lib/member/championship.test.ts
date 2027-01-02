@@ -87,6 +87,21 @@ describe("championshipMonth", () => {
     expect(row("c").parts.fairResults.weeks).toEqual([{ week: "2026-09-11", booth: "Zanotti · HALL", position: 1, of: 1, points: 25 }]);
   });
 
+  // 2027-01-02, the user: "他第二个星期做 3 天，而 weekend 那边又会做另外一个 fair … 这样他在那个 week 就有两个 event".
+  it("adds up both events of a week, and keeps a fair's last days in the month they stand in", () => {
+    const event = (id: string, venue: string, week: string, start: string, end: string, sales: number) =>
+      ({ id, venue, start, end, periodMonth: start.slice(0, 7), week, brand: "AKEMI", people: [{ id: "a", name: "A", sales, held: 0, orders: 1, scoring: true }] });
+    const events = [
+      event("p|AKEMI|2026-09-18", "PENANG", "2026-09-18", "2026-09-14", "2026-09-20", 10), event("s|AKEMI", "SETIA", "2026-09-18", "2026-09-18", "2026-09-20", 20),
+      event("p|AKEMI|2026-10-02", "PENANG", "2026-10-02", "2026-09-28", "2026-09-30", 30), event("m|AKEMI", "MID VALLEY", "2026-10-02", "2026-10-02", "2026-10-04", 40),
+    ];
+    const fairs = (month: string) => championshipMonth({ month, people, brands: ["AKEMI", "ZANOTTI"], tiers, history: { ...history, events }, kpi: { enabled: false, threshold: null } })
+      .find(r => r.id === "a")!.parts.fairResults;
+    expect(fairs("2026-09").weeks!.map(w => w.booth)).toEqual(["Akemi · PENANG", "Akemi · SETIA", "Akemi · PENANG"]);
+    expect(fairs("2026-09").points).toBe(75);
+    expect(fairs("2026-10").weeks!.map(w => w.booth)).toEqual(["Akemi · MID VALLEY"]);
+  });
+
   it("gives nothing to a month with no sales, the record included", () => {
     expect(row("d").active).toBe(false);
     expect(row("d").total).toBe(0);

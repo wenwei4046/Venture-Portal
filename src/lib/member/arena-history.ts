@@ -11,6 +11,9 @@
  * 2026-10-12 the booth the Houzs ERP's Sales Attending lists them at, else
  * the booth they opened the most bills at (user: "1 layer is use track by erp
  * houzs, if fail, then go with auto detect, same engine with previous one").
+ * Two score in one week only for the days before the weekend at a fair of
+ * several weeks and the weekend at another (2027-01-02, the user: "他第二个星期做
+ * 3 天，而 weekend 那边又会做另外一个 fair … 这样他在那个 week 就有两个 event").
  */
 export interface ArenaFairPerson {
   id: string;
@@ -25,9 +28,10 @@ export interface ArenaFairPerson {
    */
   source?: "erp" | "auto" | null;
   /**
-   * The one board this week whose place earns points. False: ranked on the
-   * board like anybody — another booth than their brand week, or a second
-   * fair — with no points for it. Absent from a whole-fair result: everybody scores.
+   * A board whose place earns points: one a week, or two (above). False:
+   * ranked on the board like anybody — another booth than their brand week, or
+   * a second fair that weekend — with no points for it. Absent from a
+   * whole-fair result: everybody scores.
    */
   scoring?: boolean;
 }
@@ -53,6 +57,15 @@ export interface ArenaFairEvent {
   /** Seven days after its fairs — the day a week closed when brand weeks were picked (before 2026-10-12). */
   closesOn?: string | null;
   locked?: boolean;
+}
+
+/**
+ * The month (`YYYY-MM`) a board is ranked in: its week's Friday's. A long fair's last days, a Monday to a Thursday, have
+ * no Friday of theirs: they are in the month they stand in (2027-01-02: 28–31 Dec is December's, its Friday 1 January).
+ */
+export function arenaBoardMonth(event: Pick<ArenaFairEvent, "start" | "end" | "week">): string {
+  const friday = event.week ?? event.end;
+  return (friday > event.end ? event.start : friday).slice(0, 7);
 }
 
 /**

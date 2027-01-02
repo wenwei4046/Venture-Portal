@@ -1,6 +1,7 @@
 // Local PostgreSQL regression for 20270108110000 — an Arena board is one Monday–Sunday week of a fair, seven days at most
 // (2027-01-02; the user, of the Highest Fair Record: "我们是 by 星期的 … 星期一到星期日 … Solo Fair 本身跨星期的话，它那个成绩其实是
-// 计算 by week 的").
+// 计算 by week 的") — and, on top of it, 20270108130000: the days before the weekend at a fair of several weeks and the
+// weekend at another are two events ("他第二个星期做 3 天，而 weekend 那边又会做另外一个 fair … 这样他在那个 week 就有两个 event").
 //
 // Production's bodies, out of the migrations that made them and md5-checked: the brand weeks and the kept booths
 // (20261114060000, then 20270103040000 verbatim), the Arena's history (20261114110000), and the two readers of a claim's
@@ -36,7 +37,10 @@ async function production(file, name, md5) {
 
 const FAIR = id(1), SCHEME = id(2), BATCH = id(12), TITLE = id(20)
 const ZACK = id(31), ETHAN = id(32), SHU_HUI = id(33), SALLY = id(34), MELVIN = id(35), ANTHONY = id(36), LUCAS = id(37), JASON = id(38)
-const NAMES = { [ZACK]: 'ZACK', [ETHAN]: 'ETHAN', [SHU_HUI]: 'SHU HUI', [SALLY]: 'SALLY', [MELVIN]: 'MELVIN', [ANTHONY]: 'ANTHONY', [LUCAS]: 'LUCAS', [JASON]: 'JASON' }
+// The second migration's: nothing of theirs is in the world before it.
+const SHELDON = id(39), LOUIS = id(40), CHEA_HUAN = id(41), WEI_PIN = id(42), KAR_JIUN = id(43), RACHAEL = id(44), PEI_FEN = id(45)
+const NAMES = { [ZACK]: 'ZACK', [ETHAN]: 'ETHAN', [SHU_HUI]: 'SHU HUI', [SALLY]: 'SALLY', [MELVIN]: 'MELVIN', [ANTHONY]: 'ANTHONY', [LUCAS]: 'LUCAS', [JASON]: 'JASON',
+  [SHELDON]: 'SHELDON', [LOUIS]: 'LOUIS', [CHEA_HUAN]: 'CHEA HUAN', [WEI_PIN]: 'WEI PIN', [KAR_JIUN]: 'KAR JIUN', [RACHAEL]: 'RACHAEL', [PEI_FEN]: 'PEI FEN' }
 
 try {
   await db.exec(`
@@ -114,7 +118,7 @@ try {
     await q(`INSERT INTO erp_booths(erp_project_id, brand_code, venue, venue_key, organizer, start_date, end_date, event_type) VALUES ($1, $2, $3, $3, 'MALL MGMT', $4, $5, $6)`,
       [project, brand, venue, day(from), day(to), type])
     for (const staff of listed) await q(`INSERT INTO erp_booth_staff VALUES ($1, $2, $3)`, [project, `sp-${NAMES[staff]}`, NAMES[staff]])
-    return { id: id(n), brand, venue }
+    return { id: id(n), brand, venue, project }
   }
   // 2990s' standing booth: a Thursday, two weekends, and a Monday to a Thursday after them — an exhibition, the ERP says.
   const PENANG = await fair(51, 'PENANG', 2289, '2990S', -25, -11, [ZACK, ETHAN, SHU_HUI])
@@ -130,7 +134,7 @@ try {
     `INSERT INTO sales_orders(batch_id, period_month, order_no, order_date, staff_id, brand_code, amount, fair_event_id, fair_source, raw)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
     [BATCH, `${day(sold).slice(0, 7)}-01`, `B${++n}`, day(keyed), staff, at.brand, amount, at.id, pick ? 'erp' : 'venue_match',
-      JSON.stringify(pick ? { fair: { brand: at.brand, status: 'confirmed', fairDate: day(sold) } } : {})])
+      JSON.stringify(pick ? { fair: { projectId: at.project, brand: at.brand, status: 'confirmed', fairDate: day(sold) } } : {})])
   // ZACK: the whole run at Penang.
   await bill(ZACK, PENANG, -24, 1000)
   await bill(ZACK, PENANG, -17, 4000)
@@ -260,13 +264,117 @@ try {
   check([await may('anon'), await may('authenticated'), await may('service_role')], [false, false, true], 'nobody signed in calls it')
 
   // ── Production changed since: nothing is touched ─────────────────────────
+  const claimReader = await one(`SELECT pg_get_functiondef('public.member_claim_brand_week(uuid, uuid, date)'::regprocedure)`)
   await db.exec(`CREATE OR REPLACE FUNCTION public.member_claim_brand_week(p_staff uuid, p_sub uuid, p_week date)
     RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'public' AS $f$ BEGIN RETURN NULL; END $f$`)
   await assert.rejects(() => db.exec(migration), /member_claim_brand_week\(uuid, uuid, date\) is md5 [0-9a-f]{32}, not the body this migration was written from/, 'a changed body is refused')
   await db.exec('ROLLBACK')
   checks++
+  await db.exec(claimReader)
 
-  console.log(`PASS: ${checks} checks of the Arena's boards, a week each. Production's bodies (md5-checked) + the real migrations 20270103040000 and 20270108110000 (twice); synthetic surroundings in the weeks before the office's today. No live database connection.`)
+  // ── 20270108130000, on top: two events in one week ───────────────────────
+  // The booth closed on its Thursday again, as it was.
+  await q(`UPDATE comm_venue_events SET end_date = $1 WHERE id = $2`, [day(-11), PENANG.id])
+  await q(`UPDATE erp_booths SET end_date = $1 WHERE erp_project_id = 2289`, [day(-11)])
+  await q(`DELETE FROM sales_orders WHERE staff_id = $1 AND amount IN (400, 8000, 1700)`, [ZACK])
+  check(await historyOf(), after, 'the world is as it stood after the first migration')
+  const SOUTHKEY = await fair(57, 'SOUTHKEY', 302, 'AKEMI', -18, -15, [SHELDON, LOUIS, WEI_PIN])
+  // A Saturday to the next Friday: seven days, and a Friday in each of two weeks.
+  const KAJANG = await fair(58, 'KAJANG', 64, 'AKEMI', -16, -10, [RACHAEL], 'solo')
+  for (const staff of [SHELDON, LOUIS, WEI_PIN, KAR_JIUN]) await q(`INSERT INTO erp_booth_staff VALUES (2289, $1, $2)`, [`sp-${NAMES[staff]}`, NAMES[staff]])
+  // SHELDON: Penang on the Monday, two bills; Southkey on the Saturday, one — the ERP's booth of that weekend is Penang.
+  await bill(SHELDON, PENANG, -21, 500)
+  await bill(SHELDON, PENANG, -21, 600)
+  await bill(SHELDON, SOUTHKEY, -16, 9000)
+  // LOUIS: Penang on the Tuesday, one; Southkey that weekend, two.
+  await bill(LOUIS, PENANG, -20, 700)
+  await bill(LOUIS, SOUTHKEY, -16, 300)
+  await bill(LOUIS, SOUTHKEY, -15, 400)
+  // CHEA HUAN, whom the ERP lists nowhere: a bill at Penang on a weekday is no event.
+  await bill(CHEA_HUAN, PENANG, -20, 1500)
+  await bill(CHEA_HUAN, SOUTHKEY, -16, 1000)
+  await bill(CHEA_HUAN, SOUTHKEY, -15, 2000)
+  // WEI PIN, listed at both, sold at both on the Saturday: two booths on one weekend, and one scores.
+  await bill(WEI_PIN, PENANG, -20, 900)
+  await bill(WEI_PIN, PENANG, -16, 800)
+  await bill(WEI_PIN, SOUTHKEY, -16, 5000)
+  // KAR JIUN: Penang's last Monday, then Mid Valley, where the ERP does not list them but two bills place them.
+  await bill(KAR_JIUN, PENANG, -14, 350)
+  await bill(KAR_JIUN, MID_VALLEY, -9, 100)
+  await bill(KAR_JIUN, MID_VALLEY, -8, 200)
+  await bill(RACHAEL, KAJANG, -16, 600)
+  await bill(RACHAEL, KAJANG, -10, 700)
+  // SHELDON again, in the booth's first week: two bills on its Thursday, one at Borneo that weekend. Its last days are two
+  // weeks off, so the ERP's booth of that weekend stands as it is: Penang, by the most bills.
+  const BORNEO = await fair(59, 'BORNEO', 303, 'AKEMI', -24, -22, [SHELDON])
+  await bill(SHELDON, PENANG, -25, 210)
+  await bill(SHELDON, PENANG, -25, 220)
+  await bill(SHELDON, BORNEO, -23, 4000)
+  // PEI FEN: a fair of thirteen days that closed on a month's last day, a Monday to a Thursday — its week's Friday is the next month's.
+  const [closed, friday] = Object.values((await q(`SELECT d::text, (date_trunc('week', d::timestamp)::date + 4)::text AS friday
+    FROM (SELECT (date_trunc('month', $1::date) - make_interval(months => m) - interval '1 day')::date AS d FROM generate_series(0, 11) m) x WHERE extract(isodow FROM d) <= 4 ORDER BY d DESC LIMIT 1`, [day(-4)]))[0])
+  const back = d => Math.round((Date.parse(d) - Date.parse(monday)) / 86_400_000)
+  const TURN = await fair(60, 'TURN', 65, 'AKEMI', back(closed) - 12, back(closed), [PEI_FEN], 'solo')
+  await bill(PEI_FEN, TURN, back(closed) - 9, 1100)
+  await bill(PEI_FEN, TURN, back(closed), 1200)
+  check([friday > closed, friday.slice(0, 7) > closed.slice(0, 7)], [true, true], 'its last days are before a Friday of the next month')
+
+  const scoredBy = h => [...new Set(h.events.flatMap(e => e.people.filter(p => p.scoring).map(p => `${p.name} ${e.week}`)))]
+    .filter(k => h.events.filter(e => k.endsWith(e.week) && e.people.some(p => p.scoring && k === `${p.name} ${e.week}`)).length > 1).sort()
+  const unsplit = async () => plain(await one(`SELECT member_arena_booth_history_for_staff($1, $2, false)`, [FAIR, SCHEME]))
+  const one1 = await historyOf(), unsplit1 = await unsplit(), claims1 = await claims(), grids1 = await grids()
+  check([people(at(one1, 'PENANG', LAST)), people(at(one1, 'SOUTHKEY', LAST)), people(at(one1, 'PENANG', AFTER)), people(at(one1, 'MID VALLEY', AFTER))], [
+    'CHEA HUAN 1500 no points auto, LOUIS 700 no points, SHELDON 1100, SHU HUI 1500, WEI PIN 1700, ZACK 9000',
+    'CHEA HUAN 3000 auto, LOUIS 700, SHELDON 9000 no points, WEI PIN 5000 no points',
+    'ETHAN 7000, KAR JIUN 350 no points, MELVIN 900 auto, SALLY 2300 auto, SHU HUI 800 no points, ZACK 5000',
+    'KAR JIUN 300 auto, SHU HUI 600',
+  ], "one a week: SHELDON's Southkey, LOUIS's Penang, and SHU HUI's and KAR JIUN's last Monday have no points")
+  check([people(at(one1, 'PENANG', FIRST)), people(at(one1, 'BORNEO', FIRST))], ['SHELDON 430, ZACK 1000', 'SHELDON 4000 no points'], '… nor has his weekend at Borneo')
+  check(scoredBy(one1), [], '… and nobody has two')
+  check(one1.events.filter(e => e.venue === 'KAJANG').map(days), [2, 5], 'a fair of seven days with a Friday in each of two weeks was two boards')
+
+  const second = await read('20270108130000_arena_two_events_a_week.sql')
+  await db.exec(second)
+  await db.exec(second)
+  checks++
+  const SPLIT = 'public.member_arena_booth_history_for_staff(uuid, uuid, boolean)'
+  check(second.includes(await md5Of(SPLIT)) && (await md5Of(SPLIT)) !== MAKES.find(([sig]) => sig === SPLIT)[1], true, 'the one function, and it is what the migration says it makes')
+  const two = await historyOf()
+  check([people(at(two, 'PENANG', LAST)), people(at(two, 'SOUTHKEY', LAST)), people(at(two, 'PENANG', AFTER)), people(at(two, 'MID VALLEY', AFTER))], [
+    'CHEA HUAN 1500 no points auto, LOUIS 700, SHELDON 1100, SHU HUI 1500, WEI PIN 1700, ZACK 9000',
+    'CHEA HUAN 3000 auto, LOUIS 700, SHELDON 9000, WEI PIN 5000 no points',
+    'ETHAN 7000, KAR JIUN 350, MELVIN 900 auto, SALLY 2300 auto, SHU HUI 800, ZACK 5000',
+    'KAR JIUN 300 auto, SHU HUI 600',
+  ], 'the days and the weekend both score — for whoever the ERP lists at both, and sold on the days alone at the long one')
+  check([people(at(two, 'PENANG', FIRST)), people(at(two, 'BORNEO', FIRST))], ['SHELDON 430, ZACK 1000', 'SHELDON 4000'], '… in a week the long fair goes on after, too')
+  check(scoredBy(two), [`KAR JIUN ${AFTER}`, `LOUIS ${LAST}`, `SHELDON ${FIRST}`, `SHELDON ${LAST}`, `SHU HUI ${AFTER}`].sort(), 'two events in one week, for four people; nobody has three')
+  check(two.events.filter(e => e.venue === 'KAJANG').map(e => [e.start, e.end, e.week, people(e)]), [[day(-16), day(-10), LAST, 'RACHAEL 1300']], 'seven days are one fair, whatever they start on')
+  // Last days are in the month they stand in; a weekend in its Friday's.
+  check(two.events.filter(e => ['PENANG', 'KULAI', 'TURN'].includes(e.venue) && e.periodMonth !== (e.week > e.end ? e.start : e.week).slice(0, 7)), [], "a board's month: its Friday's, or its own first day's when it has no Friday")
+  check([at(one1, 'TURN', friday).periodMonth, at(two, 'TURN', friday).periodMonth], [friday.slice(0, 7), closed.slice(0, 7)], "a month's last days are that month's")
+  // Nothing else of any board: its days, its week, who is on it and what they sold.
+  const bare = h => h.events.filter(e => e.venue !== 'KAJANG').map(({ periodMonth, ...e }) => ({ ...e, people: e.people.map(({ scoring, ...p }) => p) }))
+  check(bare(two), bare(one1), 'every other board to the last field but who scores')
+  check([sold(two), two.offWeekOrders], [Number(await one(`SELECT sum(amount) FROM sales_orders`)), 2], "every bill once; without points, CHEA HUAN's at Penang and WEI PIN's at Southkey")
+  check(await unsplit(), unsplit1, 'asked unsplit, it answers what it answered')
+  check([two.weeks, await claims(), await grids()], [one1.weeks, claims1, grids1], 'no brand week, no claim and nothing of HR\'s grid moved')
+  check(plain(await kept()), two, 'the kept booths follow')
+  check([await may('anon'), await may('authenticated'), await may('service_role')], [false, false, true], 'and nobody signed in calls it, still')
+
+  // A booth the ERP cancelled, or one that was not open that week, is no work there.
+  await q(`UPDATE erp_booths SET status = 'cancelled' WHERE erp_project_id = 2289`)
+  check(people(at(await historyOf(), 'PENANG', AFTER)).includes('SHU HUI 800 no points'), true, 'a cancelled booth lists nobody')
+  await q(`UPDATE erp_booths SET status = 'confirmed', end_date = $1 WHERE erp_project_id = 2289`, [day(-15)])
+  check(people(at(await historyOf(), 'PENANG', AFTER)).includes('SHU HUI 800 no points'), true, 'nor one that had closed')
+  await q(`UPDATE erp_booths SET end_date = $1 WHERE erp_project_id = 2289`, [day(-11)])
+  check(await historyOf(), two, 'as it was')
+
+  await db.exec((await one(`SELECT pg_get_functiondef('${SPLIT}'::regprocedure)`)).replace('v_today date:=', 'v_today  date:='))
+  await assert.rejects(() => db.exec(second), /member_arena_booth_history_for_staff is md5 [0-9a-f]{32}, not the body this migration was written from/, 'a changed body is refused')
+  await db.exec('ROLLBACK')
+  checks++
+
+  console.log(`PASS: ${checks} checks of the Arena's boards, a week each, and two events in one. Production's bodies (md5-checked) + the real migrations 20270103040000, 20270108110000 and 20270108130000 (the last two twice); synthetic surroundings in the weeks before the office's today. No live database connection.`)
 } finally {
   await db.close()
 }
