@@ -1,4 +1,4 @@
-// Local PostgreSQL check of 20270109100000 (2027-01-02 — Lead View: a voice note in words). Run verbatim, twice, over production's own bodies of the three
+// Local PostgreSQL check of 20270109100000 (2027-01-02 — Lead View: a voice note in words) and 20270110110000 (its words put right by a person). Run verbatim, twice, over production's own bodies of the three
 // functions it puts a statement into (lead-voice-production.sql, md5 checked) and stand-ins for what they call. Under test: that a voice joins the queue
 // whichever way it came, and one from before only when asked for; that each is handed out once, the newest first, and none past the limits; that one that
 // failed is tried twice more and no oftener; that what ElevenLabs still has to delete is never forgotten; that the words go with the message, to nobody who
@@ -38,6 +38,8 @@ await db.exec(`
   END $f$;
   CREATE FUNCTION public.tab_write_guard(p_pages text[], p_wants text[]) RETURNS void LANGUAGE plpgsql AS $f$
   BEGIN IF current_setting('test.closed', true) = ANY (p_pages) THEN RAISE EXCEPTION 'Not open to you on this page' USING ERRCODE = '42501'; END IF; END $f$;
+  CREATE FUNCTION public.tab_write_guard_sites(p_sites text[]) RETURNS void LANGUAGE plpgsql AS $f$
+  BEGIN IF NOT EXISTS (SELECT 1 FROM unnest(p_sites) s WHERE split_part(s, '|', 1) <> coalesce(current_setting('test.closed', true), '') AND public.has_any_action(ARRAY[split_part(s, '|', 2)])) THEN RAISE EXCEPTION 'Not open to you on this page' USING ERRCODE = '42501'; END IF; END $f$;
   CREATE FUNCTION public.lead_my_brands() RETURNS uuid[] LANGUAGE sql STABLE AS $$ SELECT CASE WHEN coalesce(current_setting('test.brands', true), '') <> '' THEN string_to_array(current_setting('test.brands', true), ',')::uuid[] END $$;
   CREATE FUNCTION public.lead_my_outlets() RETURNS uuid[] LANGUAGE sql STABLE AS $$ SELECT NULL::uuid[] $$;
   CREATE FUNCTION public.lead_outlet_ok(p_scope uuid[], p_by text, p_outlet uuid, p_ad text) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT p_scope IS NULL $$;
@@ -192,9 +194,42 @@ await as('leads.view'); const before = await one('SELECT public.lead_ai_earlier(
 // A photo's note is not a voice's.
 await owner(); await q(`INSERT INTO public.lead_messages (id, contact_id, direction, body, media_path, media_mime) VALUES (84, '${C.one}', 'in', '[Photo]', 'p', 'image/jpeg')`); await q(`INSERT INTO public.lead_media_words (message_id, kind, label, words) VALUES (84, 'photo', 'room', 'A room.')`)
 await as('leads.view'); check((await one('SELECT public.lead_thread($1)', [C.one])).messages.at(-1).voice ?? null, null, 'a photo’s note stays the AI’s')
+// ── Put right by a person (20270110110000) ──
+const corrected = await read('../../supabase/migrations/20270110110000_lead_voice_corrected.sql')
+await owner(); await db.exec(corrected); await db.exec(corrected)
+await q(`INSERT INTO public.lead_media_words (message_id, kind, label, words) VALUES (80, 'voice', 'unclear', $1) ON CONFLICT (message_id) DO UPDATE SET label = 'unclear', words = EXCLUDED.words`, ['queen ⟦side⟧ ⟦tree⟧ pieces'])
+await q(`UPDATE public.lead_voice_settings SET own_words = 'PJ' WHERE id`); await q('DELETE FROM realtime.told')
+const put = (id, was, now, listen = '') => one('SELECT public.lead_voice_correct($1, $2, $3, $4)', [id, was, now, listen])
+const kept = id => q('SELECT label, words, heard, fixed_by_name AS by, fixed_at IS NOT NULL AS at FROM public.lead_media_words WHERE message_id = $1', [id]).then(r => r[0])
+const list = () => one('SELECT own_words FROM public.lead_voice_settings')
+await as('leads.edit'); const oneRight = await put(80, 'queen ⟦side⟧ ⟦tree⟧ pieces', 'queen size ⟦tree⟧ pieces')
+check(oneRight, { label: 'unclear', words: 'queen size ⟦tree⟧ pieces' }, 'one doubtful word put right, the other stays so')
+await as('leads.edit'); const allRight = await put(80, 'queen size ⟦tree⟧ pieces', 'queen size three pieces', 'queen size')
+check(allRight, { label: 'ok', words: 'queen size three pieces', ownWords: 'PJ\nqueen size' }, 'nothing doubtful left, and a word to listen for from now on')
+await owner(); check(await kept(80), { label: 'ok', words: 'queen size three pieces', heard: 'queen ⟦side⟧ ⟦tree⟧ pieces', by: 'Somebody', at: true }, 'what was heard first stays beside it, with who and when')
+check((await q('SELECT payload, event, topic, private FROM realtime.told')).map(r => [r.payload, r.event, r.topic, r.private]), [[{ chats: [C.one] }, 'words', 'leads:inbox', true], [{ chats: [C.one] }, 'words', 'leads:inbox', true]], 'whoever has the chat open is told, without a word of it')
+await as('leads.create'); check((await one('SELECT public.lead_ai_context($1)', [C.one])).messages.find(m => m.voice?.words.startsWith('queen')).voice, { label: 'ok', words: 'queen size three pieces' }, 'the AI reads it as it was put right')
+await as('leads.manage'); check([await put(80, allRight.words, allRight.words, 'QUEEN SIZE'), await put(80, allRight.words, allRight.words, 'Meranti,\n⟦corner⟧')], [{ label: 'ok', words: allRight.words }, { label: 'ok', words: allRight.words, ownWords: 'PJ\nqueen size\nMeranti corner' }], 'a word once, whatever its letters; one line on the list')
+await owner(); await q(`UPDATE public.lead_voice_settings SET own_words = $1 WHERE id`, ['z'.repeat(1995)])
+await as('leads.edit'); check([await put(80, allRight.words, 'queen size 3 pieces', 'Meranti'), await put(80, 'queen size 3 pieces', 'queen size 3 pieces', 'x')], [{ label: 'ok', words: 'queen size 3 pieces' }, { label: 'ok', words: 'queen size 3 pieces' }], 'a full list takes no more, and the words are put right all the same; nor does it take a single letter')
+await owner(); check((await list()).length, 1995, 'and stays as it is'); await q(`UPDATE public.lead_voice_settings SET own_words = '' WHERE id`)
+await as('leads.edit'); check((await put(80, 'queen size 3 pieces', 'queen size 3 pieces', 'PU')).ownWords, 'PU', 'the first word of an empty list')
+await as('leads.edit'); await refuses('SELECT public.lead_voice_correct(80, $1, $2)', ['queen size three pieces', 'x'], /since you opened it/, 'not over what somebody else put right')
+check(await q(`SELECT 1 FROM pg_proc WHERE proname = 'lead_voice_correct' AND prosrc LIKE '%PT409%' AND prosrc NOT LIKE '%40001%'`).then(r => r.length), 1, 'refused as a conflict, which nothing runs again')
+await as('leads.edit'); for (const [was, now] of [['queen size 3 pieces', ' '], ['queen size 3 pieces', 'x'.repeat(8001)]]) await refuses('SELECT public.lead_voice_correct(80, $1, $2)', [was, now], /Nothing to put right/, 'not to nothing, nor to a book')
+await refuses('SELECT public.lead_voice_correct(82, $1, $2)', ['', 'x'], /Nothing to put right/, 'not one that is still to be written down')
+await refuses('SELECT public.lead_voice_correct(84, $1, $2)', ['A room.', 'x'], /gone/, 'a photo’s note is the AI’s')
+await refuses('SELECT public.lead_voice_correct(9999, $1, $2)', ['a', 'x'], /gone/, 'nor one that is not there')
+await as('leads.view'); await refuses('SELECT public.lead_voice_correct(80, $1, $2)', ['queen size 3 pieces', 'x'], /Edit/, 'who may only look puts nothing right')
+await as('leads.edit', { brands: B.carres }); await refuses('SELECT public.lead_voice_correct(80, $1, $2)', ['queen size 3 pieces', 'x'], /gone/, 'nor who handles another brand')
+await as('leads.edit', { closed: '/leads' }); await refuses('SELECT public.lead_voice_correct(80, $1, $2)', ['queen size 3 pieces', 'x'], /Not open to you/, 'nor who has the Inbox’s box unticked')
+await as(ALL, { role: 'anon' }); await refuses('SELECT public.lead_voice_correct(80, $1, $2)', ['queen size 3 pieces', 'x'], /permission denied/, 'nor the publishable key')
+await owner(); await q(`SELECT set_config('test.mute', '1', false)`); await as('leads.edit'); check((await put(80, 'queen size 3 pieces', 'queen size')).words, 'queen size', 'saved also where nobody can be told')
+await owner(); await q(`SELECT set_config('test.mute', '', false)`)
+
 // The live database refuses an API call's UPDATE without a WHERE (safeupdate): a change on the page was not saved. PGlite does not, so the text is read.
 const changes = (await q(`SELECT proname, prosrc FROM pg_proc WHERE proname LIKE 'lead\\_voice%' OR proname = 'lead_save_voice'`)).flatMap(f => [...f.prosrc.replace(/--[^\n]*/g, '').matchAll(/\b(?:UPDATE|DELETE FROM) public\.[^;]*/g)].map(m => [f.proname, /\sWHERE\s/.test(m[0])]))
-check([changes.length, changes.filter(([, named]) => !named)], [6, []], 'every change says which rows')
+check([changes.length, changes.filter(([, named]) => !named)], [8, []], 'every change says which rows')
 await owner(); await q('DELETE FROM public.lead_messages WHERE id = 80'); check((await rows()).some(r => r.id === 80), false, 'a message that goes takes its words along')
 
 console.log(`validate-lead-voice: ${checks} checks passed`)
