@@ -309,6 +309,8 @@ export const PERMISSION_TABS: readonly PermissionTab[] = [
   // ── Lead View (2026-10-16, mig 20261016300000): one tab a page ──
   tab('lead', 'inbox', 'Inbox', LEADS_KEYS, { view: ['leads.view'], create: ['leads.create'], edit: ['leads.edit'] }),
   tab('lead', 'leads', 'Leads', LEADS_KEYS, { view: ['leads.view'], edit: ['leads.edit'] }),
+  // Create books, moves and cancels a visit and says who came; Edit sets a showroom's hours and places (2027-01-02).
+  tab('lead', 'calendar', 'Calendar', LEADS_KEYS, { view: ['leads.view'], create: ['leads.edit'], edit: ['leads.manage'] }),
   tab('lead', 'insight', 'Insight', LEADS_KEYS, { view: ['leads.view'] }),
   // Campaigns (mig 20261016340000): a brand's message to many customers — sent and scheduled with Manage, by its Edit.
   tab('lead', 'campaigns', 'Campaigns', LEADS_KEYS, { view: ['leads.view'], edit: ['leads.manage'] }),

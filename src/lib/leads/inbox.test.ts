@@ -181,6 +181,7 @@ describe('Lead View v2 — the Inbox as the handoff draws it', () => {
     expect(rowStatus(base, 'answered')).toEqual({ text: 'Follow up', tone: 'muted' })
     expect(rowStatus({ ...base, phone: '0123384721', phoneState: 'detected' }, 'waiting')).toEqual({ text: 'Phone found', tone: 'rust' })
     expect(rowStatus({ ...base, phone: '0123384721', phoneState: 'confirmed', handedAt: 'x' }, 'handed')).toEqual({ text: 'Handed to Sales group', tone: 'pos' })
+    expect([rowStatus({ ...base, apptAt: 'x' }, 'answered').text, rowStatus({ ...base, apptAt: 'x', cameAt: 'x' }, 'answered').text]).toEqual(['Visit booked', 'Came'])
   })
   it('writes the chat header line', () => {
     expect(chatSub('2990s mini', 'Instagram', '', '17 Oct')).toBe('2990s mini · Instagram · Organic · since 17 Oct')

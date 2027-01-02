@@ -8,6 +8,7 @@ import { copyText } from '@/lib/leads/clipboard'
 import type { BusinessHours, LeadInfo } from '@/lib/leads/info'
 import type { PhoneInsight, PhonePeriod } from '@/lib/leads/insight'
 import type { StaffLeave } from '@/lib/leads/pages'
+import { bookedWords } from '@/lib/bookings/model'
 import { insertAt } from '@/lib/leads/emoji'
 import { handoffText } from '@/lib/leads/handoff'
 import { phoneStage } from '@/lib/leads/inbox'
@@ -414,7 +415,7 @@ export default function LeadApp(p: LeadAppProps) {
     })
   }
   const copyDetails = (c: LeadContact) => {
-    void copyText(handoffText(c, brandName(c.brandId), null, p.csName)).then(ok => flash(ok ? 'Copied — paste it to the sales group' : 'Could not copy — try again'))
+    void copyText(handoffText(c, brandName(c.brandId), null, p.csName, bookedWords(threads[c.id]?.booking))).then(ok => flash(ok ? 'Copied — paste it to the sales group' : 'Could not copy — try again'))
   }
   // Hand over: the message to the brand's sales group, copied and opened in WhatsApp in the tap, then recorded.
   const handOver = (c: LeadContact) => {
@@ -423,11 +424,11 @@ export default function LeadApp(p: LeadAppProps) {
     const stage = phoneStage(c)
     if (stage === 'detected') { flash('Confirm the number first'); return }
     if (stage !== 'confirmed') {
-      void copyText(handoffText(c, brand, null, p.csName)).then(ok => flash(ok ? 'No phone yet — details copied for the sales group' : 'Could not copy — try again'))
+      void copyText(handoffText(c, brand, null, p.csName, bookedWords(threads[c.id]?.booking))).then(ok => flash(ok ? 'No phone yet — details copied for the sales group' : 'Could not copy — try again'))
       return
     }
     if (!p.canEdit) { flash('View only — you can’t hand over'); return }
-    const text = handoffText(c, brand, null, p.csName)
+    const text = handoffText(c, brand, null, p.csName, bookedWords(threads[c.id]?.booking))
     void copyText(text)
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer')
     setSheet(null)

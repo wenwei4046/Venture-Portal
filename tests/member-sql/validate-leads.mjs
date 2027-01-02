@@ -3188,4 +3188,205 @@ await db.exec(`
   check((await q(`select jsonb_typeof(public.lead_ai_more($1)) t`, [some.brandId]))[0].t, 'object', 'and so is a brand’s agent')
 }
 
+// ── A customer booked to a showroom (mig 20270106100000) ──
+{
+  await db.exec('reset role')
+  const sql = await readFile(new URL('../../supabase/migrations/20270106100000_lead_bookings.sql', import.meta.url), 'utf8')
+  const brand = async name => (await q(`select id from public.lead_brands where name = $1`, [name]))[0].id
+  const rooms = await q(`select o.id, o.name, o.brand_id from public.lead_outlets o where o.deleted_at is null order by o.brand_id, o.sort_order, o.name`)
+  const home = await brand('2990s'), other = rooms.find(o => o.brand_id !== home).brand_id
+  const ours = rooms.filter(o => o.brand_id === home), theirs = rooms.filter(o => o.brand_id === other)
+  await db.exec(`create table public.showroom_log_shops (id text primary key, name text, brand uuid, outlet_ids uuid[] not null default '{}', sort_order int not null default 0);
+    alter table public.permission_templates add column version int not null default 1, add column updated_at timestamptz; delete from public.permission_template_tabs where tab_id like 'lead.%';
+    create unique index on public.permission_page_tabs (page, tab_id); create unique index on public.permission_tab_cells (tab_id, action, cell); create unique index on public.permission_template_tabs (template_id, tab_id, action)`)
+  await q(`insert into public.showroom_log_shops values ('PJ', '2990s PJ', $1, array[$2]::uuid[], 1), ('CKJ', 'Carress Kelana Jaya', $3, array[$4]::uuid[], 2)`, [home, ours[0].id, other, theirs[0].id])
+  await q(`insert into public.permission_templates (id, version) values ($1, 4), ($2, 7), ($3, 1)`, [id(901), id(902), id(903)])
+  await q(`insert into public.permission_template_tabs values ($1, 'lead.leads', 'view'), ($1, 'lead.leads', 'edit'), ($3, 'lead.leads', 'view'), ($3, 'lead.leads', 'edit'), ($3, 'lead.settings', 'view'), ($3, 'lead.settings', 'edit'), ($2, 'lead.ai', 'view')`, [id(901), id(902), id(903)])
+  await db.exec(sql)
+  await db.exec(sql)
+  const keeps = (await readFile(new URL('../../supabase/migrations/20270106100100_lead_bookings_no_show_keeps_its_place.sql', import.meta.url), 'utf8')).replace(/\r\n/g, '\n')
+  await db.exec(keeps)
+  await db.exec(keeps)
+  check(await q(`select template_id t, string_agg(action, ',' order by action) a from public.permission_template_tabs where tab_id = 'lead.calendar' group by 1 order by 1`), [{ t: id(901), a: 'create,view' }, { t: id(903), a: 'create,edit,view' }], 'whoever has Leads has the Calendar and books; whoever has Settings sets its hours; nobody else')
+  check((await q(`select version from public.permission_templates where id = any($1) order by id`, [[id(901), id(902), id(903)]])).map(t => t.version), [5, 7, 2], '…an editor left open on that title saves over nothing, once')
+  check((await q(`select string_agg(tab_id || '.' || action || '=' || cell, ' ' order by action) c from public.permission_tab_cells where tab_id = 'lead.calendar'`))[0].c, 'lead.calendar.create=leads.edit lead.calendar.edit=leads.manage lead.calendar.view=leads.view', 'its boxes')
+
+  // Days and hours are the office's. Tomorrow on, so that it holds at any hour of the day.
+  const today = (await q(`select (now() at time zone 'Asia/Kuala_Lumpur')::date::text d`))[0].d
+  const day = n => new Date(Date.parse(today) + n * 864e5).toISOString().slice(0, 10), at = (n, t) => `${day(n)}T${t}:00+08:00`
+  let made = 700
+  const chat = async (name, { brandId = home, phone = null, test = false } = {}) => {
+    const c = id(++made)
+    await q(`insert into public.lead_contacts (id, brand_id, channel, external_id, is_test, name, phone, phone_state, last_at, last_dir, last_text) values ($1, $2, 'messenger', $3, $4, $5, $6, $7, now(), 'in', 'hi')`, [c, brandId, `bk-${made}`, test, name, phone, phone ? 'confirmed' : 'none'])
+    return c
+  }
+  const want = (start, more = {}) => JSON.stringify({ shop: 'PJ', start, people: 2, kinds: ['Sofa'], products: 'Sellat', note: 'cat at home', ...more })
+  const book = async (start, more = {}, key = id(++made)) => (await q('select public.lead_book($1, $2) b', [key, want(start, more)]))[0].b
+  const change = async (key, start, more = {}) => (await q('select public.lead_booking_change($1, $2) b', [key, want(start, more)]))[0].b
+  const say = async (key, state) => (await q('select public.lead_booking_say($1, $2) b', [key, state]))[0].b
+  const stage = async c => (await q('select public.lead_stage_of(x) s from public.lead_contacts x where id = $1', [c]))[0].s
+  const told = async c => (await q(`select what from public.lead_events where contact_id = $1 order by id`, [c])).map(e => e.what)
+  const nobook = (start, more, pattern, what) => refuses('select public.lead_book($1, $2)', [id(++made), want(start, more)], pattern, what)
+
+  // ── A showroom's own hours ──
+  await as(CS_USER, ALL)
+  const places = async () => (await q('select public.lead_booking_places() p'))[0].p
+  check((await places()).map(s => [s.outletIds, s.brandIds]), [[[ours[0].id], [home]], [[theirs[0].id], [other]]], 'each with its outlets and their brands')
+  check((await places()).map(s => [s.id, s.taking, s.minutes, s.places, s.days, s.week.length, s.week.every(d => d.on && d.from === '11:00' && d.to === '21:00'), s.address.slice(0, 13)]),
+    [['PJ', false, 60, 5, 14, 7, true, '51, Jln Utara'], ['CKJ', false, 60, 5, 14, 7, true, 'Lot 109, Grou']], 'the two: 11 to 9 every day, five an hour, two weeks ahead, and closed to bookings until somebody opens them')
+  await q(`insert into public.showroom_log_shops values ('S-new', '2990s Puchong', $1, '{}', 3)`, [home])
+  check((await q(`select taking from public.lead_calendar_shops where shop = 'S-new'`))[0], { taking: false }, 'a showroom made tomorrow has its own, closed too')
+  await q(`delete from public.showroom_log_shops where id = 'S-new'`)
+  const mdm = await chat('Mdm Lee')
+  await nobook(at(1, '14:00'), { contactId: mdm }, /takes no bookings/, 'closed to bookings')
+  const week = (await places())[0].week, hours = (more = {}) => JSON.stringify({ taking: true, week, specials: [], minutes: 60, places: 5, days: 14, address: '51, Jln Utara', mapUrl: 'https://maps.app.goo.gl/x', ...more })
+  const set = (more, shop = 'PJ') => q('select public.lead_save_calendar($1, $2)', [shop, hours(more)])
+  for (const [more, pattern] of [[{ week: week.slice(1) }, /right shape/], [{ week: week.map((d, i) => (i ? d : { ...d, to: '10:00' })) }, /closes after it opens/], [{ week: week.map((d, i) => (i ? d : { ...d, from: '11:10' })) }, /half hour/],
+    [{ places: 0 }, /1 to 50/], [{ minutes: 45 }, /30 to 120/], [{ days: 99 }, /1 to 60/], [{ mapUrl: 'javascript:alert(1)' }, /https/], [{ specials: [{ from: day(3), to: day(2), mode: 'closed', open: '11:00', close: '21:00' }] }, /same day or later/]])
+    await refuses('select public.lead_save_calendar($1, $2)', ['PJ', hours(more)], pattern, `hours refused: ${Object.keys(more)[0]}`)
+  await as(CS_USER, ['leads.view', 'leads.create', 'leads.edit'])
+  await refuses('select public.lead_save_calendar($1, $2)', ['PJ', hours()], /Lead View · Manage/, 'the hours are Manage’s')
+  await as(CS_USER, ALL)
+  await set({})
+  await set({}, 'CKJ')
+
+  // ── Booked ──
+  const key = id(++made), first = await book(at(1, '14:00'), { contactId: mdm, kinds: ['Dining', 'Sofa', 'Dining'] }, key)
+  check([first.state, first.name, first.by, first.byName, first.kinds, first.people, first.minutes, first.phone, first.log.length, Date.parse(first.start) === Date.parse(at(1, '14:00'))], ['booked', 'Mdm Lee', 'cs', 'Mei Ling', ['Dining', 'Sofa'], 2, 60, '', 1, true], 'booked, by whom, for what')
+  check(await stage(mdm), 'appt', 'her lead stands at Appointment with no phone and nobody handed anything over')
+  check((await told(mdm)).at(-1), `Visit booked ${(await q('select public.lead_when($1) w', [at(1, '14:00')]))[0].w} · 2990s PJ`, 'her timeline says it')
+  check((await q('select public.lead_when($1) w', ['2027-01-09T14:00:00+08:00']))[0].w, 'Sat 9 Jan, 2:00 pm', 'a time as it is read')
+  check([(await q('select public.lead_thread($1) t', [mdm]))[0].t.booking.id, (await q('select public.lead_thread($1) t', [await chat('Nobody')]))[0].t.booking], [key, null], 'an opened chat has its booking')
+  check([(await book(at(5, '18:00'), { contactId: mdm, people: 9 }, key)).id, (await q('select people, log from public.lead_bookings where id = $1', [key]))[0].people], [key, 2], 'pressed twice is one visit, as it was booked')
+  check((await q('select count(*)::int n from public.lead_bookings'))[0].n, 1, '…and one place')
+  await nobook(at(2, '14:00'), { contactId: mdm }, /booked already: .* Change that one/, 'one visit to come at a time')
+  // Somebody who rang: no chat, their own number.
+  const rang = await book(at(1, '15:00'), { name: '  Mr  Goh ', phone: '+60 12-338 4721', people: '' })
+  check([rang.contactId, rang.name, rang.phone, rang.people, rang.brandId], [null, 'Mr Goh', '0123384721', null, home], 'without a chat')
+  await nobook(at(1, '15:00'), {}, /Whose visit/, '…it asks whose')
+
+  // ── What is no time for it ──
+  for (const [start, more, pattern, what] of [
+    [at(1, '10:00'), {}, /no booking at that time/, 'before they open'], [at(1, '21:00'), {}, /no booking at that time/, 'as they close'], [at(1, '14:30'), {}, /no booking at that time/, 'between two slots'],
+    [at(-1, '14:00'), {}, /has passed/, 'yesterday'], [at(15, '14:00'), {}, /next 14 days/, 'too far ahead'], [null, {}, /day and a time/, 'no time'], ['tomorrow', {}, /day and a time/, 'a word'],
+    [at(1, '16:00'), { kinds: [] }, /come to see/, 'nothing to see'], [at(1, '16:00'), { kinds: ['Curtains'] }, /come to see/, 'nothing we have'], [at(1, '16:00'), { people: 0 }, /1 to 30/, 'nobody'], [at(1, '16:00'), { note: 'x'.repeat(201) }, /too long/, 'a letter'],
+    [at(1, '16:00'), { shop: 'CKJ' }, /not that brand/, 'another brand’s showroom'], [at(1, '16:00'), { shop: 'XX' }, /not one of yours|Choose a showroom/, 'no showroom'],
+  ]) await nobook(start, { name: 'Mr Goh', brandId: home, ...more }, pattern, what)
+  await nobook(at(1, '16:00'), { contactId: await chat('Tester', { test: true }) }, /test chat/, 'a test chat takes no place')
+  await nobook(at(1, '16:00'), { contactId: id(999999) }, /gone/, 'a chat that is not there')
+  await book(at(14, '20:00'), { name: 'Last of all' })
+  checks++
+  await set({ specials: [{ id: 'a', name: 'New year', from: day(3), to: day(4), mode: 'closed', open: '11:00', close: '21:00' }, { id: 'b', name: 'Eve', from: day(5), to: day(5), mode: 'custom', open: '11:00', close: '15:00' }], week: week.map(d => ({ ...d, on: d.day !== new Date(day(6)).getUTCDay() && !(d.day === 7 && new Date(day(6)).getUTCDay() === 0) })) })
+  for (const [n, t, pattern] of [[3, '14:00', /closed that day/], [4, '14:00', /closed that day/], [5, '16:00', /no booking at that time/], [6, '14:00', /closed that day/]]) await nobook(at(n, t), { name: 'Mr Goh' }, pattern, `day ${n} at ${t}`)
+  await book(at(5, '14:00'), { name: 'The short day' })
+  checks++
+  await set({})
+
+  // ── Five an hour, and not one more ──
+  const five = []
+  for (const n of [1, 2, 3, 4]) five.push(await book(at(1, '14:00'), { name: `Party ${n}` }))
+  await nobook(at(1, '14:00'), { name: 'The sixth' }, /2990s PJ is full at .*2:00 pm\. Choose another time/, 'the sixth is turned away')
+  check((await places())[0].taken[`${day(1)}T14:00`], 5, 'five are counted there')
+  const moved = await change(five[0].id, at(2, '14:00'), { name: 'Party 1' })
+  check([moved.state, moved.log.map(l => l.what.split(' ')[0]), (await places())[0].taken[`${day(1)}T14:00`], (await places())[0].taken[`${day(2)}T14:00`]], ['moved', ['Booked', 'Moved'], 4, 1], 'moved: the place behind is free, the one ahead taken')
+  const sixth = await book(at(1, '14:00'), { name: 'The sixth' })
+  await refuses('select public.lead_booking_change($1, $2)', [five[0].id, want(at(1, '14:00'), { name: 'Party 1' })], /is full/, 'nor back into a full hour')
+  await say(five[1].id, 'cancelled')
+  const seventh = await book(at(1, '14:00'), { name: 'The seventh' })
+  await refuses('select public.lead_booking_say($1, $2)', [five[1].id, 'booked'], /is full/, 'a cancelled one comes back only where there is room')
+  await say(seventh.id, 'cancelled')
+  check((await say(five[1].id, 'booked')).state, 'booked', '…and does where there is')
+  // Words changed: the time stays, and how it stands.
+  const words = await change(sixth.id, at(1, '14:00'), { name: 'The sixth', note: 'two cats' })
+  check([words.state, words.note, words.log.at(-1).what, (await change(sixth.id, at(1, '14:00'), { name: 'The sixth', note: 'two cats' })).log.length], ['booked', 'two cats', 'Changed', 2], 'its words changed, once')
+  // The slots made longer: whoever is booked from before is still there.
+  await set({ minutes: 90 })
+  await nobook(at(1, '14:00'), { name: 'Ninety' }, /is full/, 'the five of two o’clock fill the hour and a half from two')
+  await set({})
+
+  // An hour of five, and one of them did not come: no sixth is let in, so taking it back leaves five.
+  {
+    const hour = []
+    for (let i = 0; i < 5; i++) hour.push((await book(at(5, '18:00'), { name: 'Hour ' + i })).id)
+    await q(`update public.lead_bookings set state = 'no_show' where id = $1`, [hour[0]])
+    await nobook(at(5, '18:00'), { name: 'A sixth' }, /is full/, 'a no-show keeps its place')
+    check([(await places()).find(p => p.id === 'PJ').taken[`${day(5)}T18:00`], (await say(hour[0], 'booked')).state], [5, 'booked'], '…and is taken back into it')
+    await say(hour[1], 'cancelled')
+    check((await book(at(5, '18:00'), { name: 'In its place' })).state, 'booked', 'a cancelled one gives it away')
+    await refuses('select public.lead_booking_say($1, $2)', [hour[1], 'booked'], /is full/, 'and is not taken back once it is gone')
+  }
+
+  // ── What became of it ──
+  await refuses('select public.lead_booking_say($1, $2)', [key, 'came'], /That day has not begun/, 'nobody came tomorrow')
+  await q(`update public.lead_bookings set starts_at = starts_at - interval '1 day' where id = $1`, [key])
+  check([(await say(key, 'came')).state, await stage(mdm), (await told(mdm)).at(-1)], ['came', 'came', 'Came to the showroom'], 'she came')
+  check([(await say(key, 'no_show')).state, await stage(mdm), (await q('select shown, came_at from public.lead_contacts where id = $1', [mdm]))[0]], ['no_show', 'appt', { shown: 'no_show', came_at: null }], 'pressed wrongly: she did not')
+  check([(await say(key, 'booked')).state, await stage(mdm)], ['booked', 'appt'], 'taken back')
+  await q(`update public.lead_bookings set starts_at = starts_at - interval '1 day' where id = $1`, [key])
+  await refuses('select public.lead_booking_change($1, $2)', [key, want(at(4, '12:00'), { contactId: mdm })], /Say whether they came/, 'its hour over, it is not moved on')
+  await refuses('select public.lead_booking_say($1, $2)', [key, 'maybe'], /Came, no show or cancelled/, 'and nothing else')
+  await say(key, 'no_show')
+  const again = await book(at(3, '12:00'), { contactId: mdm })
+  check([await stage(mdm), (await q('select shown from public.lead_contacts where id = $1', [mdm]))[0].shown, (await q('select public.lead_thread($1) t', [mdm]))[0].t.booking.id], ['appt', 'unknown', again.id], 'booked anew: the one to come is hers')
+  await refuses('select public.lead_booking_change($1, $2)', [key, want(at(4, '12:00'), { contactId: mdm })], /over\. Book a new one/, 'one that is over is not moved')
+  const tan = await chat('Mr Tan', { phone: '0171234567' }), his = await book(at(3, '12:00'), { contactId: tan })
+  check([await stage(tan), his.phone], ['appt', '0171234567'], 'his number is his card’s')
+  await say(his.id, 'cancelled')
+  check([await stage(tan), (await q('select appt, appt_at from public.lead_contacts where id = $1', [tan]))[0]], ['new', { appt: 'unknown', appt_at: null }], 'cancelled: he stands where he stood')
+  await refuses('select public.lead_booking_say($1, $2)', [his.id, 'came'], /was cancelled/, 'a cancelled one does not come')
+  // Lost, and booked after all.
+  await q('select public.lead_mark_lost($1, $2)', [tan, 'Bought elsewhere'])
+  await book(at(4, '12:00'), { contactId: tan })
+  check(await stage(tan), 'appt', 'lost no more')
+
+  // ── The old tick, and whoever would step back over a booking ──
+  const lim = await chat('Ms Lim', { phone: '0191234567' })
+  for (const c of [lim, tan]) await q('select public.lead_handoff_group($1)', [c])
+  await refuses(`select public.lead_set_stage($1, 'appt', null)`, [lim], /a day and a time: book the visit/, 'Appointment is booked, never ticked')
+  await q(`select public.lead_set_stage($1, 'came', null)`, [lim])
+  check(await stage(lim), 'came', 'who came with no booking may still be said to have')
+  for (const to of ['handed', 'contacted']) await refuses(`select public.lead_set_stage($1, $2, null)`, [tan, to], /visit booked. Cancel it first/, `nor is ${to} said of them while it stands`)
+  check(await stage(tan), 'appt', 'handed over, and still at Appointment')
+  await refuses(`select public.lead_set_stage($1, 'came', null)`, [tan], /That day has not begun/, 'Came, said of the lead, is said of the visit: not before its day')
+  const tans = async () => (await q(`select state from public.lead_bookings where contact_id = $1 and state <> 'cancelled'`, [tan])).map(b => b.state)
+  await q(`update public.lead_bookings set starts_at = starts_at - interval '4 days' where contact_id = $1 and state <> 'cancelled'`, [tan])
+  await q(`select public.lead_set_stage($1, 'closed', 2990)`, [tan])
+  check([await stage(tan), await tans()], ['closed', ['booked']], 'a sale is')
+  await q(`select public.lead_set_stage($1, 'appt', null)`, [tan])
+  check([await stage(tan), (await q('select came_at, closed_at, sale_value from public.lead_contacts where id = $1', [tan]))[0]], ['appt', { came_at: null, closed_at: null, sale_value: null }], '…pressed by mistake, and back to the visit there is')
+  await q(`select public.lead_set_stage($1, 'came', null)`, [tan])
+  check([await stage(tan), await tans()], ['came', ['came']], 'Came on Leads is Came in the calendar')
+  await q(`select public.lead_set_stage($1, 'appt', null)`, [tan])
+  check([await stage(tan), await tans()], ['appt', ['booked']], '…and taken back in both')
+  // Whoever has a booking is followed up no more: the follow-up asks for nobody with an appointment.
+  check((await q(`select prosrc ~ 'c\\.appt_at is null' y from pg_proc where oid = 'public.lead_follow_up_due(timestamptz, uuid)'::regprocedure`))[0].y, true, 'the follow-up leaves them alone')
+
+  // ── Who may ──
+  const all = async (from = -2, to = 20) => (await q('select public.lead_calendar($1, $2) c', [day(from), day(to)]))[0].c
+  check([(await all()).length > 5, (await all(3, 3)).map(b => b.name).sort(), (await all(3, 3)).every(b => b.log.length)], [true, ['Mdm Lee', 'Mr Tan'], true], 'the days asked for')
+  await refuses('select public.lead_calendar($1, $2)', [day(0), day(70)], /62 at most/, 'not a year of them')
+  await as(OTHER, ['leads.view'])
+  await nobook(at(2, '12:00'), { name: 'x' }, /Lead View · Edit/, 'to look is not to book')
+  await refuses('select public.lead_booking_say($1, $2)', [key, 'cancelled'], /Lead View · Edit/, 'nor to cancel')
+  await as(OTHER, [])
+  for (const [fn, args] of [['lead_booking_places()', []], ['lead_calendar($1, $2)', [day(0), day(1)]]]) await refuses(`select public.${fn}`, args, /Lead View · View/, `${fn} asks for View`)
+  // Somebody with outlets of their own: theirs alone, to read and to book.
+  await q('insert into public.user_lead_outlets (user_id, outlet_id) values ($1, $2)', [OTHER, theirs[0].id])
+  await as(OTHER, ['leads.view', 'leads.edit'])
+  check([(await places()).map(s => s.id), (await all()).length], [['CKJ'], 0], 'the other showroom’s are not there')
+  await nobook(at(2, '12:00'), { name: 'x' }, /not one of yours/, 'nor booked')
+  await refuses('select public.lead_booking_change($1, $2)', [again.id, want(at(2, '12:00'), { shop: 'CKJ' })], /gone/, 'nor taken over')
+  await refuses('select public.lead_book($1, $2)', [again.id, want(at(2, '12:00'), { shop: 'CKJ', name: 'x' })], /gone/, '…nor by its own number')
+  check((await book(at(2, '12:00'), { name: 'Theirs', shop: 'CKJ' })).shop, 'CKJ', 'their own is')
+  await nobook(at(2, '13:00'), { shop: 'CKJ', contactId: mdm }, /gone/, 'not for a chat that is not theirs')
+  await q('delete from public.user_lead_outlets where user_id = $1', [OTHER])
+  const may = async (fn, role) => (await q(`select has_function_privilege($1, 'public.${fn}', 'execute') y`, [role]))[0].y
+  for (const fn of ['lead_book(uuid, jsonb)', 'lead_booking_change(uuid, jsonb)', 'lead_booking_say(uuid, text)', 'lead_save_calendar(text, jsonb)', 'lead_calendar(date, date)', 'lead_booking_places()']) check([await may(fn, 'authenticated'), await may(fn, 'anon')], [true, false], `${fn}: somebody signed in`)
+  for (const fn of ['lead_booking_write(uuid, jsonb, text, text)', 'lead_booking_became(uuid, text, text)', 'lead_slot_check(text, timestamptz, uuid)', 'lead_booking_json(lead_bookings)', 'lead_booking_of(uuid)', 'lead_shop_mine(text)']) check([await may(fn, 'authenticated'), await may(fn, 'anon')], [false, false], `${fn}: nobody’s to call`)
+  for (const t of ['lead_bookings', 'lead_calendar_shops']) check((await q(`select relrowsecurity r, has_table_privilege('authenticated', 'public.${t}', 'select') a, has_table_privilege('anon', 'public.${t}', 'select') n from pg_class where oid = 'public.${t}'::regclass`))[0], { r: true, a: false, n: false }, `${t}: through the functions alone`)
+  // The writes name their pages.
+  for (const [fn, page] of [['lead_booking_say', `ARRAY['/leads', '/leads/calendar'], ARRAY['leads.edit']`], ['lead_save_calendar', `ARRAY['/leads/calendar'], ARRAY['leads.manage']`], ['lead_handoff_group', `ARRAY['/leads', '/leads/list'], ARRAY['leads.edit']`]])
+    check((await q('select prosrc from pg_proc where proname = $1', [fn]))[0].prosrc.split(`PERFORM public.tab_write_guard(${page});`).length, 2, `${fn} asks its pages, once`)
+}
+
 console.log(`validate-leads: ${checks} checks passed`)

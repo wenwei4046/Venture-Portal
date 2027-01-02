@@ -928,6 +928,10 @@ export const TAB_READS: Readonly<Record<string, readonly string[]>> = {
     'lead_thread',
     'lead_visits',
   ],
+  'lead.calendar': [
+    'lead_booking_places',
+    'lead_calendar',
+  ],
   'lead.insight': [
     'lead_config',
     'lead_flows',

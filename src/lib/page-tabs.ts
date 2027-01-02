@@ -105,6 +105,7 @@ export const PAGE_TABS = {
   // Lead View (2026-10-16): one tab a page.
   '/leads': ['lead.inbox'],
   '/leads/list': ['lead.leads'],
+  '/leads/calendar': ['lead.calendar'],
   '/leads/insight': ['lead.insight'],
   '/leads/campaigns': ['lead.campaigns'],
   '/leads/flows': ['lead.flows'],

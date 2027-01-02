@@ -246,9 +246,10 @@ export type RowTone = 'rust' | 'pos' | 'muted'
  * A row's status line (the reference's `status` / `stC`): where the lead stands for CS — rust while it waits, green once
  * handed, muted otherwise.
  */
-export function rowStatus(c: Pick<LeadContact, 'phone' | 'phoneState' | 'handedAt' | 'handedSalesName' | 'flowState' | 'flowName'>, state: 'waiting' | 'answered' | 'handed'): { text: string; tone: RowTone } {
+export function rowStatus(c: Pick<LeadContact, 'phone' | 'phoneState' | 'handedAt' | 'handedSalesName' | 'flowState' | 'flowName' | 'apptAt' | 'cameAt'>, state: 'waiting' | 'answered' | 'handed'): { text: string; tone: RowTone } {
   const tone: RowTone = state === 'waiting' ? 'rust' : state === 'handed' ? 'pos' : 'muted'
   if (c.handedAt) return { text: `Handed to ${c.handedSalesName ?? 'Sales group'}`, tone }
+  if (c.cameAt || c.apptAt) return { text: c.cameAt ? 'Came' : 'Visit booked', tone }
   if (c.flowState === 'running') return { text: `Template · ${c.flowName?.trim() || 'running'}`, tone }
   if (!c.phone || c.phoneState === 'none') return { text: state === 'waiting' ? 'No phone yet' : 'Follow up', tone }
   return { text: c.phoneState === 'detected' ? 'Phone found' : 'Phone confirmed', tone }

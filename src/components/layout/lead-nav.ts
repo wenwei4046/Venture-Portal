@@ -2,7 +2,7 @@
 // names and Lucide icons as drawn; the user: "名称（完全跟claude design 画的）"):
 //
 //   Inbox · Leads · Insight · Campaigns
-//   │ Reply rules · Reply templates · Step library · AI Agent
+//   │ Reply rules · Reply templates · Step library · AI Agent · Calendar (2027-01-02, not the handoff's)
 //   │ General info · AI corrections
 //   │ Working hours · Audit log · Settings
 //
@@ -52,6 +52,7 @@ export function leadNavSections(): LeadNavSection[] {
         link('leads-flows', 'Reply templates', 'workflow', '/leads/flows'),
         link('leads-steps', 'Step library', 'blocks', '/leads/library'),
         link('leads-ai', 'AI Agent', 'sparkles', '/leads/ai'),
+        link('leads-calendar', 'Calendar', 'calendar', '/leads/calendar'),
       ],
     },
     {
