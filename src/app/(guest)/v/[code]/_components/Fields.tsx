@@ -1,8 +1,13 @@
 import type { ReactNode } from 'react'
+import { isStaleAppError } from '@/components/member/app/shell/pull-refresh'
 import { Icon } from '@/components/mkt/frame/icons'
 import s from './log.module.css'
 
 // What the link's forms share: the head, a field, a drop-down.
+
+/** Why nothing came back. A page left open through an update saves as before, until the day the server's own key is changed (every two weeks at most): pressing again
+ *  would never help it, so it says what does. */
+export const notSaved = (e: unknown, lost: string): string => (isStaleAppError(e) ? 'This page is from before an update. Refresh it, then write this down again.' : lost)
 
 export const Head = ({ name, onBack }: { name: string; onBack: () => void }) =>
   <header className={s.formHead}><button type="button" className={s.back} onClick={onBack} aria-label="Back"><Icon name="left" /></button><h2>{name}</h2></header>

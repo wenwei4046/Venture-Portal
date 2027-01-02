@@ -134,6 +134,15 @@ describe('/v/<code>', () => {
     expect(screen.getByRole('button', { name: /^Bee/ })).toBeInTheDocument()
     expect(figures('Elvis')).toContain('Today|RM 1,000')
   })
+  it('says what helps when the page is from before an update, and that nothing is lost when the line is', async () => {
+    render(<ShowroomLog code="x" page={page} home={home} />)
+    press(/^Ana/)
+    calls.logSave.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockRejectedValueOnce(Object.assign(new Error('Server Action "78d3" was not found on the server.'), { name: 'UnrecognizedActionError' }))
+    press('Save')
+    expect(await screen.findByText('No connection. Nothing is lost: press Save again.')).toBeInTheDocument()
+    press('Save')
+    expect(await screen.findByText('This page is from before an update. Refresh it, then write this down again.')).toBeInTheDocument()
+  })
   it('opens the same visit when they come back to buy, the same products by one tick', async () => {
     calls.logSave.mockResolvedValue({ ok: false, reason: 'Please choose your name again.', out: true })
     render(<ShowroomLog code="x" page={page} home={home} />)

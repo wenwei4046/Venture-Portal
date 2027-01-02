@@ -422,6 +422,14 @@ of the page — or, since 2027-01-02 (mig `20270102210000`), Lead View · View, 
 of Leads and the visit's outlet being one of theirs (`showroom_voice_may_hear(path)`).
 The rules: `../marketing/marketing-view.md` › Why, said aloud.
 
+**…AND SAYS WHO CAME (2027-01-02, mig `20270107100000`).** Four more by name, for
+the same link: `showroom_log_calendar`, `showroom_log_came`,
+`showroom_log_booking_say`, `showroom_log_book`. Each asks the code and the token
+of the name picked, then that its showroom has the Calendar on its link; each
+answers of that showroom alone, and no whole phone number is in any answer.
+The bookings' own tables stay nobody's. The rules:
+`../marketing/marketing-view.md` › Who is booked, on the link.
+
 **VIEW AS A PERSON, READ-ONLY (2026-10-11, the user: "can set a function is
 view as a user, same like in revenue app, i can view as a member").** Both view
 switchers end with *View as a person…*: a picker of everybody who signs in to

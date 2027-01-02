@@ -5,7 +5,7 @@ import { KINDS, dayWords } from '@/lib/bookings/model'
 import { timeLabel } from '@/lib/leads/follow-up'
 import { logBook } from '@/lib/showroom-log/actions'
 import { addProblem, blankAdding, dayName, daysOf, timesOn, type Adding, type LinkBooking, type LinkCalendar } from '@/lib/showroom-log/booked'
-import { Choice, Field, Head } from './Fields'
+import { Choice, Field, Head, notSaved } from './Fields'
 import s from './log.module.css'
 
 /**
@@ -38,7 +38,7 @@ export default function AddBooking({ code, cal, now, day, onMoved, onBack, onOut
       if (r.out) return onOut(r.reason)
       setBad({ at: null, why: r.reason })
       onFull()
-    } catch { setBad({ at: null, why: 'No connection. Nothing is lost: press Book again.' }) } finally { setBusy(false) }
+    } catch (e) { setBad({ at: null, why: notSaved(e, 'No connection. Nothing is lost: press Book again.') }) } finally { setBusy(false) }
   }
   const pressed = (k: (typeof KINDS)[number]) => set({ kinds: KINDS.filter(x => (x === k ? !a.kinds.includes(k) : a.kinds.includes(x))) })
   return (

@@ -12,7 +12,7 @@ import { listed, nameIn, namesIn, shownProduct, typedName } from '@/lib/showroom
 import AddBooking from './AddBooking'
 import Booked, { FromBooking, useBooked } from './Booked'
 import Days, { dayWord, MONTH, plus, spanWord } from './Days'
-import { Choice, Field, Head } from './Fields'
+import { Choice, Field, Head, notSaved } from './Fields'
 import { leave } from './leave'
 import { Say, sendVoice, useMic, type Mic, type Take } from './Voice'
 import s from './log.module.css'
@@ -97,7 +97,7 @@ function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: strin
       const r = await logSignIn(code, id)
       if (r.ok) { setTeam(null); onHome(r.home); return r.home }
       onSaid(r.reason)
-    } catch { onSaid('No connection. Please try again.') } finally { setGoing(false) }
+    } catch (e) { onSaid(notSaved(e, 'No connection. Please try again.')) } finally { setGoing(false) }
     return null
   }
   /** Where the list stood when a visit was opened: back to that customer. */
@@ -135,7 +135,7 @@ function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: strin
       const r = await logTeam(code)
       if (r.ok) setTeam(r.team)
       else onSaid(r.reason)
-    } catch { onSaid('No connection. Please try again.') } finally { setGoing(false) }
+    } catch (e) { onSaid(notSaved(e, 'No connection. Please try again.')) } finally { setGoing(false) }
   }
   const out = (why: string) => { shut(); setTeam(null); onHome(null); onSaid(why) }
   const booked = useBooked(code, tab === 'calendar' && !team && !open && !asking, { onOut: out, onOff: () => { onHome(h => h && { ...h, calendar: false }); shut() } })
@@ -158,7 +158,7 @@ function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: strin
       if (r.ok) setDone(state === 'booked' ? `Undone: ${b.name}` : `${b.name}: ${state === 'no_show' ? '没有来' : 'cancelled'}`)
       else setRefused(r.reason)
       await booked.read()
-    } catch { setRefused('No connection. Please try again.') } finally { setSaying('') }
+    } catch (e) { setRefused(notSaved(e, 'No connection. Please try again.')) } finally { setSaying('') }
   }
   const close = () => { if (!leave()) return; shut(); requestAnimationFrame(() => window.scrollTo(0, spot.current)) }
   const q = find.trim().toLowerCase()
@@ -398,7 +398,7 @@ function Form({ code, home, open, as, said, going, onMoved, onBack, onSaved, onO
       if (r.ok) return onSaved(r.visit, r.sales, r.given || (there && r.visit.by !== home.me ? r.visit.by : ''), take)
       if (r.out) return onOut(r.reason)
       setBad({ at: null, why: r.reason, ...('there' in r && typeof r.there === 'string' ? { there: r.there } : {}) })
-    } catch { setBad({ at: null, why: NOT_SAVED }) } finally { setBusy(false) }
+    } catch (e) { setBad({ at: null, why: notSaved(e, NOT_SAVED) }) } finally { setBusy(false) }
   }
   // Bought what they asked for: the products above, whatever they become.
   const [same, setSame] = useState(() => f.status === 'close_sales' && f.items.length > 0 && f.items.join() === f.products.join())
