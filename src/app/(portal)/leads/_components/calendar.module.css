@@ -79,8 +79,9 @@
 .panelHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; font-size: 13px; }
 .panelHead b { font-weight: 600; }
 .panelHead button { width: 30px; height: 30px; margin-right: -7px; }
-/* One visit alone: its name begins the card, beside the cross. */
-.panelHead[data-one] { margin-bottom: -40px; justify-content: flex-end; }
+/* One visit alone: its name begins the card, beside the cross, which stands over it to be pressed. */
+.panelHead[data-one] { margin-bottom: -40px; justify-content: flex-end; position: relative; z-index: 1; pointer-events: none; }
+.panelHead[data-one] button { pointer-events: auto; }
 .panelHead[data-one] + .visit .visitName { padding-right: 34px; }
 .list { display: flex; flex-direction: column; gap: 4px; max-height: 400px; overflow-y: auto; }
 .who { flex: none; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid rgb(var(--lv-line-2)); border-radius: 9px; background: transparent; font: inherit; text-align: left; color: rgb(var(--lv-fg)); cursor: pointer; }
