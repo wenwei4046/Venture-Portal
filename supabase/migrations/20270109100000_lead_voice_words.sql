@@ -252,7 +252,8 @@ BEGIN
   UPDATE public.lead_voice_settings SET
     is_on = coalesce((p_change ->> 'on')::boolean, is_on), day_rm = coalesce((p_change ->> 'dayRm')::numeric, day_rm), month_rm = coalesce((p_change ->> 'monthRm')::numeric, month_rm),
     rm_per_usd = coalesce((p_change ->> 'rmPerUsd')::numeric, rm_per_usd), own_words = coalesce(btrim(p_change ->> 'ownWords'), own_words),
-    older_on = older_on OR coalesce((p_change ->> 'older')::boolean, false), updated_by_name = left(public.lead_actor_name(), 80), updated_at = now();
+    older_on = older_on OR coalesce((p_change ->> 'older')::boolean, false), updated_by_name = left(public.lead_actor_name(), 80), updated_at = now()
+   WHERE id;
   IF coalesce((p_change ->> 'older')::boolean, false) THEN
     INSERT INTO public.lead_media_words (message_id, kind, label)
     SELECT m.id, 'voice', 'wait' FROM public.lead_messages m WHERE m.media_path IS NOT NULL AND (m.body LIKE '[Voice message]%' OR m.media_mime LIKE 'audio/%')

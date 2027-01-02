@@ -192,6 +192,9 @@ await as('leads.view'); const before = await one('SELECT public.lead_ai_earlier(
 // A photo's note is not a voice's.
 await owner(); await q(`INSERT INTO public.lead_messages (id, contact_id, direction, body, media_path, media_mime) VALUES (84, '${C.one}', 'in', '[Photo]', 'p', 'image/jpeg')`); await q(`INSERT INTO public.lead_media_words (message_id, kind, label, words) VALUES (84, 'photo', 'room', 'A room.')`)
 await as('leads.view'); check((await one('SELECT public.lead_thread($1)', [C.one])).messages.at(-1).voice ?? null, null, 'a photo’s note stays the AI’s')
+// The live database refuses an API call's UPDATE without a WHERE (safeupdate): a change on the page was not saved. PGlite does not, so the text is read.
+const changes = (await q(`SELECT proname, prosrc FROM pg_proc WHERE proname LIKE 'lead\\_voice%' OR proname = 'lead_save_voice'`)).flatMap(f => [...f.prosrc.replace(/--[^\n]*/g, '').matchAll(/\b(?:UPDATE|DELETE FROM) public\.[^;]*/g)].map(m => [f.proname, /\sWHERE\s/.test(m[0])]))
+check([changes.length, changes.filter(([, named]) => !named)], [6, []], 'every change says which rows')
 await owner(); await q('DELETE FROM public.lead_messages WHERE id = 80'); check((await rows()).some(r => r.id === 80), false, 'a message that goes takes its words along')
 
 console.log(`validate-lead-voice: ${checks} checks passed`)
