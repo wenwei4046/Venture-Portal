@@ -502,6 +502,8 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Lead View (mig 20261016300200): each asks has_any_action(leads.*).
   'lead_config', 'lead_inbox', 'lead_inbox_ads', 'lead_inbox_more', 'lead_inbox_totals', 'lead_sync_unread', 'lead_sync_check', 'lead_sync_chat', 'lead_thread', 'lead_list', 'lead_reply', 'lead_simulate', 'lead_save_card',
   'lead_handoff', 'lead_set_outcome', 'lead_leads', 'lead_set_stage', 'lead_info', 'lead_save_info', 'lead_business_hours', 'lead_save_hours', 'lead_save_template', 'lead_reply_rules', 'lead_save_reply_rules', 'lead_follow_up_settings', 'lead_save_follow_up', 'lead_follow_up_due', 'lead_follow_up_start', 'lead_follow_up_done', 'lead_library', 'lead_save_library_item', 'lead_remove_library_item', 'lead_ai_more', 'lead_ai_catalogue', 'lead_ai_open', 'lead_ai_keep', 'lead_photos', 'lead_photos_seen', 'lead_ad_products', 'lead_set_ad_products', 'lead_exam', 'lead_exam_question', 'lead_exam_run', 'lead_ai_earlier', 'lead_ai_memory_used', 'lead_ai_corrections', 'lead_save_ai', 'lead_ai_draft_kept', 'lead_pages', 'lead_connect_page', 'lead_set_page', 'lead_disconnect_page', 'lead_leave', 'lead_save_leave', 'lead_ai_dismissed', 'lead_ai_dismiss', 'lead_mark_lost', 'lead_reopen', 'lead_save_brand', 'lead_save_sales', 'lead_remove_sales',
+  // …its Calendar (mig 20270106100000): the readers ask View, the three of a booking Edit, a showroom's hours Manage.
+  'lead_booking_places', 'lead_calendar', 'lead_book', 'lead_booking_change', 'lead_booking_say', 'lead_save_calendar',
   'lead_flows', 'lead_save_flow', 'lead_remove_flow', 'lead_auto_categories', 'lead_save_auto_category', 'lead_remove_auto_category',
   'lead_personas', 'lead_save_persona', 'lead_ai_context',
   'lead_ai_try_context', 'lead_ai_log_draft', 'lead_ai_draft_outcome', 'lead_campaigns', 'lead_campaign_audience', 'lead_consent', 'lead_insight_more',
@@ -527,6 +529,8 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'showroom_log_page', 'showroom_log_sign_in', 'showroom_log_home', 'showroom_log_team', 'showroom_log_ads', 'showroom_log_save',
   // …and why said aloud (mig 20270102180000): a recording of a visit, by the same code and sign-in; the switch is Marketing · Manage's.
   'showroom_log_voice_ask', 'showroom_log_voice_kept', 'showroom_voice_awaited', 'showroom_log_voice_set',
+  // …its Calendar (mig 20270107100000): four of the link's own, asking the same; the switch Marketing · Manage.
+  'showroom_log_calendar', 'showroom_log_came', 'showroom_log_booking_say', 'showroom_log_book', 'showroom_log_calendar_set',
   'showroom_log_admin', 'showroom_log_link_name', 'showroom_log_shop_set', 'showroom_log_staff_save', 'showroom_log_product_save',
   'showroom_log_customers', 'showroom_log_shop_add', 'showroom_log_shop_name', 'showroom_log_shop_drop', 'showroom_log_field_save', 'showroom_log_fields_order', 'showroom_log_field_drop',
   'showroom_log_sections_save', 'showroom_log_staff_drop', 'showroom_log_product_drop', 'showroom_log_good_set', 'showroom_log_shop_connect',

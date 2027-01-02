@@ -214,6 +214,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   // Lead View (mig 20261016300200):
   'lead_config', 'lead_inbox', 'lead_inbox_ads', 'lead_inbox_more', 'lead_inbox_totals', 'lead_my_unread_marks', 'lead_agent_brands', 'lead_outlets', 'lead_team', 'lead_staff_directory', 'lead_rule_of', 'lead_ad_posts', 'lead_ad_products', 'lead_exam', 'lead_labels', 'lead_thread', 'lead_list', 'lead_leads', 'lead_info', 'lead_business_hours', 'lead_reply_rules', 'lead_follow_up_settings', 'lead_library', 'lead_pages', 'lead_leave', 'lead_ai_dismissed', 'lead_ai_more', 'lead_ai_catalogue', 'lead_ai_open', 'lead_ai_earlier', 'lead_ai_corrections', 'lead_flows', 'lead_auto_categories', 'lead_personas',
   'lead_campaigns', 'lead_campaign_audience', 'lead_consent', 'lead_insight_more', 'lead_ads', 'lead_visits', 'lead_overview',
+  // …its Calendar (mig 20270106100000):
+  'lead_booking_places', 'lead_calendar',
   // Admin › Guest Link (mig 20261011091000):
   'guest_link_admin', 'guest_link_legend',
   // VOLATILE, read to write nothing:

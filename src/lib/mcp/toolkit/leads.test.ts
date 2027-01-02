@@ -64,7 +64,7 @@ const db = {
   from: (table: string) => ({ select: () => ({ in: async () => ({ data: answers[table], error: null }) }) }),
 } as unknown as SupabaseClient
 
-const TABS = ['inbox', 'leads', 'insight', 'campaigns', 'flows', 'rules', 'library', 'ai', 'corrections', 'info', 'hours', 'audit', 'settings'].map(t => `lead.${t}.view`)
+const TABS = ['inbox', 'leads', 'calendar', 'insight', 'campaigns', 'flows', 'rules', 'library', 'ai', 'corrections', 'info', 'hours', 'audit', 'settings'].map(t => `lead.${t}.view`)
 const CS = { id: 'u', name: 'Wei Lam', email: '', role: 'staff', is_active: true, created_at: '', updated_at: '', permissions: ['leads'], actions: { 'leads.view': 'all' }, tabs: TABS } as unknown as User
 async function ask(name: string, given: Record<string, unknown> = {}, user = CS): Promise<Record<string, unknown> & { rows: Array<Record<string, unknown>> }> {
   const tool = LEADS.find(t => t.name === name)!
@@ -176,6 +176,24 @@ describe('the showrooms’ visits', () => {
     for (const k of ['why', 'why_in_their_words', 'why_recording', 'why_ai_heard', 'why_before']) expect(rows[1]).not.toHaveProperty(k)
     expect(JSON.stringify(rows)).not.toContain('.m4a') // what was said, never where it lies
     expect((await ask('lead_showroom_visits', { search: '要问家人' })).rows.map(r => r.id)).toEqual(['v1'])
+  })
+})
+
+describe('the Calendar', () => {
+  const week = [1, 2, 3, 4, 5, 6, 7].map(day => ({ day, on: day !== 1, from: '11:00', to: '21:00' }))
+  const shop = (id: string, name: string) => ({ id, name, taking: true, week, specials: [], minutes: 60, places: 5, days: 14, address: '51, Jln Utara', mapUrl: '', outletIds: ['o2'], brandIds: ['b1'], taken: {} })
+  const visit = (id: string, start: string, over: object = {}) => ({ id, shop: 'PJ', shopName: '2990s PJ', start, minutes: 60, contactId: 'c1', brandId: 'b1', name: 'Mdm Lee', phone: '0123384721', people: 3, kinds: ['Sofa'], products: 'Sellat', note: 'cats', by: 'ai', byName: '', state: 'booked', log: [], createdAt: '2026-12-24T02:00:00Z', ...over })
+
+  it('counts who came, who did not and who nobody has spoken of, and says who booked them', async () => {
+    answers = { ...ANSWERS, lead_booking_places: [shop('PJ', '2990s PJ'), shop('CKJ', 'Carress Kelana Jaya')], lead_calendar: [
+      visit('1', '2026-12-26T01:00:00Z', { state: 'came' }), visit('2', '2026-12-25T06:00:00Z', { by: 'cs', byName: 'Wei Lam' }), visit('3', '2026-12-27T06:00:00Z', { people: null }), visit('4', '2026-12-27T06:00:00Z', { shop: 'CKJ', shopName: 'Carress Kelana Jaya' })] }
+    const r = await ask('lead_showroom_calendar', { showroom: '2990s', from: '2026-12-25' })
+    expect(r).toMatchObject({ days: { from: '2026-12-25', to: '2027-01-08' }, booked: 3, came: 1, no_show: 0, nobody_has_said_yet: 1, still_to_come: 1, showrooms: [{ showroom: '2990s PJ', open: ['closed', ...Array(6).fill('11:00–21:00')] }] })
+    expect(r.rows.map(x => [x.when, x.stands, x.booked_by])).toEqual([['2026-12-26 09:00', 'Came', 'AI'], ['2026-12-25 14:00', 'Nobody has said yet', 'Customer Service · Wei Lam'], ['2026-12-27 14:00', 'Booked', 'AI']])
+    expect(r.rows[2]).not.toHaveProperty('people')
+    expect(asked.find(([fn]) => fn === 'lead_calendar')?.[1]).toEqual({ p_from: '2026-12-25', p_to: '2027-01-08' })
+    await expect(ask('lead_showroom_calendar', { showroom: 'Ipoh' })).rejects.toThrow('No showroom by that name')
+    await expect(ask('lead_showroom_calendar', { from: '2026-12-01', to: '2027-03-01' })).rejects.toThrow('62 days')
   })
 })
 

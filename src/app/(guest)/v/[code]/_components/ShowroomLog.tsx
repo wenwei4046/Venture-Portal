@@ -4,10 +4,15 @@ import { Fragment, useEffect, useRef, useState, type CSSProperties, type Dispatc
 import { phoneText, voiceTime, type VisitStatus, type VisitWhy } from '@/lib/leads/visits'
 import { Icon, type IconName } from '@/components/mkt/frame/icons'
 import { officeToday } from '@/lib/office-time'
-import { logSave, logSignIn, logTeam } from '@/lib/showroom-log/actions'
+import { logCame, logSaid, logSave, logSignIn, logTeam } from '@/lib/showroom-log/actions'
+import { formFrom, type LinkBooking } from '@/lib/showroom-log/booked'
 import { SOLD, asked, blankForm, brandLines, formOf, formProblem, inWords, isMasked, isOther, isWhy, longDay, phoneFound, optionsOf, rates, withVisit, wordOf, type LogAd, type LogFieldDef, type LogForm, type LogOption, type LogProduct, type LogHome, type LogPage, type LogSales, type LogShop, type LogTeam, type LogVisit, type LogWhy, salesIn, teamIn, type Span } from '@/lib/showroom-log/model'
+import { dayOf, whenWords } from '@/lib/bookings/model'
 import { listed, nameIn, namesIn, shownProduct, typedName } from '@/lib/showroom-log/products'
+import AddBooking from './AddBooking'
+import Booked, { FromBooking, useBooked } from './Booked'
 import Days, { dayWord, MONTH, plus, spanWord } from './Days'
+import { Choice, Field, Head, notSaved } from './Fields'
 import { leave } from './leave'
 import { Say, sendVoice, useMic, type Mic, type Take } from './Voice'
 import s from './log.module.css'
@@ -27,7 +32,7 @@ export default function ShowroomLog({ code, page, home: first }: { code: string;
 
 // ── The customers and the form ──
 
-type Open = { id: string; was: LogVisit | null; form: LogForm }
+type Open = { id: string; was: LogVisit | null; form: LogForm; /** The booking it came of. */ booking?: LinkBooking }
 /** A recording whose visit is saved: on its way, or `lost` — why it did not arrive, in words where there are any. */
 type Sent = { visit: string; status: VisitStatus; name: string; take: Take; lost?: string }
 /** The brands with a look of their own: the mark stands for the name. */
@@ -44,7 +49,13 @@ function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: strin
   const [asking, setAsking] = useState(false)
   const [going, setGoing] = useState(false)
   const [done, setDone] = useState('')
-  const [tab, setTab] = useState<'customers' | 'sales'>('customers')
+  const [page, setPage] = useState<'customers' | 'calendar' | 'sales'>('customers')
+  const tab = page === 'calendar' && !home?.calendar ? 'customers' : page
+  // The Calendar: the day that is open on it, a booking being added, the one something is said of, and what was refused.
+  const [day, setDay] = useState('')
+  const [adding, setAdding] = useState(false)
+  const [saying, setSaying] = useState('')
+  const [refused, setRefused] = useState('')
   const [span, setSpan] = useState<Span | null>(null)
   /** Everybody's figures, picked as All among the names; null: one person's page. */
   const [team, setTeam] = useState<LogTeam | null>(null)
@@ -86,12 +97,12 @@ function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: strin
       const r = await logSignIn(code, id)
       if (r.ok) { setTeam(null); onHome(r.home); return r.home }
       onSaid(r.reason)
-    } catch { onSaid('No connection. Please try again.') } finally { setGoing(false) }
+    } catch (e) { onSaid(notSaved(e, 'No connection. Please try again.')) } finally { setGoing(false) }
     return null
   }
   /** Where the list stood when a visit was opened: back to that customer. */
   const spot = useRef(0)
-  const shut = () => { setMoved(false); setOpen(null); setAsking(false) }
+  const shut = () => { setMoved(false); setOpen(null); setAsking(false); setAdding(false) }
   const show = (v: LogVisit) => {
     if (!home || !leave()) return
     spot.current = window.scrollY
@@ -124,9 +135,31 @@ function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: strin
       const r = await logTeam(code)
       if (r.ok) setTeam(r.team)
       else onSaid(r.reason)
-    } catch { onSaid('No connection. Please try again.') } finally { setGoing(false) }
+    } catch (e) { onSaid(notSaved(e, 'No connection. Please try again.')) } finally { setGoing(false) }
   }
   const out = (why: string) => { shut(); setTeam(null); onHome(null); onSaid(why) }
+  const booked = useBooked(code, tab === 'calendar' && !team && !open && !asking, { onOut: out, onOff: () => { onHome(h => h && { ...h, calendar: false }); shut() } })
+  /** They came: the visit's own form, with what the booking knows. Nothing is said of the booking until it is saved. */
+  const arrived = (b: LinkBooking) => {
+    if (!home || !leave()) return
+    spot.current = window.scrollY
+    shut()
+    setRefused('')
+    setOpen({ id: crypto.randomUUID(), was: null, form: formFrom(b, home), booking: b })
+    window.scrollTo(0, 0)
+  }
+  const sayOf = async (b: LinkBooking, state: 'no_show' | 'booked' | 'cancelled') => {
+    if (saying) return
+    setSaying(b.id)
+    setRefused('')
+    try {
+      const r = await logSaid(code, b.id, state)
+      if (!r.ok && r.out) return out(r.reason)
+      if (r.ok) setDone(state === 'booked' ? `Undone: ${b.name}` : `${b.name}: ${state === 'no_show' ? '没有来' : 'cancelled'}`)
+      else setRefused(r.reason)
+      await booked.read()
+    } catch (e) { setRefused(notSaved(e, 'No connection. Please try again.')) } finally { setSaying('') }
+  }
   const close = () => { if (!leave()) return; shut(); requestAnimationFrame(() => window.scrollTo(0, spot.current)) }
   const q = find.trim().toLowerCase()
   const digits = q.replace(/\D/g, '')
@@ -137,6 +170,9 @@ function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: strin
   /** Carres's own showroom wears its mark and its colour; the rest of the name stands beside the mark. */
   const own = HOUSES.find(h => h.of.test(shop.house))
   const fields = home?.fields ?? []
+  const tabs = ([['customers', 'Customers', 'team'], ['calendar', 'Calendar', 'cal'], ['sales', 'Performance', 'perf']] as const).filter(t => t[0] !== 'calendar' || home?.calendar)
+  const adds = tab === 'calendar' && !!home && !team && !!booked.cal?.adds
+  const add = () => { if (!leave()) return; spot.current = window.scrollY; shut(); setRefused(''); setAdding(true); window.scrollTo(0, 0) }
   const who = (
     <select className={`${s.input} ${s.drop} ${s.who}`} aria-label="Whose sales and customers" value={team ? ALL : home?.meId ?? ''} data-is={home || team ? undefined : ''} disabled={going} onChange={e => void swap(e.target.value)}>
       <option value="" disabled hidden>Choose your name</option>
@@ -145,7 +181,7 @@ function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: strin
     </select>
   )
   return (
-    <main className={`${s.root} ${s.log}`} data-house={own?.id} data-open={open || asking ? '' : undefined} data-new={home || team ? undefined : ''} data-all={team ? '' : undefined}>
+    <main className={`${s.root} ${s.log}`} data-house={own?.id} data-open={open || asking || adding ? '' : undefined} data-new={home || team ? undefined : ''} data-all={team ? '' : undefined}>
       <section className={s.side} aria-label="Your customers">
         <div className={s.top}>
           <header className={s.head}>
@@ -154,11 +190,11 @@ function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: strin
             {home || team ? who : null}
           </header>
           {home && !team ? (
-            <div className={s.tabs} data-at={tab} role="group" aria-label="Page">
-              {([['customers', 'Customers', 'team'], ['sales', 'Performance', 'perf']] as const).map(([k, l, i]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}><Icon name={i} />{l}</button>)}
+            <div className={s.tabs} data-at={tab} role="group" aria-label="Page" style={{ '--n': tabs.length, '--at': tabs.findIndex(t => t[0] === tab) } as CSSProperties} data-three={tabs.length > 2 ? '' : undefined}>
+              {tabs.map(([k, l, i]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setPage(k)}><Icon name={i} />{l}</button>)}
             </div>
           ) : null}
-          <div className={s.new}><button type="button" className={s.main} onClick={ask}><Icon name="plus" />Log a visit</button></div>
+          <div className={s.new}><button type="button" className={s.main} onClick={adds ? add : ask}><Icon name="plus" />{adds ? 'Add booking' : 'Log a visit'}</button></div>
         </div>
         {practice && officeToday() < practice ? <p className={s.practice}><Icon name="flag" />Practice · counted from {longDay(practice)}</p> : null}
         {said && !asking ? <p className={s.why} role="alert">{said}</p> : null}
@@ -198,6 +234,11 @@ function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: strin
               ) : null}
               {!rows.length ? <p className={s.none}>{home.visits.length ? (span && !q && see === 'all' ? 'Nobody came then' : 'Nobody by that') : 'No customer in the last 90 days'}</p> : null}
             </div>
+            {home.calendar ? (
+              <div className={s.page} hidden={tab !== 'calendar'}>
+                <Booked cal={booked.cal} today={home.today} now={booked.now} lost={booked.lost} day={day || home.today} onDay={d => { setDay(d); setRefused('') }} busy={saying} why={refused} onCame={arrived} onSay={(b, state) => void sayOf(b, state)} />
+              </div>
+            ) : null}
             <div className={s.page} hidden={tab !== 'sales'}><div className={s.when}>{dates('This month')}</div><Figures home={home} span={span} /><Ads code={code} /></div>
           </>
         ) : <section className={s.mine}>{who}</section>}
@@ -213,6 +254,11 @@ function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: strin
               if (take) void send({ visit: v.id, status: v.status, name: v.name, take })
               window.scrollTo(0, 0)
             }}
+          />
+        ) : adding && booked.cal ? (
+          <AddBooking
+            code={code} cal={booked.cal} now={booked.now} day={day || home?.today || ''} onMoved={setMoved} onBack={close} onOut={out} onFull={() => void booked.read()}
+            onSaved={b => { shut(); setDay(dayOf(b.start)); setDone(`${b.name} is booked · ${whenWords(b.start)}`); void booked.read(); window.scrollTo(0, 0) }}
           />
         ) : asking ? (
           <div className={s.form}>
@@ -324,20 +370,18 @@ function Ads({ code }: { code: string }) {
   )
 }
 
-const Head = ({ name, onBack }: { name: string; onBack: () => void }) =>
-  <header className={s.formHead}><button type="button" className={s.back} onClick={onBack} aria-label="Back"><Icon name="left" /></button><h2>{name}</h2></header>
-
 /** One taken off the list since stays with the visit that has it. */
 const withNow = (rows: readonly (readonly [string, string])[], now: string, word = now) => (!now || rows.some(r => r[0] === now) ? rows : [...rows, [now, word] as const])
 
 function Form({ code, home, open, as, said, going, onMoved, onBack, onSaved, onOut }: { code: string; home: LogHome; open: Open; as: (id: string) => Promise<LogHome | null>; said: string; /** Recordings of this visit that are not with it yet. */ going: readonly Sent[]; onMoved: (m: boolean) => void; onBack: () => void; onSaved: (v: LogVisit, sales: LogSales | null, given: string, /** Said aloud, to go after it; null: cut off. */ take?: Take | null) => void; onOut: (why: string) => void }) {
   const [f, setF] = useState(open.form)
-  const [bad, setBad] = useState<{ at: string | null; why: string } | null>(null)
+  const [bad, setBad] = useState<{ at: string | null; why: string; /** That number is logged already that day: the same visit? */ there?: true } | null>(null)
   const [busy, setBusy] = useState(false)
   const box = useRef<HTMLFormElement>(null)
   const mic = useMic(f.status, () => onMoved(true))
   const set = (p: Partial<LogForm>) => { setF(x => ({ ...x, ...p })); setBad(null); onMoved(true) }
-  const save = async () => {
+  /** `same`: it is the visit that is logged already, and the booking is tied to it. */
+  const save = async (same = false) => {
     if (busy) return
     const no = formProblem(ready, home)
     if (no) {
@@ -348,12 +392,13 @@ function Form({ code, home, open, as, said, going, onMoved, onBack, onSaved, onO
     }
     setBusy(true)
     try {
-      const take = ready.status ? await mic.finish(ready.status) : undefined
-      const r = await logSave(code, open.id, ready, home.fields)
-      if (r.ok) return onSaved(r.visit, r.sales, r.given, take)
+      const take = ready.status && !same ? await mic.finish(ready.status) : undefined
+      const r = open.booking ? await logCame(code, open.booking.id, open.id, ready, home.fields, same) : await logSave(code, open.id, ready, home.fields)
+      // One of a colleague's is theirs still.
+      if (r.ok) return onSaved(r.visit, r.sales, r.given || (same && r.visit.by !== home.me ? r.visit.by : ''), take)
       if (r.out) return onOut(r.reason)
-      setBad({ at: null, why: r.reason })
-    } catch { setBad({ at: null, why: NOT_SAVED }) } finally { setBusy(false) }
+      setBad({ at: null, why: r.reason, ...('there' in r && r.there ? { there: true as const } : {}) })
+    } catch (e) { setBad({ at: null, why: notSaved(e, NOT_SAVED) }) } finally { setBusy(false) }
   }
   // Bought what they asked for: the products above, whatever they become.
   const [same, setSame] = useState(() => f.status === 'close_sales' && f.items.length > 0 && f.items.join() === f.products.join())
@@ -405,6 +450,7 @@ function Form({ code, home, open, as, said, going, onMoved, onBack, onSaved, onO
     <form ref={box} className={s.form} onSubmit={e => { e.preventDefault(); void save() }}>
       <Head name={open.was ? open.was.name : 'New visit'} onBack={onBack} />
       <div className={s.cards}>
+        {open.booking ? <FromBooking b={open.booking} today={home.today} /> : null}
         <section className={s.card}>
           {rows.map((x, i) => (
             <Fragment key={x.key}>
@@ -418,6 +464,7 @@ function Form({ code, home, open, as, said, going, onMoved, onBack, onSaved, onO
       </div>
       <footer className={s.foot}>
         {bad && !bad.at ? <p className={s.why} role="alert">{bad.why}</p> : null}
+        {bad?.there ? <button type="button" className={s.yes} disabled={busy} onClick={() => void save(true)}>Yes, the same visit</button> : null}
         <button type="submit" className={s.main} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
       </footer>
     </form>
@@ -425,23 +472,6 @@ function Form({ code, home, open, as, said, going, onMoved, onBack, onSaved, onO
 }
 
 // ── Its parts ──
-
-function Field({ name, at, why, must, wide, children }: { name: string; at?: string; why?: string; /** It does not save without it. */ must?: boolean; /** A line of its own on a phone. */ wide?: boolean; children: ReactNode }) {
-  return <label className={s.field} data-wide={wide ? '' : undefined} data-at={at} data-bad={why ? '' : undefined}><span data-must={must ? '' : undefined}>{name}</span>{children}{why ? <em role="alert">{why}</em> : null}</label>
-}
-function Choice({ name, at, why, rows, now, onPick, wide, busy, must, clear }: { name: string; at?: string; why?: string; rows: readonly (readonly [string, string])[]; now: string; onPick: (v: string) => void; wide?: boolean; busy?: boolean; must?: boolean; /** May be emptied again. */ clear?: boolean }) {
-  if (!rows.length) return null
-  return (
-    <label className={s.field} data-wide={wide ? '' : undefined} data-at={at} data-bad={why ? '' : undefined}>
-      <span data-must={must ? '' : undefined}>{name}</span>
-      <select className={`${s.input} ${s.drop}`} aria-label={name} value={now} data-is={now} aria-required={must} disabled={busy} onChange={e => onPick(e.target.value)}>
-        <option value="" disabled={!clear} hidden={!clear}>{clear && now ? 'None' : 'Choose'}</option>
-        {rows.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
-      {why ? <em role="alert">{why}</em> : null}
-    </label>
-  )
-}
 
 /** A list dropped down under its field, to tick several of. What the field says stands still while it is open; the page never moves for it. */
 function Drop({ name, at, why, must, names, onShut, over, under, short, children }: { /** As tall as what is in it: a list that does not change while it is open. */ short?: boolean; name: string; at: string; why?: string; must?: boolean; /** What is ticked. */ names: readonly string[]; onShut?: () => void; /** Over the field, and under it. Null for the field itself: shown, not picked here. */ over?: ReactNode; under?: ReactNode; children: ((shut: () => void) => ReactNode) | null }) {

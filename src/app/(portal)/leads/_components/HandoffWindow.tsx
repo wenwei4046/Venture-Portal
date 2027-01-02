@@ -16,14 +16,16 @@ import s from './handoff.module.css'
  * copied by *Copy & mark as handed*, which records the hand-over with nobody named (lead_handoff_group). Drawn on the
  * v2 modal (the reference draws the button, not a window).
  */
-export default function HandoffWindow({ contact, brand, csName, onClose, onDone }: {
+export default function HandoffWindow({ contact, brand, csName, visit, onClose, onDone }: {
   contact: LeadContact
   csName: string
   brand: LeadBrand
+  /** The visit they have booked, in words. */
+  visit?: string
   onClose: () => void
   onDone: () => void
 }) {
-  const [text, setText] = useState(() => handoffText(contact, brand.name, null, csName))
+  const [text, setText] = useState(() => handoffText(contact, brand.name, null, csName, visit))
   const [busy, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)

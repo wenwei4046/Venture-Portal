@@ -319,6 +319,17 @@ describe('a visit counts at the showroom the customer came to (2026-12-11)', () 
     // CKJ keeps its own visit of the same chat
     expect(D.leads.find((l) => l.id === 'l1@CKJ')).toMatchObject({ show: true, amt: 3000 })
   })
+  it('a chat booked to another showroom and logged there came once, and there (2027-01-02)', () => {
+    const at = (visits: RawReport['visits']) => toReportData({
+      ...RAW,
+      branches: [...RAW.branches, branch({ id: 'PJ', outletIds: ['o2'], adAccounts: [], brands: ['2990\'s'] })],
+      outlets: [...RAW.outlets, { id: 'o2', name: '2990s Petaling Jaya' }], scope: { ...RAW.scope, branches: [...RAW.scope.branches, 'PJ'] },
+      lv: RAW.lv.map((c) => (c.id === 'l1' ? { ...c, cameAt: '2026-12-10T06:00:00Z' } : c)), visits,
+    }, NOW).leads.filter((l) => l.show && (l.id === 'l1@CKJ' || l.b === 'PJ')).map((l) => l.id)
+    expect(at([{ ...RAW.visits[0], id: 'v9', outletId: 'o2' }])).toEqual(['v9'])
+    // Said to have come, and no showroom logged it: the chat's own showroom has it.
+    expect(at([])).toEqual(['l1@CKJ'])
+  })
 })
 
 describe('By brand: one brand however it is written (2026-12-11)', () => {

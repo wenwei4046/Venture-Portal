@@ -17,9 +17,10 @@ export function suggestedSales(brand: Pick<LeadBrand, 'sales'>): LeadSales | nul
 
 /**
  * The WhatsApp message to the salesperson, as Inbox v2 writes it (2026-10-22, the redesign v2 handoff): one line a
- * field, English and Chinese labels, '-' for what is not known so they know to ask.
+ * field, English and Chinese labels, '-' for what is not known so they know to ask. `visit`: the one that is booked,
+ * before the day they once said.
  */
-export function handoffText(contact: LeadContact, _brandName: string, sales: Pick<LeadSales, 'name'> | null, csName: string): string {
+export function handoffText(contact: LeadContact, _brandName: string, sales: Pick<LeadSales, 'name'> | null, csName: string, visit = ''): string {
   const or = (v: string) => (v.trim() ? v.trim() : '-')
   const ad = adLabel(contact)
   return [
@@ -29,7 +30,7 @@ export function handoffText(contact: LeadContact, _brandName: string, sales: Pic
     `Interest 兴趣: ${or(contact.interest)}`,
     `Budget 预算: ${or(contact.budget)}`,
     `Showroom 门市: ${or(contact.showroom)}`,
-    `Date 日期: ${visitDay(contact.preferredTime)}`,
+    `Date 日期: ${visit || visitDay(contact.preferredTime)}`,
     `Language 语言: ${or(contact.language ?? '')}`,
     `Special request 特别要求: ${or(contact.specialRequest ?? '')}`,
     `Source 来源: ${ad ? `Ad · ${ad}` : 'Organic'}`,

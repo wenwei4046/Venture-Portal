@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { SECTIONS, showroomFields, showroomWhys } from '@/test/showroom-fields'
 import { formPayload, type LogForm, type LogHome, type LogPage } from '@/lib/showroom-log/model'
+import type { CalendarAnswer, LinkBooking, LinkCalendar } from '@/lib/showroom-log/booked'
 
-const calls = vi.hoisted(() => ({ logSignIn: vi.fn(), logSave: vi.fn(), logTeam: vi.fn(), logVoiceAsk: vi.fn(), logVoiceKept: vi.fn() }))
+const calls = vi.hoisted(() => ({ logSignIn: vi.fn(), logSave: vi.fn(), logTeam: vi.fn(), logVoiceAsk: vi.fn(), logVoiceKept: vi.fn(), logCame: vi.fn(), logSaid: vi.fn(), logBook: vi.fn() }))
 vi.mock('@/lib/showroom-log/actions', () => calls)
 // The CRM's recorder: it asks the phone, listens, and hands back a file.
 const mic = vi.hoisted(() => ({ startVoice: vi.fn(), stopVoice: vi.fn(), cancelVoice: vi.fn() }))
@@ -132,6 +133,15 @@ describe('/v/<code>', () => {
     expect(calls.logSave.mock.calls[0][2]).toMatchObject({ source: 'instagram', repeat: 'repeat', staff: 'e', products: ["[2990's] Sofa - Trrbu"], status: 'follow_up' })
     expect(screen.getByRole('button', { name: /^Bee/ })).toBeInTheDocument()
     expect(figures('Elvis')).toContain('Today|RM 1,000')
+  })
+  it('says what helps when the page is from before an update, and that nothing is lost when the line is', async () => {
+    render(<ShowroomLog code="x" page={page} home={home} />)
+    press(/^Ana/)
+    calls.logSave.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockRejectedValueOnce(Object.assign(new Error('Server Action "78d3" was not found on the server.'), { name: 'UnrecognizedActionError' }))
+    press('Save')
+    expect(await screen.findByText('No connection. Nothing is lost: press Save again.')).toBeInTheDocument()
+    press('Save')
+    expect(await screen.findByText('This page is from before an update. Refresh it, then write this down again.')).toBeInTheDocument()
   })
   it('opens the same visit when they come back to buy, the same products by one tick', async () => {
     calls.logSave.mockResolvedValue({ ok: false, reason: 'Please choose your name again.', out: true })
@@ -471,5 +481,195 @@ describe('why, said aloud', () => {
     press('Save')
     expect(await screen.findByText('Ana is saved. The recording was cut off.')).toBeInTheDocument()
     expect([calls.logSave.mock.calls.length, calls.logVoiceAsk.mock.calls.length]).toEqual([1, 0])
+  })
+})
+
+describe('who is booked', () => {
+  const NOW = new Date('2026-12-30T14:30:00+08:00')
+  const b = (id: string, day: string, time: string, more: Partial<LinkBooking> = {}): LinkBooking => ({
+    id, start: `${day}T${time}:00+08:00`, minutes: 60, name: id, phone: '•••• 4721', people: 3, kinds: ['Sofa'], products: 'Trrbu 3-seater', note: '家里有猫', by: 'cs', byName: 'Wei Lam', state: 'booked', source: 'facebook', logged: '', ...more })
+  const cal = (list: LinkBooking[], more: Partial<LinkCalendar> = {}): LinkCalendar => ({ key: 'k1', today: '2026-12-30', days: 14, ahead: 14, adds: true, week: [1, 2, 3, 4, 5, 6, 7].map(day => ({ day, on: true, from: '11:00', to: '21:00' })), specials: [], minutes: 60, places: 5, list, ...more })
+  const DAY = '2026-12-30', list = [b('Ms Chin', DAY, '11:00', { state: 'came', logged: 'James' }), b('Mdm Lee', DAY, '14:00', { state: 'confirmed' }), b('Mr Tan', DAY, '16:00', { by: 'ai', byName: '', phone: '' }), b('Mr Goh', '2026-12-31', '15:00'), b('Siti', '2026-12-31', '16:00', { by: 'showroom', byName: 'Elvis' })]
+  const at: LogHome = { ...home, calendar: true }
+  let answer: () => CalendarAnswer | null, asked: string[]
+  /** What the minute's question is answered; null: the line is lost. */
+  const answers = (a: typeof answer) => { answer = a }
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW, shouldAdvanceTime: true })
+    asked = []
+    answers(() => ({ calendar: cal(list) }))
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (!url.includes('/calendar')) return Response.json({ ads: null })
+      asked.push(url.split('seen=')[1])
+      const a = answer()
+      if (!a) throw new TypeError('no connection')
+      return Response.json(a)
+    }))
+    return () => { vi.useRealTimers(); look('visible') }
+  })
+  const look = (v: string) => { Object.defineProperty(document, 'visibilityState', { value: v, configurable: true }); act(() => { document.dispatchEvent(new Event('visibilitychange')) }) }
+  const minute = (n = 1) => act(async () => { await vi.advanceTimersByTimeAsync(n * 60_000) })
+  const open = async (h = at) => { render(<ShowroomLog code="x" page={page} home={h} />); press('Calendar'); await screen.findByText('Mdm Lee') }
+  const card = (name: string) => screen.getByText(name).closest('li')!
+
+  it('is not there until its showroom has one, and asks nothing until it is opened', async () => {
+    render(<ShowroomLog code="x" page={page} home={home} />)
+    expect(screen.queryByRole('button', { name: 'Calendar' })).toBeNull()
+    cleanup()
+    render(<ShowroomLog code="x" page={page} home={at} />)
+    await minute(3)
+    expect(asked).toEqual([])
+    press('Calendar')
+    await screen.findByText('Mdm Lee')
+    expect(asked).toEqual([''])
+  })
+  it('opens on four days with how many each has, and the day’s people by the time', async () => {
+    await open()
+    const days = within(screen.getByRole('group', { name: 'Days' })).getAllByRole('button')
+    expect(days.map(d => d.textContent)).toEqual(['Today330 Dec', 'Tomorrow231 Dec', 'Fri01 Jan', 'Sat02 Jan'])
+    expect(within(screen.getByRole('list', { name: 'Wed 30 Dec' })).getAllByRole('heading').map(h => h.textContent)).toEqual(['11:00 am Ms Chin', '2:00 pm Mdm Lee', '4:00 pm Mr Tan'])
+    expect(card('Mdm Lee').textContent).toBe('2:00 pm Mdm Lee会到SofaTrrbu 3-seater · 3 people · •••• 4721家里有猫Booked by Wei Lam来了没有来')
+    expect(card('Mr Tan')).toHaveTextContent('no phone')
+    expect(within(card('Ms Chin')).queryByRole('button')).toBeNull()
+    expect(card('Ms Chin')).toHaveTextContent('Logged by James')
+    fireEvent.click(days[1])
+    expect(screen.queryByText('Mdm Lee')).toBeNull()
+    // Nobody comes before their day; what the showroom added is theirs to cancel.
+    expect(within(card('Mr Goh')).queryByRole('button')).toBeNull()
+    expect(within(card('Siti')).getAllByRole('button').map(x => x.textContent)).toEqual(['Cancel'])
+    press(/14 days/)
+    expect(within(screen.getByRole('group', { name: 'Days' })).getAllByRole('button')).toHaveLength(15)
+  })
+  it('asks each minute whether anything changed, and nothing while nobody looks', async () => {
+    await open()
+    answers(() => ({ same: true }))
+    await minute(2)
+    expect([asked, screen.getByText('Mdm Lee')]).toEqual([['', 'k1', 'k1'], expect.anything()])
+    look('hidden')
+    await minute(10)
+    expect(asked).toHaveLength(3)
+    answers(() => ({ calendar: cal([...list, b('Just booked', DAY, '17:00')], { key: 'k2' }) }))
+    look('visible')
+    expect(await screen.findByText('Just booked')).toBeInTheDocument()
+    press('Customers')
+    await minute(5)
+    expect(asked).toHaveLength(4)
+  })
+  it('keeps what it has while the line is lost, and says as of when', async () => {
+    await open()
+    answers(() => null)
+    await minute()
+    expect(screen.getByText('No connection. This is as of 2:30 pm')).toBeInTheDocument()
+    expect(screen.getByText('Mdm Lee')).toBeInTheDocument()
+    answers(() => ({ same: true }))
+    await minute()
+    expect(screen.queryByText(/No connection/)).toBeNull()
+  })
+  it('asks for the name again, or goes, when the link says so', async () => {
+    await open()
+    answers(() => ({ off: true }))
+    await minute()
+    expect(screen.queryByRole('button', { name: 'Calendar' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Customers' })).toHaveAttribute('aria-pressed', 'true')
+    cleanup()
+    answers(() => ({ calendar: cal(list) }))
+    await open()
+    answers(() => ({ out: 'Please choose your name again.' }))
+    await minute()
+    expect(screen.getByRole('alert')).toHaveTextContent('Please choose your name again.')
+  })
+  it('opens the visit’s own form with what is known, and says they came only once it is saved', async () => {
+    await open()
+    press('来了: Mdm Lee')
+    expect(screen.getByText(/^From the booking · 2:00 pm · Mdm Lee/)).toBeInTheDocument()
+    expect([screen.getByLabelText(/^Name/), screen.getByLabelText(/^Phone/), screen.getByLabelText('Date')].map(x => (x as HTMLInputElement).value)).toEqual(['Mdm Lee', '•••• 4721', DAY])
+    expect(screen.getByRole('combobox', { name: 'Source' })).toHaveValue('facebook')
+    expect(screen.getByRole('button', { name: 'Choose: Products' })).toHaveTextContent('Trrbu')
+    await minute(3)
+    expect([asked.length, calls.logCame.mock.calls.length, calls.logSaid.mock.calls.length]).toEqual([1, 0, 0])
+    // Somebody else of the party is written down: theirs to change.
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Mr Lee' } })
+    pick('New or repeat', 'new')
+    pick('Status', 'follow_up')
+    calls.logCame.mockResolvedValue({ ok: true, visit: { ...home.visits[0], id: 'v9', name: 'Mr Lee', visitOn: DAY }, given: '', sales: null })
+    press('Save')
+    expect(await screen.findByText('Mr Lee is logged')).toBeInTheDocument()
+    expect(calls.logSave).not.toHaveBeenCalled()
+    const [code, which, visit, form] = calls.logCame.mock.calls[0]
+    expect([code, which, /^[0-9a-f-]{36}$/.test(visit), form.name, form.phone, form.source, form.products]).toEqual(['x', 'Mdm Lee', true, 'Mr Lee', '•••• 4721', 'facebook', ["[2990's] Sofa - Trrbu"]])
+    // Back on the calendar, asked again at once, and the visit is on their list.
+    await waitFor(() => expect(asked).toHaveLength(2))
+    press('Customers')
+    expect(screen.getByText('Mr Lee')).toBeInTheDocument()
+  })
+  it('asks whether it is the visit that has the number already, instead of a second one', async () => {
+    await open()
+    press('来了: Mr Tan')
+    pick('New or repeat', 'new')
+    pick('Status', 'follow_up')
+    calls.logCame.mockResolvedValueOnce({ ok: false, reason: 'That number is logged already that day, by James. Is it the same visit?', there: true })
+    press('Save')
+    await screen.findByRole('button', { name: 'Yes, the same visit' })
+    calls.logCame.mockResolvedValueOnce({ ok: true, visit: { ...home.visits[0], id: 'v-of-james', name: 'Tan', by: 'James' }, given: '', sales: null })
+    press('Yes, the same visit')
+    await waitFor(() => expect(calls.logCame).toHaveBeenCalledTimes(2))
+    const [asked1, yes] = calls.logCame.mock.calls
+    expect([asked1[1], asked1[5], yes[1], yes[5], yes[2] === asked1[2], yes[3]]).toEqual(['Mr Tan', false, 'Mr Tan', true, true, asked1[3]])
+    expect(await screen.findByText('Tan is on James’s list')).toBeInTheDocument()
+  })
+  it('says that somebody did not come, and takes it back', async () => {
+    await open()
+    expect(screen.queryByRole('button', { name: '没有来: Mr Tan' })).toBeNull()
+    calls.logSaid.mockResolvedValue({ ok: true, booking: list[1] })
+    answers(() => ({ calendar: cal([b('Mdm Lee', DAY, '14:00', { state: 'no_show' })], { key: 'k3' }) }))
+    press('没有来: Mdm Lee')
+    expect(await screen.findByText('Mdm Lee: 没有来')).toBeInTheDocument()
+    expect(calls.logSaid).toHaveBeenCalledWith('x', 'Mdm Lee', 'no_show')
+    expect(within(card('Mdm Lee')).getAllByRole('button').map(x => x.textContent)).toEqual(['来了', 'Undo'])
+    press('Undo: Mdm Lee')
+    await waitFor(() => expect(calls.logSaid).toHaveBeenLastCalledWith('x', 'Mdm Lee', 'booked'))
+    calls.logSaid.mockResolvedValue({ ok: false, reason: 'That booking is gone.' })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Undo: Mdm Lee' })).toBeEnabled())
+    press('Undo: Mdm Lee')
+    expect(await screen.findByText('That booking is gone.')).toBeInTheDocument()
+  })
+  it('shows whoever nobody said anything of on the days before', async () => {
+    answers(() => ({ calendar: cal([b('Mr Ong', '2026-12-29', '19:00'), ...list]) }))
+    await open()
+    press('1 from the days before: 来了没有？')
+    expect(card('Mr Ong')).toHaveTextContent('Tue 29 Dec, 7:00 pm Mr Ong来了没有？')
+    press('来了: Mr Ong')
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-12-29')
+  })
+  it('adds a booking: what they come to see first, and no hour that is full', async () => {
+    answers(() => ({ calendar: cal([...list, ...[1, 2, 3, 4].map(n => b('P' + n, '2026-12-31', '16:00'))], { ahead: 3 }) }))
+    await open()
+    expect(screen.queryByRole('button', { name: 'Log a visit' })).toBeNull()
+    press('Add booking')
+    // As far as its showroom books, however far the calendar looks.
+    expect(within(screen.getByRole('combobox', { name: 'Day' })).getAllByRole('option').map(o => o.textContent)).toEqual(['Today, 30 Dec', 'Tomorrow, 31 Dec', 'Fri 1 Jan', 'Sat 2 Jan'])
+    press('Book')
+    expect(screen.getByRole('alert')).toHaveTextContent('Pick at least one.')
+    press('Mattress')
+    press('Sofa')
+    pick('Day', '2026-12-31')
+    expect(screen.getByRole('button', { name: /^4 pm ?Full$/ })).toBeDisabled()
+    press(/^3 pm ?4 left$/)
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Ms Ong' } })
+    calls.logBook.mockResolvedValueOnce({ ok: false, reason: '2990s PJ is full at Thu 31 Dec, 3:00 pm. Choose another time.' })
+    press('Book')
+    expect(await screen.findByText(/is full at/)).toBeInTheDocument()
+    await waitFor(() => expect(asked).toHaveLength(2))
+    calls.logBook.mockResolvedValueOnce({ ok: true, booking: b('Ms Ong', '2026-12-31', '15:00', { by: 'showroom', byName: 'Elvis' }) })
+    press('Book')
+    expect(await screen.findByText('Ms Ong is booked · Thu 31 Dec, 3:00 pm')).toBeInTheDocument()
+    const [first, second] = calls.logBook.mock.calls
+    expect([first[1] === second[1], second[2].kinds, second[2].day, second[2].time, second[2].name]).toEqual([true, ['Sofa', 'Mattress'], '2026-12-31', '15:00', 'Ms Ong'])
+    expect(screen.getByRole('list', { name: 'Thu 31 Dec' })).toBeInTheDocument()
+  })
+  it('adds none where the showroom does not take them from here', async () => {
+    answers(() => ({ calendar: cal(list, { adds: false }) }))
+    await open()
+    expect([screen.queryByRole('button', { name: 'Add booking' }), screen.getByRole('button', { name: 'Log a visit' })]).toEqual([null, expect.anything()])
   })
 })
