@@ -1,5 +1,6 @@
 import { ask, type Answer, type Miss } from './check'
 import type { Env } from './env'
+import { watchLoad } from './load'
 import { PLACES, type Place } from './places'
 import { isSeen, lastRing, placesOf, stillDown, type Part, type Problem, type Saw } from './problem'
 import { deliver } from './push'
@@ -123,4 +124,6 @@ export async function minute(env: Env, scheduled: number, fetcher: typeof fetch 
   await record(env.DB, answers, at)
   await deliver(env, at, fetcher)
   if (at % 3_600_000 === 0) await tidy(env.DB, at)
+  // Last, and by itself: whatever becomes of it, what has stopped was said.
+  await watchLoad(env, at, fetcher).catch((error) => console.error('[watch] load', error instanceof Error ? error.message : 'unknown'))
 }

@@ -3,7 +3,7 @@
 A Cloudflare Worker. Every minute it asks the portal, Supabase Auth and the database whether they answer; when one stops it rings the owner's phone by Web Push, and keeps the record at `/status`. It repairs nothing. The decisions and the reasons: `.claude/rules/portal-wide/watch.md`.
 
 ```
-src/      index (fetch + cron) · minute (ask → record → send) · check · state · problem · cause · words · push · phone (/phone/*) · access · page (/status) · feed (/feed, for Claude) · system-health (/feed, for the portal) · store
+src/      index (fetch + cron) · minute (ask → record → send) · load (how hard the database works) · check · state · problem · cause · words · push · phone (/phone/*) · access · page (/status) · feed (/feed, for Claude) · system-health (/feed, for the portal) · store
 migrations/   its own D1
 test/     npm run check = types + tests inside workerd + the bundle (nothing is deployed)
 ```
@@ -37,12 +37,24 @@ How it was put up, and how to do it again. Every step changes something outside 
    | `OWNER_EMAIL` | the one email `/status` opens for |
    | `FEED_AUD`, `FEED_CLIENT_ID` | Application 2's AUD tag, and the Client ID of Claude's service token — never the Client Secret, which only the reader holds. Not set: `/feed` is shut, and nothing else |
    | `FEED_PORTAL_CLIENT_ID` | the Client ID of the portal's service token. Not set: the portal's System Health says its key is refused, and nothing else changes |
+   | `WATCH_LOAD_KEY` | opens `health_load()` and nothing else: `npm run load-key` makes and sets it, and prints its SHA-256 alone. Not set: how hard the database works is not asked, and nothing else changes |
 
    `npx wrangler secret put <NAME>` for each but the first two.
 6. **Deploy**: `npx wrangler deploy`. A new cron can take 15 minutes to start (it took nine). Check, signed out: `/status` leads to Access, never to the page; `/phone/hello` answers the Worker's own 403, not Access's page.
 7. **The phone**: on Vercel (Production) `NEXT_PUBLIC_WATCH_URL=https://watch.houzsventure.com` and `NEXT_PUBLIC_WATCH_PUSH_KEY=<the public half>`, and a redeploy. Then, on the phone itself: Finance app › Profile › This phone › *Outage alerts* → *Accept this phone* → sign in → 是我的. A test rings at once; tap it and press 收到: `/status` shows both.
 
 To stop it: `npx wrangler delete`. The portal notices nothing.
+
+## How hard the database works
+
+Six numbers a minute, and a ring when it is too much for five (`.claude/rules/portal-wide/watch.md` › HOW HARD THE DATABASE WORKS). To switch it on, each step after the owner's yes:
+
+1. `npx wrangler deployments status` and `npx wrangler secret list`: what runs now, to go back to, and which secrets must still be there afterwards.
+2. `npx wrangler d1 migrations apply venture-watch --remote` (`0002_load.sql`: two tables more, none changed).
+3. `npm run load-key`. Its SHA-256 goes into `health_load()` in place of the noughts, in the migration, which is then run on production. Until then the function is shut to everybody.
+4. Merge, then from main: `npm ci && npm run check && npx wrangler deploy`.
+
+Check: two minutes later `/status` has a line *资料库：连接 … / 90*. To switch it off: `npx wrangler secret delete WATCH_LOAD_KEY`.
 
 ## What it costs
 
