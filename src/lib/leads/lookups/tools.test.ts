@@ -157,6 +157,11 @@ describe('what Marketing published of it', () => {
     expect([part(a, /Warranty/)?.lines, a.missing.some(m => m.what === 'warranty' && m.about === 'MERANTI (7101)')]).toEqual([['Two answers are written for its frame: say a colleague will check.', 'Not written. Say a colleague will check.'], true])
     expect(wordsOf(a)).not.toMatch(/10 years|lifetime/)
   })
+  it('a row called Guarantee is its warranty', () => {
+    const l = structuredClone(LIST_2990); l.docs[0].rows.push({ id: 'g', name: 'Guarantee', v: '5 years on foam' })
+    const a = look(catalogueOf(l)!, 'get_product', { product: '7101' })
+    expect([part(a, /Warranty/)?.lines, part(a, /Details/)?.lines, a.missing.some(m => m.what === 'warranty')]).toEqual([['Frame: lifetime warranty. That is the frame alone.', 'Guarantee: 5 years on foam'], ['Material: Solid wood'], false])
+  })
   it('a draft is as good as nothing', () => expect(wordsOf(withWarranty('2 years on foam', false))).not.toMatch(/2 years|low and wide|Solid wood|Pasir/))
   it('what counts as written', () => {
     expect(['XXX', ' test ', 'Testing 2', 'TBC', 'n/a', '---', 'asdasd', 'empty', ''].map(written)).toEqual(['', '', '', '', '', '', '', '', ''])
