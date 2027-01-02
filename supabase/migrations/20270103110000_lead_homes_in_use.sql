@@ -1,4 +1,4 @@
--- 20270103090000_lead_homes_in_use.sql
+-- 20270103110000_lead_homes_in_use.sql
 -- 2027-01-02 — Lead View opens every home Marketing put in use, its product published or not (Loo, asked "没有 publish 的产品，按了 Use 的送货实拍也给 Customer Service 看吗？": "yes").
 --
 -- Since mig 20270102230000 lead_product_file asked a published product of both, of its own photos and of its customers' homes. One of 28 products is published, and the

@@ -1,4 +1,4 @@
-// Local PostgreSQL check of 20270102200000, 20270102230000 and 20270103090000 (2027-01-02 — Lead View's AI Agent and photos). Each is run verbatim, twice, over stand-ins
+// Local PostgreSQL check of 20270102200000, 20270102230000 and 20270103110000 (2027-01-02 — Lead View's AI Agent and photos). Each is run verbatim, twice, over stand-ins
 // for what it calls (each tested where it lives). Under test: that a chat's photos are read only by whoever may see the chat, with what came since
 // we last wrote told apart; that a note is made once, of a customer's stored photo in that chat and of nothing else; and that the new rule opens a
 // PUBLISHED product's photos to Lead View, and the homes Marketing put in use, closes them with it, and opens nothing else to anybody. No live I/O.
@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 
-const MIG = new URL('../../supabase/migrations/20270102200000_lead_photos.sql', import.meta.url), HOMES = new URL('../../supabase/migrations/20270102230000_lead_homes_photos.sql', import.meta.url), IN_USE = new URL('../../supabase/migrations/20270103090000_lead_homes_in_use.sql', import.meta.url)
+const MIG = new URL('../../supabase/migrations/20270102200000_lead_photos.sql', import.meta.url), HOMES = new URL('../../supabase/migrations/20270102230000_lead_homes_photos.sql', import.meta.url), IN_USE = new URL('../../supabase/migrations/20270103110000_lead_homes_in_use.sql', import.meta.url)
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const B = { home: id(1), carres: id(2) }, C = { one: id(21), other: id(22) }, ME = id(11), J = JSON.stringify
 const db = new PGlite()
@@ -134,7 +134,7 @@ await owner(); await q(`UPDATE public.mkt_product_stories SET homes_on = false W
 await as('leads.view'); check(await opens(), SHOWN, 'a product that does not show its homes shows none here')
 await owner(); await q(`UPDATE public.mkt_product_stories SET homes_on = true, homes = $1 WHERE id = 1`, [J([{ id: 'h', path: 'product/a/home.jpg', ok: false }])])
 await as('leads.view'); check(await opens(), SHOWN, 'taken out of use, it closes at once')
-// Its *Use* alone (mig 20270103090000): a product not published (b), one with no story written (c), one that is gone (d).
+// Its *Use* alone (mig 20270103110000): a product not published (b), one with no story written (c), one that is gone (d).
 await owner()
 for (const f of ['product/b/home-waits.jpg', 'product/c/home.jpg', 'product/d/home.jpg', 'library/home.jpg']) await q(`INSERT INTO public.file_objects VALUES ('marketing', $1)`, [f])
 await q(`INSERT INTO public.mkt_lib_files VALUES ('${id(93)}', 'library/home.jpg', NULL, NULL)`)
