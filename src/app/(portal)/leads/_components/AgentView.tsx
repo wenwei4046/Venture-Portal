@@ -15,6 +15,7 @@ import { TOOLS, type Source, type ToolId } from '@/lib/leads/lookups/list'
 import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
 import { broughtBack } from '@/lib/leads/turn/versions'
 import type { Spend } from '@/lib/leads/turn/lists'
+import ExamTab from './ExamTab'
 import type { Book } from './RepliesPanes'
 import TestChat, { SAMPLES } from './TestChat'
 import ToolsTab from './ToolsTab'
@@ -26,7 +27,7 @@ import a from './agent.module.css'
  * on 2027-01-02: what the AI has to know it looks up (Tools).
  * - **How it replies**: How it talks (goal, tone, rules, sales habits, reply length) · What it avoids · When to hand over.
  * - **Fixed answers** and **Sales playbook**, each by the drawn three lists. **Memory**: To review · In use · Settings —
- *   learning itself is not built, so the lists stay empty; the two switches are kept. **Tools** (2027-01-02): ToolsTab.
+ *   learning itself is not built, so the lists stay empty; the two switches are kept. **Tools** (2027-01-02): ToolsTab. **Exam** (2027-01-03): ExamTab.
  * The Test chat is TestChat.tsx.
  * Everything saves together (lead_save_ai), and a brand whose agent is saved drafts in the Inbox (copilot). Kept from
  * before though not drawn: a figure the portal has no source for reads "—" (uses, share, replied after).
@@ -37,7 +38,7 @@ type Draft = {
   /** v3 § 5 (mig 20261110230000): Memory's lines, the suggestions decided. */
   memory: MemoryLine[]; sugg: Record<string, 'used' | 'dismissed'>
 }
-type Tab = 'how' | 'answers' | 'play' | 'mem' | 'tools'
+type Tab = 'how' | 'answers' | 'play' | 'mem' | 'tools' | 'exam'
 const TAB_OF: Record<string, Tab> = { how: 'how', behaviour: 'how', answers: 'answers', ans: 'answers', playbook: 'play', play: 'play', memory: 'mem', mem: 'mem', tools: 'tools' }
 const draftOf = (m: AgentMore | undefined, p: Persona | undefined): Draft => ({
   settings: settingsOf(m?.settings, p?.goal ?? ''),
@@ -79,6 +80,8 @@ export default function AgentView({ personas, more, connected, ready, canManage,
   const [copyOpen, setCopyOpen] = useState(false)
   const [copied, setCopied] = useState('')
   const [testOpen, setTestOpen] = useState(false)
+  // Once opened it stays, out of sight on the other tabs: an exam goes on.
+  const [examOpen, setExamOpen] = useState(false)
   const [error, setError] = useState('')
   const [busy, start] = useTransition()
   const dis = !canManage
@@ -147,6 +150,7 @@ export default function AgentView({ personas, more, connected, ready, canManage,
     { id: 'play', label: 'Sales playbook', count: String(d.playbook.filter(p => p.active).length) },
     { id: 'mem', label: 'Memory', count: review ? `${review} new` : '', rust: review > 0 },
     { id: 'tools', label: 'Tools', count: String(TOOLS.filter(t => !d.settings.toolsOff.includes(t.id)).length) },
+    { id: 'exam', label: 'Exam', count: '' },
   ]
 
   return (
@@ -168,7 +172,7 @@ export default function AgentView({ personas, more, connected, ready, canManage,
           </div>
           <div className={a.tabs} role="tablist" aria-label="AI Agent">
             {tabs.map(x => (
-              <button key={x.id} type="button" role="tab" className={a.tab} aria-selected={tab === x.id} onClick={() => setTab(x.id)}>
+              <button key={x.id} type="button" role="tab" className={a.tab} aria-selected={tab === x.id} onClick={() => { setTab(x.id); if (x.id === 'exam') setExamOpen(true) }}>
                 {x.label}{x.count ? <span className={a.tabN} data-rust={x.rust || undefined}>{x.count}</span> : null}
               </button>
             ))}
@@ -204,6 +208,7 @@ export default function AgentView({ personas, more, connected, ready, canManage,
             <ToolsTab brandId={brandId} brandName={persona?.brandName ?? ''} reads={toolReads[brandId] ?? null} book={book} settings={d.settings} canManage={canManage}
               onSettings={setS} onBring={(part, body) => set(x => broughtBack(x, part, body, newId))} onOpen={() => { if (added.current) { added.current = false; router.refresh() } }} />
           ) : null}
+          {examOpen ? <div hidden={tab !== 'exam'}><ExamTab key={brandId} brandId={brandId} brandName={persona?.brandName ?? ''} spend={book?.spend ?? null} canManage={canManage && ready} unsaved={dirty} /></div> : null}
         </div>
       </section>
       {testOpen ? (

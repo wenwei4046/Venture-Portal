@@ -9,6 +9,8 @@ const act = vi.hoisted(() => ({ saveAgent: vi.fn(async (): Promise<{ ok: true; d
 vi.mock('@/lib/leads/actions', () => ({ ...act, saveAgentPersona: vi.fn(async () => ({ ok: true, data: null })), tryAgent: vi.fn(async () => ({ ok: true, data: { reply: 'The old way', used: [], handoff: false, note: '' } })) }))
 const turns = vi.hoisted(() => ({ tryTurn: vi.fn(), readVersion: vi.fn(), tickGap: vi.fn() }))
 vi.mock('@/lib/leads/turn-actions', () => turns)
+const exams = vi.hoisted(() => Object.fromEntries(['openExams', 'readExam', 'startExam', 'stepExam', 'stopExam', 'lookOver', 'markReply', 'readExamReply', 'readQuestion', 'saveQuestion', 'takeOut'].map(n => [n, vi.fn()])))
+vi.mock('@/lib/leads/exam-actions', () => exams)
 
 const pic = vi.hoisted(() => ({ shrink: vi.fn() }))
 vi.mock('@/lib/leads/turn/shrink', () => pic)
@@ -70,9 +72,9 @@ describe('AI Agent › a box says how much it holds, and nothing is cut', () => 
 
 // 2027-01-02: what the AI has to know it looks up, so Knowledge and the Data Center went.
 describe('AI Agent › its tabs', () => {
-  it('are these five; a link to Knowledge opens the first; nothing of it is saved', async () => {
+  it('are these six; a link to Knowledge opens the first; nothing of it is saved', async () => {
     render(<AgentView personas={[persona('b1', '2990s')]} more={{ b1: more({ toneNote: 'Kind', avoid: ['No other brands', 'Price from the files only'], infoOff: ['k1'] }) }} connected ready canManage initialTab="know" />)
-    expect(screen.getAllByRole('tab').map(t => [t.textContent, t.getAttribute('aria-selected')])).toEqual([['How it replies', 'true'], ['Fixed answers0', 'false'], ['Sales playbook0', 'false'], ['Memory', 'false'], ['Tools6', 'false']])
+    expect(screen.getAllByRole('tab').map(t => [t.textContent, t.getAttribute('aria-selected')])).toEqual([['How it replies', 'true'], ['Fixed answers0', 'false'], ['Sales playbook0', 'false'], ['Memory', 'false'], ['Tools6', 'false'], ['Exam', 'false']])
     type(TONE, 'Warm')
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(act.saveAgent).toHaveBeenCalledTimes(1))
@@ -245,6 +247,26 @@ describe('AI Agent › Test, with the look-ups', () => {
   })
 })
 
+describe('AI Agent › Exam', () => {
+  it('is read when somebody opens it, goes on behind the other tabs, and is another brand’s on the other', async () => {
+    exams.openExams.mockResolvedValue({ ok: true, data: { questions: [], exams: [], today: {}, now: {} } })
+    show()
+    expect(exams.openExams).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('tab', { name: 'Exam' }))
+    await screen.findByText('There are no questions yet.')
+    expect(exams.openExams.mock.calls).toEqual([['b1']])
+    fireEvent.click(screen.getByRole('tab', { name: 'Memory' }))
+    expect(screen.getByText('There are no questions yet.').closest('[hidden]')).toBeTruthy()
+  })
+  it('says that what the page holds and nobody saved is not in it', async () => {
+    exams.openExams.mockResolvedValue({ ok: true, data: { questions: [], exams: [], today: {}, now: {} } })
+    show()
+    type('What your team calls it', 'Nino')
+    fireEvent.click(screen.getByRole('tab', { name: 'Exam' }))
+    expect(await screen.findByText(/An exam is sat by the saved rules/)).toBeTruthy()
+  })
+})
+
 describe('AI Agent › Test, as somebody who came from an ad', () => {
   it('offers this brand’s ads that say what they sell; picked, each message says which, and the chat begins again', async () => {
     turns.tryTurn.mockResolvedValue({ ok: true, data: tried() })
@@ -339,7 +361,7 @@ describe('AI Agent › Tools › Replies', () => {
     fireEvent.change(box, { target: { value: '35 dollars' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(act.saveAgent).toHaveBeenCalledTimes(1))
-    expect((act.saveAgent.mock.calls[0] as unknown as [string, { settings: { spend: object } }])[1].settings.spend).toEqual({ day: 35, month: 600, learn: 150 })
+    expect((act.saveAgent.mock.calls[0] as unknown as [string, { settings: { spend: object } }])[1].settings.spend).toEqual({ day: 35, month: 600, learn: 150, exam: 100 })
   })
   it('lists what is missing for whoever can fill it in, and ticks a line', async () => {
     turns.tickGap.mockResolvedValueOnce({ ok: true, data: null }).mockResolvedValueOnce({ ok: false, reason: 'The line was not changed. Please try again.' })

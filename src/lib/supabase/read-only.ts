@@ -70,6 +70,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'member_memo_reads', 'member_sub_department_requests', 'member_waiting_form', 'member_waiting_transfer', 'next_staff_code',
   // Payments › Payment request: a member claim's invoice (mig 20261029160000) — STABLE, reading only.
   'finance_member_claim_invoice',
+  // …how many requests wait for Finance, the number beside Payment request (mig 20270103060000): STABLE.
+  'finance_requests_waiting',
   // …and the staff's own requests (mig 20261029180000): the window's lists, one's own, a file's path, Finance's list — STABLE.
   'payment_request_context', 'my_payment_requests', 'payment_request_file', 'payment_requests_for_finance',
   // …a department's approver's (mig 20261029200000): their department's requests, the number waiting — STABLE.
@@ -210,7 +212,7 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   // HR › Attendance (mig 20261015030200; att_file, the file a short link is made for — mig 20261015200000):
   'att_config', 'att_month', 'att_requests_list', 'att_ledger', 'att_register', 'att_file',
   // Lead View (mig 20261016300200):
-  'lead_config', 'lead_inbox', 'lead_inbox_ads', 'lead_inbox_more', 'lead_inbox_totals', 'lead_my_unread_marks', 'lead_agent_brands', 'lead_outlets', 'lead_team', 'lead_staff_directory', 'lead_rule_of', 'lead_ad_posts', 'lead_ad_products', 'lead_labels', 'lead_thread', 'lead_list', 'lead_leads', 'lead_info', 'lead_business_hours', 'lead_reply_rules', 'lead_follow_up_settings', 'lead_library', 'lead_pages', 'lead_leave', 'lead_ai_dismissed', 'lead_ai_more', 'lead_ai_catalogue', 'lead_ai_open', 'lead_ai_earlier', 'lead_ai_corrections', 'lead_flows', 'lead_auto_categories', 'lead_personas',
+  'lead_config', 'lead_inbox', 'lead_inbox_ads', 'lead_inbox_more', 'lead_inbox_totals', 'lead_my_unread_marks', 'lead_agent_brands', 'lead_outlets', 'lead_team', 'lead_staff_directory', 'lead_rule_of', 'lead_ad_posts', 'lead_ad_products', 'lead_exam', 'lead_labels', 'lead_thread', 'lead_list', 'lead_leads', 'lead_info', 'lead_business_hours', 'lead_reply_rules', 'lead_follow_up_settings', 'lead_library', 'lead_pages', 'lead_leave', 'lead_ai_dismissed', 'lead_ai_more', 'lead_ai_catalogue', 'lead_ai_open', 'lead_ai_earlier', 'lead_ai_corrections', 'lead_flows', 'lead_auto_categories', 'lead_personas',
   'lead_campaigns', 'lead_campaign_audience', 'lead_consent', 'lead_insight_more', 'lead_ads', 'lead_visits', 'lead_overview',
   // …its Calendar (mig 20270106100000):
   'lead_booking_places', 'lead_calendar',

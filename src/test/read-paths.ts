@@ -32,10 +32,10 @@ export const GUARDS: Readonly<Record<string, Gate>> = {
     { wants: ['revenue.view:own'], text: 'canAccessRevenue(user) — the sidebar’s Revenue sub-departments (listSubDepartments)' },
   'src/components/layout/BottomTabBar.tsx#BottomTabBar':
     { wants: ['approvals.view', ...APPROVE], text: 'canApprove(viewer) — the phone’s approvals badge' },
-  // 2026-11-03 — the Finance sidebar's count on Payment request: the page's own read (readPaymentRequests), made only
-  // for an account the page opens for. It answers null otherwise rather than redirect: the sidebar draws on every page.
-  'src/app/(portal)/payments/requests/waiting-count.ts#waitingRequestCount':
-    { wants: ['treasury.view'], text: 'canAccessTreasury(user) with Payment request’s tab open — the sidebar’s count on Payment request' },
+  // 2027-01-02 — the number beside Payment request, asked from the browser: only where the menu draws that row (fin-nav.ts:
+  // canAccessTreasury, the page's tab open).
+  'src/components/layout/FinSidebar.tsx#useWaitingRequests':
+    { wants: ['treasury.view'], text: 'the menu’s Payment request row — canAccessTreasury(user) with the page’s tab open' },
   // 2026-10-17 — the Principal's own view opens the Finance app with an Approvals tab: its badge is read only
   // where the tab is drawn — the sidebar's Approvals row, `canApprove` and its page's tabs.
   'src/app/(fin-app)/fin-app/layout.tsx#FinAppLayout':
@@ -196,6 +196,9 @@ export const INVOKER_READS: Readonly<Record<string, readonly string[]>> = {
   crm_messages_since: ['crm_messages'],
   crm_events_since: ['crm_events'],
   crm_contacts_seen: ['crm_contacts'],
+  // The number beside Payment request (mig 20270103060000): the payrolls and their vouchers under their own row policies; the
+  // claims and the staff's requests through claim_payment_queue() and payment_requests_for_finance(), which ask for the treasury.
+  finance_requests_waiting: ['payment_vouchers', 'payroll_payment_requests'],
   // Everything but the chats, in one question (mig 20270103050000): each list under its own table's row policies.
   crm_rest: [
     'crm_ad_assign', 'crm_ad_names', 'crm_appointments', 'crm_auto_replies', 'crm_contact_labels', 'crm_contact_prefs', 'crm_contact_shares', 'crm_events',
@@ -492,7 +495,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'att_file', 'att_remind',
   // Lead View (mig 20261016300200): each asks has_any_action(leads.*).
   'lead_config', 'lead_inbox', 'lead_inbox_ads', 'lead_inbox_more', 'lead_inbox_totals', 'lead_sync_unread', 'lead_sync_check', 'lead_sync_chat', 'lead_thread', 'lead_list', 'lead_reply', 'lead_simulate', 'lead_save_card',
-  'lead_handoff', 'lead_set_outcome', 'lead_leads', 'lead_set_stage', 'lead_info', 'lead_save_info', 'lead_business_hours', 'lead_save_hours', 'lead_save_template', 'lead_reply_rules', 'lead_save_reply_rules', 'lead_follow_up_settings', 'lead_save_follow_up', 'lead_follow_up_due', 'lead_follow_up_start', 'lead_follow_up_done', 'lead_library', 'lead_save_library_item', 'lead_remove_library_item', 'lead_ai_more', 'lead_ai_catalogue', 'lead_ai_open', 'lead_ai_keep', 'lead_photos', 'lead_photos_seen', 'lead_ad_products', 'lead_set_ad_products', 'lead_ai_earlier', 'lead_ai_memory_used', 'lead_ai_corrections', 'lead_save_ai', 'lead_ai_draft_kept', 'lead_pages', 'lead_connect_page', 'lead_set_page', 'lead_disconnect_page', 'lead_leave', 'lead_save_leave', 'lead_ai_dismissed', 'lead_ai_dismiss', 'lead_mark_lost', 'lead_reopen', 'lead_save_brand', 'lead_save_sales', 'lead_remove_sales',
+  'lead_handoff', 'lead_set_outcome', 'lead_leads', 'lead_set_stage', 'lead_info', 'lead_save_info', 'lead_business_hours', 'lead_save_hours', 'lead_save_template', 'lead_reply_rules', 'lead_save_reply_rules', 'lead_follow_up_settings', 'lead_save_follow_up', 'lead_follow_up_due', 'lead_follow_up_start', 'lead_follow_up_done', 'lead_library', 'lead_save_library_item', 'lead_remove_library_item', 'lead_ai_more', 'lead_ai_catalogue', 'lead_ai_open', 'lead_ai_keep', 'lead_photos', 'lead_photos_seen', 'lead_ad_products', 'lead_set_ad_products', 'lead_exam', 'lead_exam_question', 'lead_exam_run', 'lead_ai_earlier', 'lead_ai_memory_used', 'lead_ai_corrections', 'lead_save_ai', 'lead_ai_draft_kept', 'lead_pages', 'lead_connect_page', 'lead_set_page', 'lead_disconnect_page', 'lead_leave', 'lead_save_leave', 'lead_ai_dismissed', 'lead_ai_dismiss', 'lead_mark_lost', 'lead_reopen', 'lead_save_brand', 'lead_save_sales', 'lead_remove_sales',
   // …its Calendar (mig 20270106100000): the readers ask View, the three of a booking Edit, a showroom's hours Manage.
   'lead_booking_places', 'lead_calendar', 'lead_book', 'lead_booking_change', 'lead_booking_say', 'lead_save_calendar',
   'lead_flows', 'lead_save_flow', 'lead_remove_flow', 'lead_auto_categories', 'lead_save_auto_category', 'lead_remove_auto_category',

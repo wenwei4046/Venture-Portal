@@ -53,13 +53,13 @@ describe('versions', () => {
     expect(same(r, rules({ memory: [line('m1', 'fixed'), line('m2', 'collected', { body: 'other' })] }))).toEqual(['lessons'])
     expect(same(r, rules({ memory: [line('m1', 'fixed', { chats: 99 }), line('m2', 'collected', { chats: 99 }), line('m9', 'collected', { status: 'review' })] }))).toEqual([])
     expect(same(r, rules({ settings: { ...r.settings, toolsOff: ['get_promotions'] } }))).toEqual(['tools'])
-    expect(same(r, rules({ settings: { ...r.settings, internalName: 'Nino', lookUp: false, spend: { day: 1, month: 1, learn: 1 } } }))).toEqual([])
+    expect(same(r, rules({ settings: { ...r.settings, internalName: 'Nino', lookUp: false, spend: { day: 1, month: 1, learn: 1, exam: 100 } } }))).toEqual([])
     expect(same(r, rules({ persona: { ...persona, updatedAt: 'later', mode: 'off' } }))).toEqual([])
     expect(JSON.stringify(partsOf(r, 'a', 'low').model)).not.toBe(JSON.stringify(partsOf(r, 'b', 'low').model))
   })
   it('an old one comes back to the page, a deleted line as a new one; what is not its own stays', () => {
     const old = JSON.parse(JSON.stringify(partsOf(rules({ answers: [{ id: 'a1', question: 'Q', answer: 'old' }, { id: 'a0', question: 'Gone', answer: 'G' }], memory: [line('m1', 'fixed', { body: 'was' }), line('m0', 'fixed')] }), 'm', 'low').rules)) as RulesBody
-    const now = { settings: { ...DEFAULT_SETTINGS, goal: 'new', internalName: 'Nino', toolsOff: ['get_campaigns'], spend: { day: 5, month: 50, learn: 5 } }, answers: [{ id: 'a1', question: 'Q', answer: 'new', source: 'Mei' }], playbook: [], memory: [line('m1', 'fixed'), line('m2', 'collected')], other: 7 }
+    const now = { settings: { ...DEFAULT_SETTINGS, goal: 'new', internalName: 'Nino', toolsOff: ['get_campaigns'], spend: { day: 5, month: 50, learn: 5, exam: 100 } }, answers: [{ id: 'a1', question: 'Q', answer: 'new', source: 'Mei' }], playbook: [], memory: [line('m1', 'fixed'), line('m2', 'collected')], other: 7 }
     let n = 0
     const b = broughtBack(now, 'rules', old, () => `new-${++n}`)
     expect([b.settings.goal, b.settings.internalName, b.settings.toolsOff, b.settings.spend.day, b.other]).toEqual(['Come and try it', 'Nino', ['get_campaigns'], 5, 7])

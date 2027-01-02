@@ -7954,6 +7954,7 @@ export type Database = {
           size_bytes: number
         }[]
       }
+      finance_requests_waiting: { Args: { p_payroll: boolean }; Returns: number }
       finance_return_member_claim: {
         Args: { p_claim: string; p_reason: string }
         Returns: undefined
