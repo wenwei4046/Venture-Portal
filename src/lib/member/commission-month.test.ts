@@ -4,12 +4,13 @@ import { filteredRows, type Row } from "@/test/filtered-rows";
 import { recordingSupabase } from "@/test/recording-supabase";
 
 // A sub-department's month is worked out when something it is made of changed, not at every opening (2027-01-02, PR 7c of the
-// database's lightening). The engine is the real one, over two bills of a leader's team; the two functions of mig
-// 20270103080000 are stood in for (tests/member-sql/validate-commission-month-kept.mjs holds them).
+// database's lightening). The engine is the real one, over two bills of a leader's team; what the database says of the month
+// comes with the rest of My income (incomeFacts) and is stood in for (tests/member-sql/validate-commission-month-kept.mjs and
+// validate-today-asks-less.mjs hold the functions).
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 
-import { COMMISSION_TABLES, earnedInMonth, liveWorkbench } from "./commission-month";
+import { COMMISSION_FUNCTIONS, COMMISSION_TABLES, earnedInMonth, incomeFacts, liveWorkbench } from "./commission-month";
 import { earnedBy } from "./income";
 
 const SUB = "sub", MONTH = "2026-09-01", SELLER = "seller", LEADER = "leader", STRANGER = "stranger";
@@ -38,7 +39,11 @@ const tables = (): Record<string, Row[]> => ({
   hr_staff_costs: [{ id: SELLER, employee_name: "A Seller" }, { id: LEADER, employee_name: "A Leader" }],
 });
 
-let broken = "", rows = tables(), says: { data?: unknown; error?: { message: string } } = {}, asked: string[], kept: Record<string, unknown>[];
+type Said = Parameters<typeof earnedInMonth>[4];
+const STAMPED: Said = { stamp: "how it stood", tables: ["what", "it", "read"] };
+let broken = "", rows = tables(), says: Said, asked: string[], kept: Record<string, unknown>[];
+/** As loadMemberIncome asks: with what the database said of the month beforehand. */
+const earned = (db: SupabaseClient, staff: string) => earnedInMonth(db, SUB, MONTH, staff, says);
 function server(): SupabaseClient {
   const r = recordingSupabase(
     ({ table, chain, single }) => {
@@ -51,13 +56,13 @@ function server(): SupabaseClient {
     (fn, args) => {
       asked.push(fn);
       if (fn === "commission_month_keep") kept.push(args as Record<string, unknown>);
-      return fn === "commission_month_kept" ? says : {};
+      return {};
     });
   return r.client as unknown as SupabaseClient;
 }
 const engine = async (staff: string) => earnedBy((await liveWorkbench(server(), SUB, MONTH))!.people.find(p => p.staffId === staff) ?? null);
 
-beforeEach(() => { broken = ""; rows = tables(); says = { data: { stamp: "how it stood", tables: ["what", "it", "read"] } }; asked = []; kept = []; vi.stubEnv("NEXT_PUBLIC_APP_VERSION", "dpl_A"); });
+beforeEach(() => { broken = ""; rows = tables(); says = STAMPED; asked = []; kept = []; vi.stubEnv("NEXT_PUBLIC_APP_VERSION", "dpl_A"); });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 describe("a month's commission, kept", () => {
@@ -65,8 +70,8 @@ describe("a month's commission, kept", () => {
     const seller = await engine(SELLER), leader = await engine(LEADER);
     expect([seller.commission, leader.override > 0, seller.bills.length]).toEqual([266.67, true, 2]);
     asked = [];
-    expect(await earnedInMonth(server(), SUB, MONTH, SELLER)).toEqual(seller);
-    expect([asked[0], asked.at(-1)]).toEqual(["commission_month_kept", "commission_month_keep"]);
+    expect(await earned(server(), SELLER)).toEqual(seller);
+    expect(asked.at(-1)).toBe("commission_month_keep");
     expect(kept).toEqual([{ p_sub_department: SUB, p_month: MONTH, p_stamp: "how it stood", p_tables: ["what", "it", "read"], p_people: { [SELLER]: seller, [LEADER]: leader } }]);
   });
 
@@ -74,35 +79,33 @@ describe("a month's commission, kept", () => {
     const seller = await engine(SELLER);
     asked = [];
     // As it comes back from the database: JSON, and one person's part.
-    says = { data: { kept: { one: JSON.parse(JSON.stringify(seller)) } } };
-    expect(await earnedInMonth(server(), SUB, MONTH, SELLER)).toEqual(seller);
-    expect(asked).toEqual(["commission_month_kept"]);
+    says = { kept: { one: JSON.parse(JSON.stringify(seller)) } };
+    expect(await earned(server(), SELLER)).toEqual(seller);
+    expect(asked).toEqual([]);
   });
 
   it("somebody with no part in the month earns nothing, kept or not", async () => {
-    const nothing = await earnedInMonth(server(), SUB, MONTH, STRANGER);
+    const nothing = await earned(server(), STRANGER);
     expect(nothing).toMatchObject({ state: "live", commission: 0, bills: [], overrides: [] });
-    says = { data: { kept: { one: null } } };
-    expect(await earnedInMonth(server(), SUB, MONTH, STRANGER)).toEqual(nothing);
+    says = { kept: { one: null } };
+    expect(await earned(server(), STRANGER)).toEqual(nothing);
   });
 
   it("a month nobody has imported is none, and kept as none", async () => {
     rows.sales_import_batches = [];
-    expect(await earnedInMonth(server(), SUB, MONTH, SELLER)).toBeNull();
+    expect(await earned(server(), SELLER)).toBeNull();
     expect(kept).toMatchObject([{ p_stamp: "how it stood", p_people: null }]);
-    says = { data: { kept: null } };
-    expect(await earnedInMonth(server(), SUB, MONTH, SELLER)).toBeNull();
+    says = { kept: null };
+    expect(await earned(server(), SELLER)).toBeNull();
   });
 
   it.each([
-    ["the database cannot say", { error: { message: "canceling statement due to statement timeout" } }],
-    ["it is older than the app", { error: { message: "Could not find the function public.commission_month_kept" } }],
-    ["nothing may be kept", { data: {} }],
+    ["the database did not say", undefined],
+    ["nothing may be kept", {}],
   ])("%s: worked out, as ever, and not kept", async (_name, answer) => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
     const seller = await engine(SELLER);
     says = answer;
-    expect(await earnedInMonth(server(), SUB, MONTH, SELLER)).toEqual(seller);
+    expect(await earned(server(), SELLER)).toEqual(seller);
     expect(kept).toEqual([]);
   });
 
@@ -111,36 +114,86 @@ describe("a month's commission, kept", () => {
     const list = COMMISSION_TABLES as unknown as string[], at = list.indexOf("comm_rank_defs");
     list.splice(at, 1);
     try {
-      expect((await earnedInMonth(server(), SUB, MONTH, SELLER))?.commission).toBe(266.67);
+      expect((await earned(server(), SELLER))?.commission).toBe(266.67);
       expect([kept, log.mock.calls.flat().join(" ")]).toEqual([[], expect.stringContaining("the engine reads comm_rank_defs")]);
     } finally { list.splice(at, 0, "comm_rank_defs"); }
   });
 
   it("a read that failed: whatever it made of the month is not kept, whichever read it was", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    await earnedInMonth(server(), SUB, MONTH, SELLER);
-    const reads = [...new Set(asked.filter(name => !name.startsWith("commission_month")))];
+    await earned(server(), SELLER);
+    const reads = [...new Set(asked.filter(name => name !== "commission_month_keep"))];
     expect(reads.length).toBeGreaterThan(20);
     const opened: string[] = [];
     for (broken of reads) {
       kept = [];
-      const earned = await earnedInMonth(server(), SUB, MONTH, SELLER).catch(() => null);
+      const all = await earned(server(), SELLER).catch(() => null);
       expect([broken, kept]).toEqual([broken, []]);
-      if (earned) opened.push(broken);
+      if (all) opened.push(broken);
     }
     // The one that says nothing of it (row-origins.ts › loadFeedFloor): the opening goes on as ever, the log says so, the next asks again.
     expect(opened).toEqual(["erp_feed_settings"]);
     expect(log.mock.calls.flat().join(" ")).toContain("a read of the month failed: it is not kept");
     broken = "";
-    await earnedInMonth(server(), SUB, MONTH, SELLER);
+    await earned(server(), SELLER);
     expect(kept).toHaveLength(1);
   });
+});
 
-  it("says which build asks: another works the month out itself", async () => {
-    const db = server(), rpc = vi.spyOn(db, "rpc");
-    await earnedInMonth(db, SUB, MONTH, SELLER);
+describe("what stands beside the engine, in one question", () => {
+  it("names the month, the person, the tables and which build asks: another build works the month out itself", async () => {
+    const asks: unknown[] = [], facts = { firstPaid: null, kept: {} };
+    const db = { rpc: async (...ask: unknown[]) => { asks.push(ask); return { data: facts, error: null }; } } as unknown as SupabaseClient;
+    expect(await incomeFacts(db, SUB, MONTH, SELLER)).toBe(facts);
     vi.stubEnv("NEXT_PUBLIC_APP_VERSION", undefined);
-    await earnedInMonth(db, SUB, MONTH, SELLER);
-    expect(rpc.mock.calls.filter(([fn]) => fn === "commission_month_kept").map(([, args]) => (args as { p_build: string }).p_build)).toEqual(["dpl_A", ""]);
+    await incomeFacts(db, SUB, MONTH, SELLER);
+    expect(asks).toEqual(["dpl_A", ""].map(p_build => ["member_income_facts", {
+      p_sub_department: SUB, p_month: MONTH, p_staff: SELLER, p_build, p_tables: [...COMMISSION_TABLES], p_functions: [...COMMISSION_FUNCTIONS],
+    }]));
+  });
+
+  it("not answered, there is no month to show: an error, never nothing earned", async () => {
+    const db = { rpc: async () => ({ data: null, error: { message: "canceling statement due to statement timeout" } }) } as unknown as SupabaseClient;
+    await expect(incomeFacts(db, SUB, MONTH, SELLER)).rejects.toThrow("canceling statement due to statement timeout");
+  });
+});
+
+// Every one of the busiest seconds of 2 January 2027 was this: the thirty reads of a month, asked in one moment, three times over for
+// somebody with a seat in three sub-departments.
+describe("the engine's reads take turns", () => {
+  /** A server whose every read takes a moment, counting how many are out at once. */
+  function slow() {
+    const out = { now: 0, most: 0, all: 0 };
+    const db = server(), from = db.from.bind(db);
+    const held = (query: object): object => new Proxy(query, { get: (it, key) => {
+      const value: unknown = Reflect.get(it, key, it);
+      if (key === "then") {
+        return (came: (answer: unknown) => unknown, threw: (error: unknown) => unknown) => {
+          out.all++;
+          out.most = Math.max(out.most, ++out.now);
+          setTimeout(() => { out.now--; (value as (...a: unknown[]) => unknown).call(it, came, threw); }, 1);
+        };
+      }
+      return typeof value === "function" ? (...args: unknown[]) => { const next: unknown = value.apply(it, args); return next && typeof next === "object" ? held(next) : next; } : value;
+    } });
+    return { out, db: { from: (table: string) => ({ select: (...args: unknown[]) => held((from(table).select as (...a: unknown[]) => object)(...args)) }), rpc: db.rpc.bind(db) } as unknown as SupabaseClient };
+  }
+
+  it("six at once and no more, whoever asks, and the same figures", async () => {
+    const seller = await engine(SELLER);
+    const one = slow(), two = slow();
+    const all = await Promise.all([earned(one.db, SELLER), earned(one.db, SELLER), earned(two.db, SELLER), liveWorkbench(two.db, SUB, MONTH)]);
+    expect(all.slice(0, 3)).toEqual([seller, seller, seller]);
+    expect(one.out.all + two.out.all).toBeGreaterThan(100);
+    expect(one.out.most + two.out.most).toBeGreaterThan(5);
+    expect(Math.max(one.out.most, two.out.most)).toBeLessThanOrEqual(6);
+  });
+
+  it("a read that failed hands its turn on: the next opening is not kept waiting", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    broken = "comm_schemes";
+    for (let i = 0; i < 8; i++) await earned(server(), SELLER).catch(() => null);
+    broken = "";
+    expect((await earned(server(), SELLER))?.commission).toBe(266.67);
   });
 });

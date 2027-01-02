@@ -1,17 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MemberReadContext } from "@/lib/member/types";
 import { openRequestOn, waitingOn, type ShareRequest } from "@/lib/member/share-requests";
 import { settleRead, type RevenueSource } from "../../source";
 
 /**
- * Share order's state (2026-10-21): the share requests the member sent and was sent — read with the app's open, again on
- * every pull and whenever a share notice reaches the bell (`signal`), never kept on the phone. A request sent, answered
- * or withdrawn here replaces itself in the list at once.
+ * Share order's state (2026-10-21): the share requests the member sent and was sent — brought by the app's open
+ * (`opened`, 2027-01-02; read here when it did not), read again on every pull and whenever a share notice reaches the bell
+ * (`signal`), never kept on the phone. A request sent, answered or withdrawn here replaces itself in the list at once.
  */
-export function useShareRequests({ source, on, context, staffId, gen, signal }: {
+export function useShareRequests({ source, opened, on, context, staffId, gen, signal }: {
   source: RevenueSource;
+  /** The member's own, as the page brought them (lib/member/opening.ts). */
+  opened?: ShareRequest[];
   /** The live app, ready to read (not the preview's demo). */
   on: boolean;
   /** View as: the viewed member's, read only. */
@@ -34,13 +36,16 @@ export function useShareRequests({ source, on, context, staffId, gen, signal }: 
   /** A request as it now stands, after a send, an answer or a withdrawal. */
   put: (r: ShareRequest) => void;
 } {
-  const [list, setList] = useState<ShareRequest[] | null>(null);
+  const [list, setList] = useState<ShareRequest[] | null>(opened ?? null);
   const [error, setError] = useState<string | null>(null);
   const staff = context?.staffId;
   const sub = context?.subDepartmentId;
 
+  const brought = useRef(!!opened && !staff);
   useEffect(() => {
     if (!on || !source.shareRequests) return;
+    // The open's own read is the page's; the next one is asked for here.
+    if (brought.current) { brought.current = false; if (!staff) return; }
     let live = true;
     void settleRead(source.shareRequests(staff && sub ? { staffId: staff, subDepartmentId: sub } : undefined)).then(res => {
       if (!live) return;
@@ -50,7 +55,14 @@ export function useShareRequests({ source, on, context, staffId, gen, signal }: 
   }, [on, source, staff, sub, gen, signal]);
 
   // Another member viewed (or none): their list is read afresh, never the last one's shown meanwhile.
-  useEffect(() => { setList(null); setError(null); }, [staff, sub]);
+  const whose = `${staff ?? ""}|${sub ?? ""}`;
+  const shown = useRef(whose);
+  useEffect(() => {
+    if (shown.current === whose) return;
+    shown.current = whose;
+    setList(null);
+    setError(null);
+  }, [whose]);
 
   const put = useCallback((r: ShareRequest) => {
     setList(current => {

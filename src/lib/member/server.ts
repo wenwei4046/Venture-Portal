@@ -14,7 +14,7 @@ import { isCompatibleGift, productImageUrl, quoteLineKey } from "./catalog";
 import { catalogueModelsOf, pricedCatalogueOf } from "./priced-catalogue";
 import { principalReadContext } from "./read-access";
 import { readDepartmentInsight, readInsightRange, readOrderBook, type DepartmentInsight, type MemberInsightRange, type MemberOrderBook } from "./order-book";
-import { earnedInMonth, liveWorkbench } from "./commission-month";
+import { earnedInMonth, incomeFacts, liveWorkbench, type IncomeFacts } from "./commission-month";
 import { closedIncome, type DepartmentIncome, type IncomeMonth, type IncomePast, type IncomePayLine, type MemberIncome, type OverrideFacts } from "./income";
 import { memberPay, salaryFromRow, salaryFromSchedule, taxModeOf, type PayrollRowFacts, type PaySalary } from "./income-pay";
 import { parseCloseSummary } from "@/lib/commission/closes";
@@ -266,8 +266,10 @@ function requestLabels(request: MemberRequest): MemberRequest {
  * 20261008160000) — 5 ms and 13 KB instead of 610 ms and 480 KB for the
  * Principal, which every open of the app used to wait for. The catalogue is
  * read on its own when the Quote needs it (`loadMemberCatalogue`).
+ *
+ * `asked`: a member's lite snapshot that came with the rest of the app's open, or why it did not (lib/member/opening.ts).
  */
-export async function loadMemberData(options: { lite?: boolean } = {}): Promise<MemberData> {
+export async function loadMemberData(options: { lite?: boolean; asked?: { snapshot?: MemberData; refused?: string } } = {}): Promise<MemberData> {
   const user = await getMemberUser();
   const principalView = !!user && isPrincipalAccount(user);
   const empty: MemberData = {
@@ -293,7 +295,8 @@ export async function loadMemberData(options: { lite?: boolean } = {}): Promise<
   };
   try {
     const client = await session("member_portal", principalView);
-    const data = await rpc<MemberData>(
+    if (options.asked?.refused) throw new Error(options.asked.refused);
+    const data = options.asked ? options.asked.snapshot : await rpc<MemberData>(
       client,
       principalView ? "member_principal_snapshot" : "member_data_snapshot",
       options.lite ? { p_full: false } : undefined,
@@ -486,6 +489,16 @@ export async function loadMemberInsightRange(
   });
 }
 
+/** The rows member_income_facts() hands over, as the payroll, the record and the close keep them. */
+type IncomePayrollRow = { period_month: string; status: string; commission_amount: number | string | null;
+  gross: number | string | null; net: number | string | null } & PayrollRowFacts;
+interface IncomeStaffRow {
+  basic_salary: number | string | null; hire_date: string | null; resignation_date: string | null; epf_category: string;
+  socso_category: string; pcb_category: string; children_count: number; is_epf_exempt: boolean; tax_mode: string | null;
+  withholding_rate: number | string | null;
+}
+type IncomeCloseRow = { closed_at: string; summary: unknown; statement: StatementDto | null; deferred_orders: { orderId: string }[] | null } & PayoutCloseRow;
+
 /**
  * My income (2026-10-05, user: 跟着 up to date … close 的时候就是 fix): the
  * member's month worked out by Comm Cal's own engine — `loadCommissionInput`
@@ -516,42 +529,23 @@ export async function loadMemberIncome(
     if (typeof staffId !== "string" || !staffId) throw new Error("This department is not available to your account.");
     const admin = adminClient() as unknown as SupabaseClient;
     const first = `${period}-01`;
+    const facts = await incomeFacts<IncomePayrollRow, IncomeStaffRow, IncomeCloseRow>(admin, subDepartmentId, first, staffId);
     // Payroll pays the month's commission from every sub-department at once, the fixed salary out of all of it:
     // started now, beside this sub-department's own engine.
-    const elsewhere = startRead(commissionElsewhere(admin, staffId, subDepartmentId, first));
-    const [cutover, closes, payroll, lines, staff, runs] = await Promise.all([
-      admin.from("comm_cutovers").select("first_paid_month").eq("sub_department_id", subDepartmentId).maybeSingle(),
-      admin.from("comm_salesperson_closes").select("closed_at, summary, statement, deferred_orders, staff_id, period_month, payout_parts")
-        .eq("sub_department_id", subDepartmentId).eq("period_month", first).eq("staff_id", staffId).is("reopened_at", null).maybeSingle(),
-      admin.from("hr_monthly_payroll").select("period_month, status, basic_salary, commission_amount, gross, net, statutory_allowance, "
-        + "non_statutory_allowance, ot_amount, deduction_amount, skbbk_amount, prorata_days_worked, prorata_days_in_month, "
-        + "epf_er, epf_ee, socso_er, socso_ee, eis_er, eis_ee, pcb, commission_adjustment_amount")
-        .eq("staff_id", staffId).order("period_month", { ascending: false }).limit(13),
-      admin.from("revenue_pay_lines").select("kind, description, amount, sort_order").eq("staff_id", staffId).eq("period_month", first).order("sort_order"),
-      admin.from("hr_staff_costs").select("basic_salary, hire_date, resignation_date, epf_category, socso_category, pcb_category, "
-        + "children_count, is_epf_exempt, tax_mode, withholding_rate").eq("id", staffId).maybeSingle(),
-      admin.from("payroll_runs").select("period_month, paid_at").not("paid_at", "is", null).order("period_month", { ascending: false }).limit(13),
-    ]);
-    for (const r of [cutover, closes, payroll, lines, staff, runs]) if (r.error) throw new Error(r.error.message);
-    const paidAt = new Map(((runs.data ?? []) as { period_month: string; paid_at: string }[]).map(r => [r.period_month.slice(0, 7), r.paid_at]));
-    const rows = (payroll.data ?? []) as unknown as ({ period_month: string; status: string; commission_amount: number | string | null;
-      gross: number | string | null; net: number | string | null } & PayrollRowFacts)[];
+    const elsewhere = startRead(commissionElsewhere(admin, staffId, first, facts));
+    const paidAt = new Map(facts.runs.map(r => [r.period_month.slice(0, 7), r.paid_at]));
+    const rows = facts.payroll;
     const num = (v: unknown) => (v === null || v === undefined || v === "" ? 0 : Number(v));
     const past: IncomePast[] = rows.filter(r => r.status !== "draft").map(r => ({
       period: r.period_month.slice(0, 7), status: r.status, basic: num(r.basic_salary), commission: num(r.commission_amount),
       gross: num(r.gross), net: num(r.net), paidOn: r.status === "paid" ? paidAt.get(r.period_month.slice(0, 7)) ?? null : null,
     }));
     const row = rows.find(r => r.period_month.slice(0, 7) === period);
-    const firstPaid = ((cutover.data as { first_paid_month: string } | null)?.first_paid_month ?? null)?.slice(0, 7) ?? null;
+    const firstPaid = facts.firstPaid?.slice(0, 7) ?? null;
     // Paid from the claim form, before the portal paid: the portal's own working, said as such.
     const byHand = firstPaid !== null && period < firstPaid;
-    const payLines: IncomePayLine[] = ((lines.data ?? []) as { kind: string; description: string | null; amount: number | string }[])
-      .map(l => ({ kind: l.kind, description: l.description ?? "", amount: num(l.amount) }));
-    const record = staff.data as {
-      basic_salary: number | string | null; hire_date: string | null; resignation_date: string | null; epf_category: string;
-      socso_category: string; pcb_category: string; children_count: number; is_epf_exempt: boolean; tax_mode: string | null;
-      withholding_rate: number | string | null;
-    } | null;
+    const payLines: IncomePayLine[] = facts.lines.map(l => ({ kind: l.kind, description: l.description ?? "", amount: num(l.amount) }));
+    const record = facts.staff;
     const extra = {
       period, payLines,
       // A month paid outside the portal has no salary here unless payroll kept one — never today's contract.
@@ -588,11 +582,7 @@ export async function loadMemberIncome(
       pay: null,
     });
 
-    const { data: scheme, error: schemeError } = await admin.from("comm_schemes")
-      .select("enable_kpi, enable_margin_incentive, margin_penalty_from, enable_override, enable_group_incentive")
-      .eq("sub_department_id", subDepartmentId).eq("is_active", true).is("effective_to", null).maybeSingle();
-    if (schemeError) throw new Error(schemeError.message);
-    const sw = (scheme ?? {}) as Record<string, boolean | string | null>;
+    const sw = facts.scheme ?? {};
     // The margin incentive from the margin switch's first month on (2026-11-27): a month before it pays none.
     const marginFrom = typeof sw.margin_penalty_from === "string" ? sw.margin_penalty_from.slice(0, 10) : null;
     const switches = {
@@ -601,7 +591,7 @@ export async function loadMemberIncome(
     };
 
     // Closed by HR: the close's own figures, fixed.
-    const close = closes.data as { closed_at: string; summary: unknown; statement: StatementDto | null; deferred_orders: { orderId: string }[] | null } & PayoutCloseRow | null;
+    const close = facts.close;
     if (close && !byHand) {
       const ov = (close.statement?.lines ?? []).filter(l => l.component === "override");
       const orderIds = [...new Set(ov.map(l => l.source_order_id).filter((v): v is string => !!v))];
@@ -630,7 +620,7 @@ export async function loadMemberIncome(
     }
 
     // Still open (or paid by hand): the engine's figure now, exactly as Comm Cal shows it.
-    const earned = await earnedInMonth(admin, subDepartmentId, first, staffId);
+    const earned = await earnedInMonth(admin, subDepartmentId, first, staffId, facts.kept[subDepartmentId]);
     if (!earned) return { month: await withPay(empty("none", "No bills have arrived for this month yet.")), past, cutover: firstPaid };
     const month: IncomeMonth = { ...extra, asOf: new Date().toISOString(), switches, ...earned };
     return { month: await withPay(byHand ? { ...month, state: "manual" } : month), past, cutover: firstPaid };
@@ -646,34 +636,14 @@ export async function loadMemberIncome(
  * that sub-department's engine now. Read with the service role, like the month
  * itself, only after `member_income_context` authorised the session.
  */
-async function commissionElsewhere(admin: SupabaseClient, staffId: string, subDepartmentId: string, first: string): Promise<{ amount: number; names: string[] }> {
-  const [y, m] = first.split("-").map(Number);
-  const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
-  const [closes, seats, directs] = await Promise.all([
-    admin.from("comm_salesperson_closes").select("sub_department_id, total_commission")
-      .eq("staff_id", staffId).eq("period_month", first).is("reopened_at", null).neq("sub_department_id", subDepartmentId),
-    admin.from("comm_hierarchy").select("comm_schemes!inner (sub_department_id, is_active, effective_to)")
-      .eq("staff_id", staffId).eq("comm_schemes.is_active", true).is("comm_schemes.effective_to", null)
-      .lte("effective_from", last).or(`effective_to.is.null,effective_to.gte.${first}`),
-    admin.from("comm_director_pay").select("comm_schemes!inner (sub_department_id, is_active, effective_to)")
-      .eq("staff_id", staffId).eq("comm_schemes.is_active", true).is("comm_schemes.effective_to", null),
-  ]);
-  for (const r of [closes, seats, directs]) if (r.error) throw new Error(r.error.message);
-  const closed = new Map<string, number>();
-  for (const c of (closes.data ?? []) as { sub_department_id: string; total_commission: number | string | null }[]) {
-    closed.set(c.sub_department_id, (closed.get(c.sub_department_id) ?? 0) + Number(c.total_commission ?? 0));
-  }
-  const schemeSubs = (rows: unknown[] | null) => (rows ?? []).map(r => (r as { comm_schemes: { sub_department_id: string } }).comm_schemes.sub_department_id);
-  const open = [...new Set([...schemeSubs(seats.data), ...schemeSubs(directs.data)])].filter(id => id !== subDepartmentId && !closed.has(id));
-  const live = await Promise.all(open.map(async id => [id, (await earnedInMonth(admin, id, first, staffId))?.commission ?? 0] as const));
-  const earned = [...closed.entries(), ...live].filter(([, amount]) => amount !== 0);
-  if (!earned.length) return { amount: 0, names: [] };
-  const { data: subs, error } = await admin.from("comm_sub_departments").select("id, name").in("id", earned.map(([id]) => id));
-  if (error) throw new Error(error.message);
-  const name = new Map(((subs ?? []) as { id: string; name: string }[]).map(s => [s.id, s.name]));
+async function commissionElsewhere(admin: SupabaseClient, staffId: string, first: string,
+  facts: Pick<IncomeFacts<unknown, unknown, unknown>, "closedElsewhere" | "liveElsewhere" | "kept">): Promise<{ amount: number; names: string[] }> {
+  const live = await Promise.all(facts.liveElsewhere.map(async ({ sub, name }) =>
+    ({ name, amount: (await earnedInMonth(admin, sub, first, staffId, facts.kept[sub]))?.commission ?? 0 })));
+  const earned = [...facts.closedElsewhere.map(c => ({ name: c.name, amount: Number(c.amount ?? 0) })), ...live].filter(e => e.amount !== 0);
   return {
-    amount: Math.round(earned.reduce((a, [, amount]) => a + amount, 0) * 100) / 100,
-    names: earned.map(([id]) => name.get(id) ?? "Another department"),
+    amount: Math.round(earned.reduce((a, e) => a + e.amount, 0) * 100) / 100,
+    names: earned.map(e => e.name ?? "Another department"),
   };
 }
 
