@@ -38,6 +38,7 @@ export default function BookingCard({ b, now, canEdit, head = true, more, onChan
   const live = isLive(b), rows: [string, string][] = [
     ['To see', seeWords(b)], ['People', b.people ? String(b.people) : ''], ['For the showroom', b.note],
     ...(head ? [['Phone', b.phone ? formatPhone(b.phone) : 'None yet'] as [string, string]] : []),
+    ['Visit', b.logged ? 'Logged by the showroom' : ''],
     ['Booked by', [BY_LABEL[b.by], b.by === 'ai' ? '' : b.byName, whenWords(b.createdAt)].filter(Boolean).join(' · ')],
   ]
   return (
@@ -65,7 +66,7 @@ export default function BookingCard({ b, now, canEdit, head = true, more, onChan
           ) : null}
           {canEdit && live && !isOver(b, now) ? <button type="button" className={`${u.ghost} ${s.act}`} onClick={onChange} disabled={busy}>Change</button> : null}
           {canEdit && live ? <button type="button" className={`${u.ghost} ${s.act}`} onClick={() => setAsking(true)} disabled={busy}>Cancel</button> : null}
-          {canEdit && !live && !(b.state === 'cancelled' && isOver(b, now)) ? <button type="button" className={`${u.ghost} ${s.act}`} onClick={() => say('booked')} disabled={busy}>Undo</button> : null}
+          {canEdit && !live && !b.logged && !(b.state === 'cancelled' && isOver(b, now)) ? <button type="button" className={`${u.ghost} ${s.act}`} onClick={() => say('booked')} disabled={busy}>Undo</button> : null}
           {more}
         </div>
       )}

@@ -74,6 +74,14 @@ export async function setLogVoice(branch: string, on: boolean): Promise<SetupDon
   revalidatePath('/marketing/showroom')
   return { ok: true }
 }
+/** Who is booked, on its link or not; and whether its salespeople add one there. */
+export async function setLogCalendar(branch: string, on: boolean, adds: boolean): Promise<SetupDone> {
+  await requireActionOn('/marketing/showroom', 'marketing', 'manage')
+  const { error } = await (await client()).rpc('showroom_log_calendar_set', { p_branch: String(branch), p_on: on === true, p_adds: adds === true })
+  if (error) return { ok: false, reason: words(error) }
+  revalidatePath('/marketing/showroom')
+  return { ok: true }
+}
 export async function saveLogStaff(p: { id: string | null; branch: string; name: string; active: boolean }): Promise<SetupDone> {
   await requireActionOn('/marketing/showroom', 'marketing', 'manage')
   const { error } = await (await client()).rpc('showroom_log_staff_save', 

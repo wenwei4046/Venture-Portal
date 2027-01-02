@@ -173,6 +173,14 @@ function Link({ shop, perf, acts, busy, run, say, keep, onGone }: Part & { perf:
         ) : null}
         {shop.mayDrop ? <Do icon="trash" label={`Delete ${shop.name}`} disabled={busy} onClick={() => { if (window.confirm(`Delete ${shop.name}? Its link and its form go with it.`)) run(() => acts.dropLogShop(shop.id), onGone) }} /> : null}
       </div>
+      {on ? (
+        <div className={s.counted} role="group" aria-label="Calendar">
+          <span><Icon name="cal" />Calendar</span>
+          <Switch on={shop.calendar} busy={busy} label="Who is booked, on the link" onFlip={() => run(() => acts.setLogCalendar(shop.id, !shop.calendar, shop.adds), () => say(shop.calendar ? 'The calendar is off the link' : 'Who is booked is on the link now'))} />
+          {shop.calendar ? <Switch on={shop.adds} busy={busy} label="Salespeople add bookings" words="Salespeople add bookings" onFlip={() => run(() => acts.setLogCalendar(shop.id, true, !shop.adds), () => say(shop.adds ? 'They add none from now on' : 'They can add bookings now'))} /> : null}
+          {shop.calendar && !shop.taking ? <small>Lead View › Calendar takes no bookings for it yet</small> : null}
+        </div>
+      ) : null}
       <div className={s.counts}>
         <CountedIn shop={shop.id} name={shop.name} perf={perf} now={now} busy={busy} onPick={pick} />
         {moved ? <><Do dark icon="check" label="Save" disabled={busy} onClick={connect} /><Do icon="x" label="Cancel" onClick={() => pick(null)} /></> : null}

@@ -3,13 +3,13 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type { Setup, SetupShop } from '@/lib/showroom-log/admin'
 import { SECTIONS, showroomFields, showroomWhys } from '@/test/showroom-fields'
 
-const calls = vi.hoisted(() => Object.fromEntries(['nameLogLink', 'setLogShop', 'saveLogStaff', 'saveLogProduct', 'showLogGood', 'addLogShop', 'nameLogShop', 'dropLogShop', 'saveLogField', 'orderLogFields', 'dropLogField', 'readLogCustomers', 'connectLogShop', 'dropLogStaff', 'dropLogProduct', 'saveLogSections', 'setLogVoice'].map(n => [n, vi.fn()])))
+const calls = vi.hoisted(() => Object.fromEntries(['nameLogLink', 'setLogCalendar', 'setLogShop', 'saveLogStaff', 'saveLogProduct', 'showLogGood', 'addLogShop', 'nameLogShop', 'dropLogShop', 'saveLogField', 'orderLogFields', 'dropLogField', 'readLogCustomers', 'connectLogShop', 'dropLogStaff', 'dropLogProduct', 'saveLogSections', 'setLogVoice'].map(n => [n, vi.fn()])))
 vi.mock('@/lib/showroom-log/admin-actions', () => calls)
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/marketing/showroom', useSearchParams: () => new URLSearchParams() }))
 import ShowroomSetup from './ShowroomSetup'
 
 const shop = (id: string, name: string, brand: string, more: Partial<SetupShop> = {}): SetupShop => ({
-  id, name, brand, branch: id, sections: SECTIONS, sheet: true, mayDrop: false, voice: false, log: 'link', slug: `at-${id.toLowerCase()}`, staff: [], products: [], ...more,
+  id, name, brand, branch: id, sections: SECTIONS, sheet: true, mayDrop: false, voice: false, calendar: false, adds: false, taking: true, log: 'link', slug: `at-${id.toLowerCase()}`, staff: [], products: [], ...more,
   fields: showroomFields(["2990's"]).flatMap(x => (x.key === 'status' ? [x, ...showroomWhys()] : [x])).map(x => ({ ...x, id: `${id}-${x.key}`, built: true, active: true, gone: false, answered: false })) })
 const setup: Setup = { perf: { brands: [{ code: '2990', name: '2990 Home' }, { code: 'CAR', name: 'Carres' }, { code: 'DC', name: 'Dreamcrafter' }], branches: [{ id: 'CKJ', name: 'Kelana Jaya', brand: 'CAR' }, { id: 'PJ', name: 'Petaling Jaya', brand: '2990' }] },
   brands: [{ id: 'm', name: '2990s mini', outlets: [], perf: '2990' }, { id: '29', name: '2990s', outlets: ['2990s Puchong'], perf: '2990' }, { id: 'ca', name: 'Carres', outlets: [], perf: 'CAR' }], shops: [
@@ -229,5 +229,24 @@ describe('Marketing › Showroom Link', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Voice' }))
     await waitFor(() => expect(calls.setLogVoice).toHaveBeenCalledWith('CKJ', true))
     expect(await screen.findByText('Why can be said aloud now')).toBeInTheDocument()
+  })
+  it('puts who is booked on a branch’s link, and lets its people add one, each by its own switch', async () => {
+    const at = (more: object) => ({ ...setup, shops: setup.shops.map(x => (x.id === 'CKJ' ? { ...x, log: 'link' as const, ...more } : x)) })
+    // On its Google Sheet it has no link to put anybody on.
+    const { rerender } = render(<ShowroomSetup setup={at({ log: 'sheet' })} />)
+    expect(screen.queryByRole('switch', { name: 'Who is booked, on the link' })).toBeNull()
+    rerender(<ShowroomSetup setup={at({})} />)
+    expect(screen.queryByRole('switch', { name: 'Salespeople add bookings' })).toBeNull()
+    fireEvent.click(screen.getByRole('switch', { name: 'Who is booked, on the link' }))
+    await waitFor(() => expect(calls.setLogCalendar).toHaveBeenCalledWith('CKJ', true, false))
+    rerender(<ShowroomSetup setup={at({ calendar: true, taking: false })} />)
+    expect(screen.getByText('Lead View › Calendar takes no bookings for it yet')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Salespeople add bookings' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('switch', { name: 'Salespeople add bookings' }))
+    await waitFor(() => expect(calls.setLogCalendar).toHaveBeenLastCalledWith('CKJ', true, true))
+    rerender(<ShowroomSetup setup={at({ calendar: true, adds: true })} />)
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Who is booked, on the link' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('switch', { name: 'Who is booked, on the link' }))
+    await waitFor(() => expect(calls.setLogCalendar).toHaveBeenLastCalledWith('CKJ', false, true))
   })
 })

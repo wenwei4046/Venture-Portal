@@ -476,6 +476,7 @@ Read this before changing anything under `/leads`, `src/lib/leads/` or the `lead
 - **A test chat takes no place**, in the database.
 - **Permission**: tab `lead.calendar` — View reads it, Create (Lead View · Edit) books, moves, cancels and says who came, Edit (Lead View · Manage) sets a showroom's hours. Titles that keep their ticks got them by name: Leads' View and Edit gave View and Create, Settings' Edit gave Edit, so the hours are the Principal's. `lead_handoff_group` asks its two pages again, now that a third books with Lead View · Edit.
 - **What it costs:** the Inbox's list is not touched; an opened chat reads its one visit (`lead_thread` › `booking`). The Calendar reads again each minute while it is looked at.
+- **The showrooms' own link reads and says the same bookings (mig `20270107100000`)**: whoever stands there says that they came, by logging the visit, or that they did not, and may add one: `../marketing/marketing-view.md` › Who is booked, on the link. A visit logged there ties to its booking (`visit_id`); while it is there the card reads *Logged by the showroom* and its *Came* is not taken back (`lead_booking_became` refuses in words).
 - **On a phone** Lead View is its own app, which shows no visit yet (the plan said so); its hand-over message names the one booked.
 - Tests: `validate-leads.mjs` › A customer booked to a showroom; `lib/bookings/model.test.ts`; `CalendarView.test.tsx`; `InboxView.test.tsx`.
 

@@ -49,6 +49,16 @@ describe('the week', () => {
     await act(async () => { fireEvent.click(side().getByRole('button', { name: 'Came' })) })
     expect(calls.sayVisit).toHaveBeenCalledWith('2', 'came')
   })
+  it('takes back a Came said here, and none that the showroom logged on its link', () => {
+    const card = (o: Partial<Booking>) => {
+      draw({ bookings: [visit('5', '2027-01-08T12:00', { state: 'came', ...o })] })
+      fireEvent.click(screen.getByRole('button', { name: /Fri 8 Jan, 12:00 pm: 1 of 2/ }))
+      const found = [side().queryByText('Logged by the showroom') !== null, side().queryByRole('button', { name: 'Undo' }) !== null]
+      cleanup()
+      return found
+    }
+    expect([card({}), card({ logged: true })]).toEqual([[false, true], [true, false]])
+  })
   it('lets somebody who may only look, look', () => {
     draw({ canEdit: false })
     fireEvent.click(screen.getByRole('button', { name: /4:00 pm: 1 of 2/ }))
