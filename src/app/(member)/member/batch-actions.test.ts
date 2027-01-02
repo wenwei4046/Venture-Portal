@@ -139,11 +139,11 @@ describe("a batch recognises its caller once", () => {
     expect(reads.filter(r => answerTo(none, r.kind, reads).ok)).toEqual([]);
   });
 
-  it("the CRM's badge asks for the account beside the member: once for each, never one for the other", async () => {
+  it("the CRM's badge asks for the account beside the member: one question to the database for the two of them", async () => {
     const reads: MemberRead[] = [{ kind: "crmUnread" }, { kind: "notices" }, { kind: "documents" }, { kind: "crmUnread" }];
     const slots = await batch("SELLER", reads);
     expect(answerTo(slots, "crmUnread", reads)).toEqual({ ok: true, data: 7 });
-    expect(aboutTheCaller()).toEqual({ current_caller: 2 });
+    expect(aboutTheCaller()).toEqual({ current_caller: 1 });
   });
 
   it("an AI's question is its person's: nobody is asked about, whoever the browser belongs to", async () => {

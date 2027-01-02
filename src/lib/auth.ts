@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { agentSession } from '@/lib/mcp/session'
-import { forgetCaller, rememberedCaller } from '@/lib/caller-once'
+import { askedOnce, forgetCaller, rememberedCaller, saidOfCaller, type Said } from '@/lib/caller-once'
 import { readCaller } from '@/lib/current-caller'
 import { redirect } from 'next/navigation'
 import type { User, UserRole } from '@/types'
@@ -24,6 +24,9 @@ import { reachFromJson } from '@/lib/sub-department-reach'
 // runs them in `recogniseOnce` (lib/caller-once.ts, 2027-01-01).
 // Keyed by surface: the same person is masked differently on each, and one
 // request may ask on two (the CRM's badge asks for the member and the account).
+// What the database says of them is asked for once all the same (2027-01-02):
+// `saidHere` is the page's being drawn; an action's own is its batch's notepad.
+const saidHere = cache((): Said => new Map())
 const loadUser = cache(async (surface: ViewSurface): Promise<User | null> => {
   const supabase = await createClient()
   // Who is calling, from the JWT's own claims. `getClaims()` verifies the
@@ -57,7 +60,7 @@ const loadUser = cache(async (surface: ViewSurface): Promise<User | null> => {
 
   const [me, masked, viewed] = await Promise.all([
     // Their row, keys, actions, sensitive fields, tabs and sub-department reach, in one question (lib/current-caller.ts).
-    readCaller(supabase as unknown as SupabaseClient, authUserId),
+    askedOnce(saidOfCaller() ?? saidHere(), authUserId, () => readCaller(supabase as unknown as SupabaseClient, authUserId)),
     // Only the member app's Revenue View still borrows a role's keys; HR's and
     // Finance's views are lenses over the account's own (below).
     viewAs === 'revenue_member'

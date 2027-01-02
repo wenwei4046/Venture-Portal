@@ -19,8 +19,8 @@ import { recordingSupabase } from '@/test/recording-supabase'
  * falls is written down too, or the next change takes the room.
  */
 const BUDGET = {
-  'the Revenue app, on Today': [31, 'the snapshot, the bills of two months, the KPI, the board, the bell, what payroll has of the month, and the Quote’s catalogue on a phone that keeps none; the month’s commission is one of them while nothing of it changed, and 27 more when somebody is the first to ask after a change'],
-  'the CRM': [19, 'the CRM is five of them (crm-open-asks.test.ts), the app around it the rest'],
+  'the Revenue app, on Today': [13, 'who is calling, once a request; the open itself (the snapshot, the bell and the requests are one); the bills of two months, the month, the KPI and the board; whose income and its facts, the month’s commission among them while nothing of it changed (27 more, six at a time, for the first to ask after a change); the CRM’s unread, the visit, and the Quote’s catalogue on a phone that keeps none'],
+  'the CRM': [13, 'the CRM is five of them (crm-open-asks.test.ts), the app around it the rest'],
   'Lead View': [15, 'the inbox, the chat it opens on, and seven lists beside them, each a question of its own'],
   "Finance's home": [9, 'the vouchers, invoices and allocations it counts, and the number beside Payment request'],
   'from Payments to Invoices': [18, 'Invoices’ own lists and the month’s billing; the menu and the frame ask nothing again'],
@@ -145,10 +145,17 @@ function keeps(where: keyof typeof BUDGET) {
 const login = (email: string): Login => PROD_LOGINS.find((l) => l.email.startsWith(`${email}@`))!
 const MEMBER: Login = { role: 'revenue_member', keys: ['member_portal', 'member_quote', 'member_requests', 'member_memos', 'member_insight', 'member_crm'], actions: { 'crm.view': 'own', 'crm.edit': 'own', 'revenue_app.view': 'own' } }
 const revenue = { page: () => import('./(member)/member/(app)/page'), layout: () => import('./(member)/member/(app)/layout') }
+/** Two months with no bill in them, as the database answers it: refused, the app would read this month's again by itself. */
+const NO_BILLS = { from: '2026-09', through: '2026-10', asOf: '2026-10-05T02:00:00Z', paysFrom: null, closedMonths: [], brandWeeks: {}, orders: [] }
 function asMember() {
   const snapshot = JSON.stringify({ ...memberDemo(), demo: false, refreshedAt: new Date().toISOString(), memos: [], requests: [], incomes: [] })
     .replaceAll('"fair-scheme"', `"${SCHEME}"`).replaceAll('"fair"', `"${FAIR}"`).replaceAll('"jia"', `"${ME}"`)
-  signIn(MEMBER, { member_data_snapshot: JSON.parse(snapshot), member_income_context: ME, commission_month_kept: { kept: { one: null } }, crm_my_unread: 0, crm_pulse: STAMPS, crm_rest: NO_CRM },
+  signIn(MEMBER, {
+    member_opening: { snapshot: JSON.parse(snapshot), notices: { unread: 0, items: [] }, personal: true, shares: [], notMine: [] }, member_data_snapshot: JSON.parse(snapshot),
+    member_income_context: ME,
+    member_income_facts: { firstPaid: null, close: null, scheme: null, staff: null, payroll: [], lines: [], runs: [], closedElsewhere: [], liveElsewhere: [], kept: { [FAIR]: { kept: { one: null } } } },
+    member_order_book: NO_BILLS, crm_my_unread: 0, crm_pulse: STAMPS, crm_rest: NO_CRM,
+  },
     { comm_schemes: { id: SCHEME, sub_department_id: FAIR }, sales_import_batches: { id: 'batch' } })
 }
 

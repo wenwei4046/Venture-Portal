@@ -11,7 +11,8 @@ import { setViewAs } from "@/components/layout/view-as-actions";
 import PushAsk from "@/components/pwa/PushAsk";
 import { useStatusBar } from "@/components/pwa/status-bar";
 import { useIrLook } from "./look";
-import { reportPushTrouble, savePushSubscription } from "@/lib/push/actions";
+import { reportPushTrouble } from "@/lib/push/actions";
+import { savePushFromBrowser } from "@/components/pwa/portal-push";
 import type { MemberOrderBook } from "@/lib/member/order-book";
 import { arenaRankings, marginBrandCodes, ownSchemeBrandCodes, ownSchemeKpiQty, type MemberArenaSnapshot } from "@/lib/member/arena";
 import { championshipMonth, championshipStandings } from "@/lib/member/championship";
@@ -44,6 +45,8 @@ import type { OrderActions } from "./insight/OrderMenu";
 import ShareOrderSheet from "./insight/share/ShareOrderSheet";
 import ShareRequestSheet from "./insight/share/ShareRequestSheet";
 import { useShareRequests } from "./insight/share/useShareRequests";
+import type { ShareRequest } from "@/lib/member/share-requests";
+import type { NotMineRequest } from "@/lib/member/not-mine-requests";
 import NotMineSheet from "./insight/notmine/NotMineSheet";
 import CommRatioSheet from "./insight/ratio/CommRatioSheet";
 import type { CommRatioSaved } from "@/lib/member/comm-ratio";
@@ -163,6 +166,9 @@ export interface RevenueAppProps {
   closed?: AppClosed;
   /** What the database told them (2026-10-11, mig 20261011180000) — the bell's UPDATES. None for the Principal. */
   notices?: Notices;
+  /** The member's own share and Not my order requests, brought by the page (2027-01-02, lib/member/opening.ts); absent, the app reads them. */
+  shareRequests?: ShareRequest[];
+  notMineRequests?: NotMineRequest[];
   /**
    * Profile › Change password (2026-10-12): the portal's own action (lib/account/actions.ts), handed in by the layout
    * only for a login that is a person's own, never a shared account (lib/account/personal-login.ts). Absent on the
@@ -274,7 +280,7 @@ const CRM_HOUSE = '[aria-label="Back to Revenue app"], [title="Back to Revenue a
 
 const NO_CROSS_VIEWS: readonly ChangeViewRow[] = [];
 
-export default function RevenueApp({ initialData, initialSearch, children, productList = null, crm = true, closed: closedBase = NOTHING_CLOSED, notices = NO_NOTICES, changePassword, requestEmail, own, itDesk = null, training = null, commRatio = false, crossViews = NO_CROSS_VIEWS, device = "live", today: fixedToday, source: sourceProp, fixture }: RevenueAppProps) {
+export default function RevenueApp({ initialData, initialSearch, children, productList = null, crm = true, closed: closedBase = NOTHING_CLOSED, notices = NO_NOTICES, shareRequests, notMineRequests, changePassword, requestEmail, own, itDesk = null, training = null, commRatio = false, crossViews = NO_CROSS_VIEWS, device = "live", today: fixedToday, source: sourceProp, fixture }: RevenueAppProps) {
   // The live app keeps its answers on the phone, per account (2026-10-08, read-memory.ts): the next open shows them
   // at once and reads everything again behind them.
   const account = initialData.demo ? "" : initialData.profile.userId;
@@ -615,13 +621,13 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   // View as reads the viewed member's, and sends nothing. A tapped notice's (`?share=<id>`) opens over the first drawing.
   const shareSignal = useMemo(() => liveNotices.items.filter(n => n.refKind === "share_request").map(n => n.id).join(","), [liveNotices.items]);
   const shareStaff = viewed?.id ?? data.profile.id;
-  const shares = useShareRequests({ source, on: live && !data.demo && !fixture && readable, context, staffId: shareStaff, gen, signal: shareSignal });
+  const shares = useShareRequests({ source, opened: crmOnly ? undefined : shareRequests, on: live && !data.demo && !fixture && readable, context, staffId: shareStaff, gen, signal: shareSignal });
   const [sharePick, setSharePick] = useState<string | null>(() => new URLSearchParams(startSearch).get("share"));
   const [shareOrder, setShareOrder] = useState<string | null>(null);
   // ── Not my order (2026-11-14): the requests the member sent, read again when HR's answer comes in; a tapped notice's
   // (`?notmine=<id>`) opens over the first drawing. View as reads the viewed member's, and sends nothing.
   const notMineSignal = useMemo(() => liveNotices.items.filter(n => n.refKind === "not_mine_request").map(n => n.id).join(","), [liveNotices.items]);
-  const notMines = useNotMineRequests({ source, on: live && !data.demo && !fixture && readable, context, gen, signal: notMineSignal });
+  const notMines = useNotMineRequests({ source, opened: crmOnly ? undefined : notMineRequests, on: live && !data.demo && !fixture && readable, context, gen, signal: notMineSignal });
   const [notMinePick, setNotMinePick] = useState<string | null>(() => new URLSearchParams(startSearch).get("notmine"));
   const [notMineOrder, setNotMineOrder] = useState<string | null>(null);
   // ── A bill's commission ratio (2026-11-27): the bill whose Adjust commission sheet is open ──
@@ -1998,7 +2004,7 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
         onSignOut={() => { const f = document.createElement("form"); f.method = "post"; f.action = "/member/signout"; document.body.appendChild(f); f.submit(); }} />
       {viewed && <ViewingAsBar me={me} onSwitch={() => setVaOpen(true)} onExit={() => goScreen("account", { staff: "" })} />}
       {/* The first open asks once whether this phone gets notifications (2026-10-11, the user) — not the Principal's, as Profile's row. */}
-      {live && !principal && !data.demo && !fixture ? <PushAsk app="revenue" save={savePushSubscription} trouble={reportPushTrouble} /> : null}
+      {live && !principal && !data.demo && !fixture ? <PushAsk app="revenue" save={savePushFromBrowser} trouble={reportPushTrouble} /> : null}
       {showHeader && (
         <MobileHeader scroll={pageScroll} back={route.screen === "calc"} subName={membership?.name ?? ""} count={nfCount} me={me}
           crm={crm && route.screen !== "calc" ? { unread: crmUnread ?? 0, onOpen: openCrm } : null}
