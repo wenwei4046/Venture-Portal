@@ -3521,6 +3521,9 @@ await db.exec(`
     check([g.body, g.buttons, await calls(x.b, V(1, '12:20'))], [`We missed you on ${V14}`, ['Another time', 'No, thanks'], []], 'asked once')
     const wrote = await visitor({ state: 'no_show', wrote: V(0, '15:00') }), bought = await visitor({ state: 'no_show', wrote: V(0, '13:00') })
     await q('update public.lead_contacts set closed_at = now() where id = $1', [bought.c])
+    const anew = await visitor({ state: 'no_show', wrote: V(0, '13:00') })
+    await q(`insert into public.lead_bookings (id, shop, starts_at, minutes, contact_id, name, kinds, by_kind) values ($1, 'PJ', $2, 60, $3, 'Mdm Lee', '{Sofa}', 'cs')`, [id(++made), V(4, '14:00'), anew.c])
+    check(await calls(anew.b, V(1, '12:00')), [], 'who is booked anew is not asked for another time')
     check([await calls(wrote.b, V(1, '12:00')), await calls(bought.b, V(1, '12:00')), await calls((await visitor()).b, V(1, '12:00'))], [[], [], []], 'not who wrote since, nor who has bought, nor one nobody has said anything of')
   }
 

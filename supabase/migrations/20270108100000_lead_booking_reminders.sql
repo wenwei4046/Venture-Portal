@@ -133,8 +133,9 @@ BEGIN
     CONTINUE WHEN (SELECT count(*) FROM lead_booking_reminders y WHERE y.booking_id = b.id AND y.state <> 'failed') >= r.most;
     IF b.contact_id IS NOT NULL THEN
       SELECT * INTO c FROM lead_contacts q WHERE q.id = b.contact_id;
-      -- Lost, blocked, or wants no messages; who has bought is not asked why they did not come.
-      CONTINUE WHEN c.lost_at IS NOT NULL OR c.blocked_at IS NOT NULL OR c.opt_in = 'out' OR (v_kind = 'missed' AND c.closed_at IS NOT NULL);
+      -- Lost, blocked, or wants no messages; who has bought, or is booked anew, is not asked for another time.
+      CONTINUE WHEN c.lost_at IS NOT NULL OR c.blocked_at IS NOT NULL OR c.opt_in = 'out'
+        OR (v_kind = 'missed' AND (c.closed_at IS NOT NULL OR EXISTS (SELECT 1 FROM lead_bookings n WHERE n.contact_id = c.id AND n.starts_at > b.starts_at AND n.state <> 'cancelled')));
       -- They wrote since the last reminder, or since the visit they missed: whoever answers them has the rest.
       SELECT max(m.created_at) INTO v_wrote FROM lead_messages m WHERE m.contact_id = c.id AND m.direction = 'in';
       CONTINUE WHEN v_wrote > CASE WHEN v_kind = 'missed' THEN b.starts_at
