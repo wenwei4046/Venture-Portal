@@ -77,8 +77,9 @@ SELECT pg_temp.swap_n('public.lead_booking_json(public.lead_bookings)'::regproce
 -- ── 2. What the link may say ──
 
 -- Words without the numbers of people. Eight digits and more with no letter between them are a phone, an NRIC or an account, however they are written
--- (016 - 777 8899, 太太电话012-345 6789, two in a row), and go whole; but a day, and prices (3000-5000, 2990 / 3990, 12,999). In doubt it goes: this
--- page is anybody's. By digits alone, never by where a word begins: on production a Chinese letter is a word's letter.
+-- (016 - 777 8899, 太太电话012-345 6789, two in a row), and go whole; but a day, prices (3000-5000, 2990 / 3990, 12,999) and models in a list
+-- (AM 9015, 9023). In doubt it goes: this page is anybody's. By digits alone, never by where a word begins: on production a Chinese letter is a
+-- word's letter.
 CREATE OR REPLACE FUNCTION public.showroom_log_hide(p text)
 RETURNS text LANGUAGE plpgsql IMMUTABLE SET search_path = public AS $$
 DECLARE
@@ -86,8 +87,10 @@ DECLARE
   k constant text := '[^0-9A-Za-z\u3400-\u9fff]';
   v_day constant text := '((0?[1-9]|[12][0-9]|3[01])[-/.](0?[1-9]|1[0-2])[-/.](20)?[0-9]{2}|20[0-9]{2}[-/.](0?[1-9]|1[0-2])[-/.](0?[1-9]|[12][0-9]|3[01]))( {1,2}[0-9]{1,2}([:.][0-9]{2})?)?';
   v_rm constant text := '([1-9][0-9]{0,2}(,[0-9]{3})+|[1-9][0-9]{0,2}(00|50|90|99))(\.[0-9]{2})?';
-  -- A day or prices and nothing more, but a small number before or after ("12, 09-01-2027").
-  v_stays constant text := '([1-9][0-9]?' || k || '{1,4})?(' || v_day || '|' || v_rm || '(' || k || '{1,4}' || v_rm || ')*)(' || k || '{1,4}[1-9][0-9]?)?(?!' || k || '{0,6}[0-9])';
+  -- Four digits each, a comma or a stroke between them: nobody writes a phone so (7877 1234).
+  v_models constant text := '[1-9][0-9]{3}( {0,2}[,/&+;、，；] {0,2}\[?[1-9][0-9]{3})+';
+  -- One of those and nothing more, but a small number before or after ("12, 09-01-2027").
+  v_stays constant text := '([1-9][0-9]?' || k || '{1,4})?(' || v_day || '|' || v_rm || '(' || k || '{1,4}' || v_rm || ')*|' || v_models || ')(' || k || '{1,4}[1-9][0-9]?)?(?!' || k || '{0,6}[0-9])';
   t text := translate(coalesce(p, ''), '０１２３４５６７８９', '0123456789');
 BEGIN
   -- Nearly every note has fewer.
