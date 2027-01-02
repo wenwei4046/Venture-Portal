@@ -7,7 +7,8 @@ import type { LeadOutcome } from '@/lib/leads/actions'
 import { hoursProblem } from '@/lib/leads/info'
 import { createClient } from '@/lib/supabase/server'
 import { draftPayload, draftProblem, type Booking, type BookingDraft, type BookingState, type Showroom } from './model'
-import { loadShowrooms } from './server'
+import { reminderProblem, type ReminderKind, type ReminderRow, type ReminderSetting } from './remind'
+import { loadReminders, loadShowrooms } from './server'
 
 /**
  * Lead View › Calendar's writes (2027-01-02, mig 20270106100000). A visit is booked from the Inbox, from Leads and from the Calendar; the
@@ -47,7 +48,7 @@ export async function changeVisit(id: string, draft: BookingDraft): Promise<Lead
 }
 
 /** What became of it; `booked` takes that back. */
-export async function sayVisit(id: string, state: Extract<BookingState, 'booked' | 'cancelled' | 'came' | 'no_show'>): Promise<LeadOutcome<Booking>> {
+export async function sayVisit(id: string, state: Exclude<BookingState, 'moved'>): Promise<LeadOutcome<Booking>> {
   await requireActionOn(['/leads', '/leads/calendar'], 'leads', 'edit')
   return ID.test(id) ? call<Booking>('lead_booking_say', { p_id: id, p_state: state }, 'It was not saved. Please try again.') : GONE
 }
@@ -58,4 +59,24 @@ export async function saveShowroom(shop: string, s: Pick<Showroom, 'taking' | 'w
   const problem = hoursProblem(s)
   if (problem) return { ok: false, reason: problem }
   return call<null>('lead_save_calendar', { p_shop: shop, p: { taking: s.taking, week: s.week, specials: s.specials, minutes: s.minutes, places: s.places, days: s.days, address: s.address, mapUrl: s.mapUrl } }, 'The hours were not saved.')
+}
+
+/** Each showroom's and brand's reminders, as the window opens. A read: Lead View · View. */
+export async function readReminders(): Promise<LeadOutcome<ReminderRow[]>> {
+  await requireActionOn('/leads/calendar', 'leads', 'view')
+  return loadReminders()
+}
+
+/** One showroom's and one brand's reminders, whole: Calendar's Edit box (Lead View · Manage). */
+export async function saveReminders(d: ReminderSetting): Promise<LeadOutcome<null>> {
+  await requireActionOn('/leads/calendar', 'leads', 'manage')
+  const problem = reminderProblem(d)
+  if (problem) return { ok: false, reason: problem }
+  return ID.test(d.brandId) ? call<null>('lead_save_reminders', { p_shop: d.shop, p_brand: d.brandId, p: { most: d.most, steps: d.steps, answers: d.answers } }, 'The reminders were not saved. Please try again.') : GONE
+}
+
+/** Done by hand: reminded, or the other time they asked for seen to. */
+export async function remindedByHand(id: string, kind: ReminderKind | 'change'): Promise<LeadOutcome<Booking>> {
+  await requireActionOn('/leads/calendar', 'leads', 'edit')
+  return ID.test(id) ? call<Booking>('lead_reminded', { p_id: id, p_kind: kind }, 'It was not saved. Please try again.') : GONE
 }

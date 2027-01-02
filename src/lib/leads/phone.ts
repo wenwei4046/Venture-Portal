@@ -24,8 +24,8 @@ export function formatPhone(digits: string | null | undefined): string {
   return d
 }
 
-/** WhatsApp's link to a Malaysian mobile, the message filled in: https://wa.me/60123384721?text=… */
+/** WhatsApp's link to a number, the message filled in: https://wa.me/60123384721?text=… One of another country stands with its own code already. */
 export function whatsAppLink(digits: string, text: string): string {
-  const intl = '6' + digits.replace(/[^0-9]/g, '')
+  const d = digits.replace(/[^0-9]/g, ''), intl = d.startsWith('0') ? '6' + d : d
   return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`
 }

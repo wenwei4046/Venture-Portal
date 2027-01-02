@@ -25,6 +25,7 @@ describe('formatPhone / whatsAppLink', () => {
   })
   it('links WhatsApp with the country code and the text', () => {
     expect(whatsAppLink('0120001101', 'Hi 你好')).toBe('https://wa.me/60120001101?text=Hi%20%E4%BD%A0%E5%A5%BD')
+    expect(whatsAppLink('6581234567', 'Hi')).toBe('https://wa.me/6581234567?text=Hi') // Singapore's, typed with its code
   })
 })
 

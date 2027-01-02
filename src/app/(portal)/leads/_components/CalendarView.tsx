@@ -9,10 +9,14 @@ import {
   dayOf, dayWords, figuresOf, holds, hourOf, isLive, isOver, monthOf, rangeOf, rangeWords, seeWords, slotsOn, startAt, stepped, timesOver, weekOf, whenWords,
   type Booking, type CalendarView as View, type Showroom, type Tally,
 } from '@/lib/bookings/model'
+import { remindedByHand } from '@/lib/bookings/actions'
+import type { Todo } from '@/lib/bookings/remind'
 import { timeLabel } from '@/lib/leads/follow-up'
+import { whatsAppLink } from '@/lib/leads/phone'
 import BookingCard, { StateChip } from './BookingCard'
-import BookingForm from './BookingForm'
+import BookingForm, { type Visitor } from './BookingForm'
 import ShowroomHours from './ShowroomHours'
+import ShowroomReminders from './ShowroomReminders'
 import Dropdown from './ui/Dropdown'
 import Segmented from './ui/Segmented'
 import u from './ui/ui.module.css'
@@ -26,10 +30,12 @@ type Slot = { day: string; time: string }
  * An hour pressed opens whoever is there; an empty one opens the booking window on it. The address keeps what is shown (?v= ?d= ?s=). Read again
  * each minute while it is looked at, and at once on coming back.
  */
-export default function CalendarView({ shops, bookings, view, day, shopId, today, now, canEdit, canSet }: {
+export default function CalendarView({ shops, bookings, todo, view, day, shopId, today, now, canEdit, canSet }: {
   shops: Showroom[]
   /** Of the days the view covers, every showroom of theirs. */
   bookings: Booking[]
+  /** What waits for a person, of any day and showroom of theirs; null: it could not be read. */
+  todo: Todo[] | null
   view: View
   day: string
   shopId: string
@@ -44,8 +50,11 @@ export default function CalendarView({ shops, bookings, view, day, shopId, today
   const [reading, startReading] = useTransition()
   const [slot, setSlot] = useState<Slot | null>(null)
   const [pickedId, setPicked] = useState<string | null>(null)
-  const [form, setForm] = useState<{ booking?: Booking; at?: { shop: string } & Slot } | null>(null)
+  const [form, setForm] = useState<{ booking?: Booking; visitor?: Visitor; at?: { shop: string } & Slot } | null>(null)
   const [hours, setHours] = useState(false)
+  const [reminders, setReminders] = useState(false)
+  // What was seen to since the list was read; a fresh one says it itself.
+  const [done, setDone] = useState<{ of: Todo[] | null; keys: string[] }>({ of: null, keys: [] })
   useEffect(() => {
     const fresh = () => { if (document.visibilityState === 'visible') router.refresh() }
     const timer = window.setInterval(fresh, REFRESH_MS)
@@ -53,8 +62,9 @@ export default function CalendarView({ shops, bookings, view, day, shopId, today
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', fresh) }
   }, [router])
   // What was pressed shows at once; the days' visits follow.
-  const go = (o: Partial<typeof at>) => {
+  const go = ({ pick, ...o }: Partial<typeof at> & { pick?: Booking }) => {
     const next = { ...at, ...o }
+    if (pick) { setSlot({ day: dayOf(pick.start), time: hourOf(pick.start) }); setPicked(pick.id) }
     setAt(next)
     startReading(() => router.replace(`/leads/calendar?v=${next.view}&d=${next.day}&s=${encodeURIComponent(next.shop)}`, { scroll: false }))
   }
@@ -94,6 +104,34 @@ export default function CalendarView({ shops, bookings, view, day, shopId, today
       <span className={s.whoName}>{b.name}<small>{[withDay ? whenWords(b.start) : '', seeWords(b), b.people ? `${b.people} people` : ''].filter(Boolean).join(' · ')}</small></span><StateChip b={b} now={now} />
     </button>
   )
+  // Done by hand: gone at once; the database's word follows, and one it would not take comes back.
+  const keyOf = (t: Todo) => `${t.id}${t.todo}`, seenTo = done.of === todo ? done.keys : []
+  const settle = async (t: Todo) => {
+    setDone({ of: todo, keys: [...seenTo, keyOf(t)] })
+    const r = await remindedByHand(t.id, t.todo).catch(() => ({ ok: false as const, reason: 'It was not saved. Please try again.' }))
+    if (!r.ok) setDone(x => ({ ...x, keys: x.keys.filter(k => k !== keyOf(t)) }))
+    flash(!r.ok ? r.reason : t.todo === 'change' ? `Done: ${t.name}` : `Reminded: ${t.name}`)
+  }
+  // A new time for the visit that is to come, or a new visit for one that was missed.
+  const another = (t: Todo) => setForm(t.state === 'no_show' && t.contactId
+    ? { visitor: { id: t.contactId, brandId: t.brandId ?? '', outletId: null, name: t.name, phone: t.phone, interest: t.products }, at: { shop: t.shop, day: '', time: '' } } : { booking: t })
+  const left = (todo ?? []).filter(t => !seenTo.includes(keyOf(t))), asking = left.filter(t => t.todo === 'change'), remind = left.filter(t => t.todo !== 'change')
+  const task = (t: Todo) => (
+    <div key={keyOf(t)} className={s.task}>
+      <button type="button" className={s.who} aria-pressed={pickedId === t.id} onClick={() => go({ view: 'day', day: dayOf(t.start), shop: t.shop, pick: t })}>
+        <span className={s.whoName}>{t.name}<small>{[whenWords(t.start), ...(shops.length > 1 ? [t.shopName] : [])].join(' · ')}</small>{t.why ? <small>{t.why}</small> : null}</span>
+      </button>
+      {canEdit ? (
+        <div className={s.acts}>
+          {t.todo === 'change' ? <button type="button" className={`${u.primary} ${s.act}`} onClick={() => another(t)}>{t.state === 'no_show' ? 'Book' : 'Change'}</button>
+            : t.phone ? <button type="button" className={`${u.positive} ${s.act}`} onClick={() => { window.open(whatsAppLink(t.phone, t.words), '_blank', 'noopener'); void settle(t) }}>WhatsApp</button>
+              : <span className={s.state} data-s="unsaid">No phone</span>}
+          {t.contactId ? <Link className={`${u.ghost} ${s.act}`} href={`/leads?c=${t.contactId}`}>Open chat</Link> : null}
+          <button type="button" className={`${u.ghost} ${s.act}`} onClick={() => void settle(t)}>Done</button>
+        </div>
+      ) : null}
+    </div>
+  )
   const days = at.view === 'day' ? [at.day] : weekOf(at.day), times = at.view === 'month' ? [] : timesOver(shop, days, here)
 
   return (
@@ -111,6 +149,7 @@ export default function CalendarView({ shops, bookings, view, day, shopId, today
         {today < range.from || today > range.to ? <button type="button" className={u.ghost} onClick={() => go({ day: today })}>Today</button> : null}
         <span className={s.gap} />
         {canSet ? <button type="button" className={u.ghost} onClick={() => setHours(true)}><LeadIcon name="clock" size={15} />Hours & places</button> : null}
+        {canSet ? <button type="button" className={u.ghost} onClick={() => setReminders(true)}><LeadIcon name="bell" size={15} />Reminders</button> : null}
         {canEdit ? <button type="button" className={u.primary} onClick={() => setForm({})}><LeadIcon name="plus" size={15} />Book</button> : null}
       </div>
       {shop.taking ? null : <div className={s.strip}>{shop.name} takes no bookings yet.{canSet ? ' Switch it on in Hours & places.' : ''}</div>}
@@ -165,6 +204,9 @@ export default function CalendarView({ shops, bookings, view, day, shopId, today
             </div>
           ) : (
             <>
+              {todo ? null : <div className={s.strip}>What is to be done by hand could not be read.</div>}
+              {asking.length ? <div className={s.panel} data-look=""><div className={s.panelHead}><b>Ask for another time · {asking.length}</b></div><div className={s.list}>{asking.map(task)}</div></div> : null}
+              {remind.length ? <div className={s.panel} data-look=""><div className={s.panelHead}><b>Remind by hand · {remind.length}</b></div><div className={s.list}>{remind.map(task)}</div></div> : null}
               {unsaid.length ? <div className={s.panel} data-look=""><div className={s.panelHead}><b>Did they come? · {unsaid.length}</b></div><div className={s.list}>{unsaid.map(b => row(b, true))}</div></div> : null}
               {at.view === 'day' ? <div className={s.panel}><p className={s.quiet}>Press a visit to see it.</p></div>
                 : <div className={s.panel}><div className={s.panelHead}><b>Still to come · {toCome.length}</b></div>{toCome.length ? <div className={s.list}>{toCome.map(b => row(b, true))}</div> : <p className={s.quiet}>Nobody in these days.</p>}</div>}
@@ -173,8 +215,9 @@ export default function CalendarView({ shops, bookings, view, day, shopId, today
         </aside>
       </div>
 
-      {form ? <BookingForm key={form.booking?.id ?? `${form.at?.day}${form.at?.time}`} visitor={null} booking={form.booking} at={form.at ?? { shop: shop.taking ? shop.id : '', day: '', time: '' }} onClose={() => setForm(null)}
+      {form ? <BookingForm key={form.booking?.id ?? form.visitor?.id ?? `${form.at?.day}${form.at?.time}`} visitor={form.visitor ?? null} booking={form.booking} at={form.at ?? { shop: shop.taking ? shop.id : '', day: '', time: '' }} onClose={() => setForm(null)}
         onSaved={b => { const d = dayOf(b.start); setForm(null); show(b); flash(`${form.booking ? 'Saved' : 'Booked'}: ${b.name}, ${whenWords(b.start)}`); if (b.shop !== shop.id || d < range.from || d > range.to) go({ shop: b.shop, day: d }) }} /> : null}
+      {reminders ? <ShowroomReminders key={`r${shop.id}`} shop={shop} today={today} onClose={() => setReminders(false)} /> : null}
       {hours ? <ShowroomHours key={shop.id} shop={shop} today={today} onClose={() => setHours(false)} onSaved={() => setHours(false)} /> : null}
     </div>
   )
