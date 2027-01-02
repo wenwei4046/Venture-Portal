@@ -748,9 +748,14 @@ await boss("SELECT showroom_log_shop_set('CKJ', 'link')")
   await refuses(guest('SELECT showroom_log_calendar($1, $2)', [KJ, K]), /not on this link/, 'nor is the other’s on')
 
   // ── Nobody's number leaves the database ──
-  for (const [said, left] of [['call 012-345 6789 after lunch', 'call •••• after lunch'], ['0123456789', '••••'], ['03-7877 1234', '••••'], ['+60 12 345 6789', '••••'], ['60123456789', '••••'], ['her no 011-1234 5678.', 'her no ••••.'], ['+65 8123 4567', '••••'], ['8123 4567', '••••'],
-    ['IC 900101-14-5566', 'IC ••••'], ['900101145566', '••••'], ['budget 3000-5000', 'budget 3000-5000'], ['RM 2,990 or 3,990', 'RM 2,990 or 3,990'], ['budget 8000-9000', 'budget 8000-9000'], ['180 x 200 cm, 2.4 m', '180 x 200 cm, 2.4 m'], ['房间 10x12，09-01-2027 搬家', '房间 10x12，09-01-2027 搬家'],
-    ['SO-2611-011', 'SO-2611-011'], ['太太电话0123456789', '太太电话••••'], ['', '']]) check((await q('SELECT showroom_log_hide($1) h', [said]))[0].h, left, said)
+  const X = '••••'
+  for (const [said, left] of [['call 012-345 6789 after lunch', `call ${X} after lunch`], ['0123456789', X], ['03-7877 1234', X], ['+60 12 345 6789', X], ['60123456789', X], ['her no 011-1234 5678.', `her no ${X}.`], ['+65 8123 4567', X], ['8123 4567', X], ['(012) 345-6789', `(${X}`], ['012/3456789', X],
+    ['012.345.6789', X], ['012–345 6789', X], ['12-345 6789', X], ['太太电话0123456789', `太太电话${X}`], ['太太电话012-345 6789', `太太电话${X}`], ['打给先生012 3456789谢谢', `打给先生${X}谢谢`], ['电话6012-345 6789', `电话${X}`], ['新加坡8123 4567', `新加坡${X}`], ['电话０１２－３４５６７８９', `电话${X}`],
+    ['IC 900101-14-5566', `IC ${X}`], ['身份证900101-14-5566', `身份证${X}`], ['900101 14 5566', X], ['900101145566', X], ['budget 3000-5000', 'budget 3000-5000'], ['RM 2,990 or 3,990', 'RM 2,990 or 3,990'], ['budget 8000-9000', 'budget 8000-9000'], ['预算8000-9000', '预算8000-9000'],
+    ['180 x 200 cm, 2.4 m', '180 x 200 cm, 2.4 m'], ['房间 10x12，09-01-2027 搬家', '房间 10x12，09-01-2027 搬家'], ['09/01/2027 10am', '09/01/2027 10am'], ['3 pm, 2990 or 3990', '3 pm, 2990 or 3990'], ['No 12, Jalan 19/25, 46300 PJ', 'No 12, Jalan 19/25, 46300 PJ'], ['SO-2611-011', 'SO-2611-011'], ['', '']])
+    check((await q('SELECT showroom_log_hide($1) h', [said]))[0].h, left, said)
+  // Here a Chinese letter is none of a word; on production it is one, and a number right after it began no word and stayed (2 Jan 2027, found on a real Postgres with Unicode's letters).
+  check(/\\[mMyY<>]/.test((await q("SELECT prosrc FROM pg_proc WHERE proname = 'showroom_log_hide'"))[0].prosrc), false, 'by digits alone, never by where a word begins')
   await chat(1001, '0123456789', { ad: '77' }); await chat(1002, '0177654321', { channel: 'instagram' }); await chat(1003, null, { channel: 'whatsapp' })
   await booked(2001, at(0, '00:00'), { chat: 1001, name: 'Mdm Lee 0123456789', note: '打给先生 012-777 8899', products: 'Sellat, ask 0123456789' })
   await booked(2002, at(1, '14:00'), { chat: 1002, name: 'Mr Tan', kinds: ['Mattress'], by: 'ai', who: '', people: null })

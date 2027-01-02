@@ -76,12 +76,25 @@ SELECT pg_temp.swap_n('public.lead_booking_json(public.lead_bookings)'::regproce
 
 -- ── 2. What the link may say ──
 
--- Words without the numbers of people: a phone as it is written here or in Singapore, an NRIC. A price, a size and a day stay.
+-- Words without the numbers of people: a phone as it is written here or in Singapore, an NRIC. A price, a size and a day stay. Never \m or \M: on
+-- production a Chinese letter is a word's letter, and a number right after one (太太电话012-345 6789) would begin no word and stay.
 CREATE OR REPLACE FUNCTION public.showroom_log_hide(p text)
 RETURNS text LANGUAGE plpgsql IMMUTABLE SET search_path = public AS $$
+DECLARE
+  -- What stands between two digits of one number.
+  k text := '[ ().,·_/–—-]{0,2}';
 BEGIN
-  RETURN regexp_replace(coalesce(p, ''),
-    '\+\d([ ().-]{0,2}\d){7,}|\m0\d([ ().-]{0,2}\d){7,9}|\m6[05][ -]?[136789]([ ().-]{0,2}\d){7,10}|\m\d{6}-\d{2}-\d{4}\M|\m(?!\d{2}00[ -]?\d{2}00\M)[89]\d{3}[ -]?\d{4}\M|\d{8,}', '••••', 'g');
+  -- As a Chinese keyboard writes them too.
+  RETURN regexp_replace(translate(coalesce(p, ''), '０１２３４５６７８９－（）＋　', '0123456789-()+ '),
+    '\+\d(' || k || '\d){7,}'
+    -- 012-345 6789, 03-7877 1234; 09-01-2027 is a day.
+    || '|(?<!\d)(?!\d\d[-/. ]\d\d[-/. ]\d{4}(?!\d))0\d(' || k || '\d){7,9}'
+    -- The same without its first 0, or with the country before it.
+    || '|(?<!\d)1\d[ -]\d{3,4}[ -]?\d{4}(?!\d)|(?<!\d)6[05][ -]?[136789](' || k || '\d){7,10}'
+    -- Singapore: 8123 4567; 8000-9000 is a budget.
+    || '|(?<!\d)(?!\d\d00[ -]?\d\d00(?!\d))[89]\d{3}[ -]?\d{4}(?!\d)'
+    -- An NRIC, and whatever else is eight digits long and more.
+    || '|(?<!\d)\d{6}[ -]?\d{2}[ -]?\d{4}(?!\d)|\d{8,}', '••••', 'g');
 END $$;
 
 -- A booking as the link has it.
