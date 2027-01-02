@@ -270,7 +270,7 @@ function factsOf(text: string, a: Against): Fault[] {
   const flat = fold(sheets)
   for (const m of text.matchAll(LINK)) if (!sheets.includes(m[0].replace(/[.,]$/, ''))) bad(`the link ${m[0]} was not looked up`)
   for (const m of text.replace(LINK, ' ').matchAll(STREET)) if (/\d/.test(m[0]) && !flat.includes(fold(m[0].split(/[,，]/)[0]))) bad(`the address “${m[0]}” is not the one looked up`)
-  for (const s of sentences(text)) if (/life\s*-?\s*time|终身|終身|一辈子|一輩子|seumur\s+hidup/i.test(s) && !/frame|structure|骨架|框架|rangka/i.test(s)) bad('lifetime warranty is the sofa’s frame alone: say “frame”')
+  for (const s of sentences(text)) if (/life\s*-?\s*time|终身|終身|一辈子|一輩子|seumur\s+hidup/i.test(s) && !/frame|structur|骨架|框架|结构|結構|rangka/i.test(s)) bad('lifetime warranty is the sofa’s frame alone: say “frame”')
   return faults
 }
 

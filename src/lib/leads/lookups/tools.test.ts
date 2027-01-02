@@ -163,6 +163,12 @@ describe('what Marketing published of it', () => {
     expect([part(a, /Warranty/)?.lines, part(a, /Details/)?.lines, a.missing.some(m => m.what === 'warranty')]).toEqual([['Frame: lifetime warranty. That is the frame alone.', 'Guarantee: 5 years on foam'], ['Material: Solid wood'], false])
   })
   it('a draft is as good as nothing', () => expect(wordsOf(withWarranty('2 years on foam', false))).not.toMatch(/2 years|low and wide|Solid wood|Pasir/))
+  it('a warranty of several lines is read line by line; one about money is left out, and said to be', () => {
+    expect(part(withWarranty('Foam: 5 years\nCover:\n2 years\n\n- \nParts: 3 years'), /Warranty/)?.lines?.slice(1)).toEqual(['Warranty: Foam: 5 years', 'Cover: 2 years', 'Parts: 3 years'])
+    expect(part(withWarranty('Foam: 5 years\nCollection fee RM200'), /Warranty/)?.lines?.slice(1)).toEqual(['Warranty: Foam: 5 years', 'Something of money is written with it: say a colleague will tell that part.'])
+    const a = withWarranty('5 years, and RM200 after that')
+    expect([part(a, /Warranty/)?.lines?.slice(1), a.missing.some(m => m.what === 'warranty')]).toEqual([['Something of money is written with it: say a colleague will tell that part.'], false])
+  })
   it('what counts as written', () => {
     expect(['XXX', ' test ', 'Testing 2', 'TBC', 'n/a', '---', 'asdasd', 'empty', ''].map(written)).toEqual(['', '', '', '', '', '', '', '', ''])
     expect(['Tested for 10 years.', 'None', 'Soft. Priced at RM3,990, reflecting it. Deep.', '好坐。价钱一样。不塌陷。', 'Test it at home'].map(written)).toEqual(['Tested for 10 years.', 'None', 'Soft. Deep.', '好坐。 不塌陷。', 'Test it at home'])
@@ -278,6 +284,52 @@ describe('6 · showrooms, instalments, delivery', () => {
   })
 })
 
+describe('a kind’s warranty, written once (2027-01-03)', () => {
+  const MATTRESS = '15-year guarantee\n100-night trial (T&C apply)', SOFA = 'Lifetime Structural Warranty\n5-Year Seating Warranty\n3-Year Mechanism Warranty'
+  const given = (of: Record<string, string>, own: string[] = [], from: object = LIST_2990) => catalogueOf({ ...from, warranty: { of, own, at: '2027-01-02T07:00:00Z' } })!
+  const of = (c: ReturnType<typeof given>, product: string): [string[] | undefined, boolean] => { const a = ask('get_product', { product }, c); return [part(a, /^Warranty/)?.lines, a.missing.some(m => m.what === 'warranty')] }
+  it('is told of every product of the kind that has nothing published, and is missing no more', () => {
+    const c = given({ MATTRESS })
+    expect([of(c, 'TENUN-FIRM'), of(c, 'TENUN-SOFT'), of(c, 'RUSA')]).toEqual([[['Warranty: 15-year guarantee', '100-night trial (T&C apply)'], false], [['Warranty: 15-year guarantee', '100-night trial (T&C apply)'], false], [['Not written. Say a colleague will check.'], true]])
+  })
+  it('beside the frame of a sofa, which has the owner’s word', () => {
+    expect(of(given({ SOFA }), 'JATI')).toEqual([['Frame: lifetime warranty. That is the frame alone.', 'Warranty: Lifetime Structural Warranty', '5-Year Seating Warranty', '3-Year Mechanism Warranty'], false])
+    for (const two of ['Frame: 10 years\nFoam: 5 years', 'Frame:\n10 years', '5 years on foam, 10 years on the structure', '骨架保修十年', 'Rangka 10 tahun; span 5 tahun']) expect([two, of(given({ SOFA: two }), 'JATI')]).toEqual([two, [['Two answers are written for its frame: say a colleague will check.', 'Not written. Say a colleague will check.'], true]])
+    for (const one of ['Foam 5 years. Damage to the frame by moving it is not covered.', '骨架终身，海绵 5 年', 'Frame: lifetime, foam: 5 years']) expect([one, of(given({ SOFA: one }), 'JATI')[1]]).toEqual([one, false])
+  })
+  it('never of one somebody began to write another for: that one waits for Publish', () => {
+    expect([of(given({ MATTRESS }, ['m-firm']), 'TENUN-FIRM'), of(given({ MATTRESS }, ['m-firm']), 'TENUN-SOFT')[1]]).toEqual([[['Not written. Say a colleague will check.'], true], false])
+  })
+  it('a published card says its own, its kind’s where its row is empty, and none where the row was taken off', () => {
+    const card = (rows: object[]) => { const l = structuredClone(LIST_2990) as unknown as { docs: object[] }; l.docs[0] = { ...l.docs[0], rows, warranty: '5 years on foam' }; return of(given({ SOFA: '5 years on foam' }, [], l), 'MERANTI')[0]?.at(-1) }
+    expect([card([{ id: 'w', name: 'Warranty', v: '2 years on foam' }]), card([{ id: 'w', name: 'Warranty', v: '' }]), card([])]).toEqual(['Warranty: 2 years on foam', 'Warranty: 5 years on foam', 'Foam, fabric, leather and moving parts: not written. Say a colleague will check.'])
+  })
+  it('a mattress’s Firm and Soft say it at once where it is the same of both', () => {
+    const both = (own: string[] = []) => { const a = ask('get_product', { product: 'tenun' }, given({ MATTRESS }, own)); return [a.parts.map(p => p.title).slice(1), part(a, /^Warranty/)?.lines, a.rules[0]] }
+    expect([both(), both(['m-soft'])]).toEqual([
+      [['Price in RM', 'Warranty of each of them'], ['Warranty: 15-year guarantee', '100-night trial (T&C apply)'], 'For what one of them is like or its thickness, ask with its whole name.'],
+      [['Price in RM'], undefined, 'For what one of them is like, its thickness or its warranty, ask with its whole name.'],
+    ])
+  })
+  it('asked of no product, each kind sold has its own, and what nobody wrote is said', () => {
+    const a = ask('get_store_info', { about: 'warranty' }, given({ MATTRESS, DINING: '1 year', ACCESSORY: 'XXX' }))
+    expect([a.is, a.parts.map(p => [p.title, p.lines])]).toEqual(['found', [
+      ['Warranty, sofa', ['Frame: lifetime warranty. That is the frame alone.', 'Foam, fabric, leather and moving parts: not written. Say a colleague will check.']],
+      ['Warranty, mattress', ['Warranty: 15-year guarantee', '100-night trial (T&C apply)']], ['Warranty, the others', ['Nothing general is written for bed frame, accessory.']],
+    ]])
+    expect(a.rules[0]).toMatch(/one product may have its own.*get_product/)
+  })
+  it('Carres has Carres’s, and a brand without a list none', () => {
+    const c = given({ MATTRESS: '10-year guarantee' }, [], LIST_CARRES)
+    expect([of(c, 'NILAM')[0], ask('get_store_info', { about: 'warranty' }, c).parts.map(p => p.title), ask('get_store_info', { about: 'warranty' }, none).parts]).toEqual([['Warranty: 10-year guarantee'], ['Warranty, mattress'], [{ title: 'Warranty', lines: ['Nothing general is written of it.'] }]])
+  })
+  it('the Tools tab says for which kinds it is written', () => {
+    const on = (c: ReturnType<typeof given>) => (['get_product', 'get_store_info'] as const).map(id => readsOf(c, id).find(r => /warranty/.test(r.from)))
+    expect(on(given({ SOFA, MATTRESS }))).toEqual(Array(2).fill({ from: 'Marketing, warranty by kind', has: 'Written for sofa, mattress', at: '2027-01-02T07:00:00Z' }))
+    expect(on(cat)).toEqual(Array(2).fill({ from: 'Marketing, warranty by kind', has: 'None written', at: null }))
+  })
+})
+
 describe('each brand its own', () => {
   it('Carres has its products and no price: none is said, whichever way it is asked', () => {
     const asked = [ask('search_products', { kind: 'mattress' }, carres), ask('get_product', { product: 'nilam' }, carres), ask('get_promotions', {}, carres), ask('get_store_info', { about: 'delivery' }, carres)]
@@ -294,9 +346,9 @@ describe('each brand its own', () => {
 describe('where each reads', () => {
   it('what is there, and when it last changed', () => {
     expect(readsOf(cat, 'search_products')).toEqual([{ from: '2990 POS, Modular', has: '9 products sold, 1 no longer', at: '2026-12-31T20:26:00Z' }, { from: '2990 POS, price list', has: '8 with a price, 1 without', at: '2027-01-01T12:50:00Z' }])
-    expect(readsOf(cat, 'get_product').at(-1)).toEqual({ from: 'Marketing, products', has: '1 story published of 9', at: '2026-12-28T10:46:00Z' })
+    expect(readsOf(cat, 'get_product')[2]).toEqual({ from: 'Marketing, products', has: '1 story published of 9', at: '2026-12-28T10:46:00Z' })
     expect(readsOf(cat, 'get_product_media').map(r => r.has)).toEqual(['3 photos, 2 videos', '1 photo'])
-    expect(readsOf(cat, 'get_store_info').map(r => r.has)).toEqual(['2 showrooms', '1 card', 'RM200 an order'])
+    expect(readsOf(cat, 'get_store_info').map(r => r.has)).toEqual(['2 showrooms', '1 card', 'None written', 'RM200 an order'])
     expect([readsOf(carres, 'get_product')[1].has, readsOf(carres, 'get_promotions')[0].has, readsOf(none, 'get_product')]).toEqual(['None in the system', 'None in the system', [{ from: 'Products', has: 'None in the system', at: null }]])
   })
 })
@@ -329,7 +381,7 @@ describe('what the rehearsal of 2027-01-02 showed', () => {
     expect([a.is, a.parts[0].title, a.rules[0]]).toEqual(['none', 'More than one goes by damar', 'Ask the customer which one.'])
   })
   it('the warranty every sofa has needs no product', () => {
-    expect([part(ask('get_store_info', { about: 'warranty' }), /every sofa/)?.lines?.[0], ask('get_store_info', { about: 'warranty' }, carres).is]).toEqual(['Frame: lifetime warranty. That is the frame alone.', 'unknown'])
+    expect([part(ask('get_store_info', { about: 'warranty' }), /^Warranty, sofa/)?.lines?.[0], ask('get_store_info', { about: 'warranty' }, carres).is]).toEqual(['Frame: lifetime warranty. That is the frame alone.', 'unknown'])
   })
   it('what narrows a search is what that kind has', () => {
     const l = structuredClone(LIST_2990)

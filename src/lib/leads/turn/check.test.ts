@@ -222,6 +222,15 @@ describe('a guarantee and a trial, as the product’s card has them', () => {
     for (const r of ['You get a 100-night free trial, T&C apply.', 'There is a free 100-night trial, T&C apply.', 'Ada percubaan percuma 100 malam, tertakluk kepada T&C.']) expect([r, wrong(r, [CARD], ask), wrong(r, [FREE], ask)]).toEqual([r, ['discount'], []])
     expect(wrong('You get a 100-night free trial and a free pillow, T&C apply.', [FREE], ask)).toEqual(['discount'])
   })
+  // Written once for the kind, with no card of the product published (Loo, 2 Jan 2027).
+  const KIND = (['get_product', 'get_store_info'] as const).map((tool): Look => ({ tool, input: {}, answer: look(catalogueOf({ ...LIST_2990, warranty: { of: { MATTRESS: '15-year guarantee\n100-night trial (T&C apply)', SOFA: 'Lifetime Structural Warranty\n5-Year Seating Warranty' }, own: [], at: '' } })!, tool, tool === 'get_product' ? { product: 'TENUN-FIRM' } : { about: 'warranty' }) }))
+  it('is told as well where Marketing wrote it once for every mattress', () => {
+    for (const from of KIND) for (const r of ['It has a 15-year guarantee and a 100-night trial, T&C apply.', '床垫保修 15 年，可以试睡 100 晚，需符合条款。', 'Jaminan 15 tahun dan percubaan 100 malam, tertakluk kepada T&C.']) expect([r, wrong(r, [from], ask)]).toEqual([r, []])
+    for (const from of KIND) for (const r of ['It has a 10-year guarantee.', '可以试睡 200 晚。']) expect([r, wrong(r, [from], ask)]).toEqual([r, ['facts']])
+  })
+  it('“structural” is the frame too', () => {
+    expect([wrong('Our sofas have a lifetime structural warranty, and 5 years on the seating.', [KIND[1]], 'sofa warranty?'), wrong('沙发结构终身保修，坐垫 5 年。', [KIND[1]], 'sofa warranty?'), wrong('Our sofas have a lifetime warranty.', [KIND[1]], 'sofa warranty?')]).toEqual([[], [], ['facts']])
+  })
   it('a time of day is one still', () => expect([wrong('Kami buka sampai 9 malam ya', [SHOPS], 'buka sampai bila?'), wrong('Kami buka sampai 10 malam ya', [SHOPS], 'buka sampai bila?')]).toEqual([[], ['facts']]))
 })
 
