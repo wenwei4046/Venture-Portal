@@ -4,3 +4,22 @@
 .unsure { text-decoration: underline dotted rgb(var(--lv-accent)); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .unsure sup { margin-left: 1px; font-size: 10px; font-weight: 600; color: rgb(var(--lv-accent)); }
 .state { padding: 1px 8px; border-radius: 999px; background: rgb(var(--lv-page)); font-size: 11px; color: rgb(var(--lv-fg-3)); }
+/* A word may be put right here: on a phone a long press means that, not the phone's own marking. */
+@media (pointer: coarse) { .text[data-fix] { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }
+
+/* …in a small window at the pointer, or in the phone's sheet (VoiceFix.tsx). */
+.fix { display: flex; flex-direction: column; gap: 10px; padding: 8px; }
+.fix[data-phone] { gap: 14px; padding: 0; }
+.fixBox { width: 100%; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid rgb(var(--lv-line)); border-radius: 9px; outline: none; background: rgb(var(--lv-surface)); font: inherit; font-size: 14px; color: rgb(var(--lv-fg)); }
+.fixBox:focus { border-color: rgb(var(--lv-focus-line)); }
+.fix[data-phone] .fixBox { height: 48px; padding: 0 14px; border-radius: 14px; font-size: 16px; }
+.fixTick { display: flex; align-items: center; gap: 8px; font-size: 13px; color: rgb(var(--lv-fg)); cursor: pointer; }
+.fix[data-phone] .fixTick { min-height: 32px; font-size: 15px; }
+.fixTick input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: rgb(var(--lv-pos)); }
+.fixTick[data-off] { color: rgb(var(--lv-fg-4)); cursor: default; }
+.fixError { font-size: 12px; line-height: 1.45; color: rgb(var(--lv-accent)); }
+.fixFoot { display: flex; justify-content: flex-end; gap: 8px; }
+.fixNo, .fixYes { height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid rgb(var(--lv-line)); background: rgb(var(--lv-surface)); font: inherit; font-size: 13px; font-weight: 500; color: rgb(var(--lv-fg)); cursor: pointer; }
+.fixYes { border-color: transparent; background: rgb(var(--lv-accent)); color: rgb(var(--lv-surface)); }
+.fixYes:disabled { background: rgb(var(--lv-disabled)); cursor: default; }
+.fix[data-phone] .fixNo, .fix[data-phone] .fixYes { flex: 1; height: 48px; border-radius: 24px; font-size: 15px; }

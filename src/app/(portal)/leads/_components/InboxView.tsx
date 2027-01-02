@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { assignLead, blockLead, draftLeadReply, forwardMessage, giveToAi, readAdChats, readRuleOf, leadAgents, leadMediaLinks, markUnread, readMoreChats, reactToMessage, readThread, replyToLead, replyToMessage, sendLeadMedia, setDraftOutcome, startOver, type DraftForInbox } from '@/lib/leads/actions'
+import { assignLead, blockLead, correctVoice, draftLeadReply, forwardMessage, giveToAi, readAdChats, readRuleOf, leadAgents, leadMediaLinks, markUnread, readMoreChats, reactToMessage, readThread, replyToLead, replyToMessage, sendLeadMedia, setDraftOutcome, startOver, type DraftForInbox } from '@/lib/leads/actions'
 import { FILE_LIMIT, TOO_BIG } from '@/lib/leads/messenger'
 import { createClient } from '@/lib/supabase/client'
 import { useUpdateOnPlace } from '@/components/pwa/useUpdateOnPlace'
@@ -33,7 +33,8 @@ import { countOf, rowsToCount, type InboxGroup, type InboxTotals, type OlderFilt
 import { useOlderChats } from '@/lib/leads/use-older-chats'
 import { useVoiceWords } from '@/lib/leads/use-voice-words'
 import OlderChats from '@/components/leads/OlderChats'
-import VoiceWords from '@/components/leads/VoiceWords'
+import VoiceFix from '@/components/leads/VoiceFix'
+import VoiceWords, { type Fix } from '@/components/leads/VoiceWords'
 import { outletCounts, passesOutlet, type LeadOutlet, type OutletFilter } from '@/lib/leads/outlets'
 import { REPLIERS, adGroupMenu, adGroupOf, replierOf, type Replier } from '@/lib/leads/inbox-filters'
 import { previewReplies, previewScope, previewSees, stopped, type TeamMember } from '@/lib/leads/team'
@@ -45,7 +46,7 @@ import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
 import { CHANNEL_TAG, channelMenu, channelOf, chatName, type ChannelKey } from '@/lib/leads/channel'
 import { CHANNEL_LABEL, initials } from './bits'
 import Popover from './ui/Popover'
-import { MenuItem } from './ui/ContextMenu'
+import ContextMenu, { MenuItem } from './ui/ContextMenu'
 import CustomerPanel from './CustomerPanel'
 import u from './ui/ui.module.css'
 import s from './inbox.module.css'
@@ -636,6 +637,8 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
   const [drafting, startDrafting] = useTransition()
   const [replyingTo, setReplyingTo] = useState<LeadMessage | null>(null)
   const [reacting, setReacting] = useState<number | null>(null)
+  /** A word of a voice note being put right, and whose. */
+  const [fix, setFix] = useState<(Fix & { id: number }) | null>(null)
   const byMid = useMemo(() => new Map((thread?.messages ?? []).filter(m => m.mid).map(m => [m.mid!, m])), [thread])
   const react = (m: LeadMessage, emoji: string | null) => {
     setReacting(null)
@@ -890,7 +893,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
               <div className={s.msg} data-out={out || undefined}>
                 {out && run.first ? <span className={s.byline}>{bylineOf(m)}</span> : null}
                 {m.replyToMid ? <Quote m={byMid.get(m.replyToMid) ?? null} /> : null}
-                {media ? <MessageMedia m={m} link={m.mediaPath ? links[m.mediaPath] : m.mediaUrl ?? undefined} /> : null}
+                {media ? <MessageMedia m={m} link={m.mediaPath ? links[m.mediaPath] : m.mediaUrl ?? undefined} onFix={canEdit && !viewOnly ? f => setFix({ ...f, id: m.id }) : undefined} /> : null}
                 <div className={s.bubbleRow}>
                   {media && isMediaPlaceholder(m.body) ? null : <div className={s.bubble}><RichText text={m.body} /></div>}
                   {canReply && m.mid && !contact.isTest ? (
@@ -934,6 +937,17 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
         })}
       </div>
 
+      {fix ? (
+        <ContextMenu at={fix.at} onClose={() => setFix(null)} width={260} form="Put it right">
+          <VoiceFix fix={fix} onClose={() => setFix(null)} onSave={async (now, listen) => {
+            const r = await correctVoice(fix.id, fix.words, now, listen)
+            if (!r.ok) return r.reason
+            setFix(null)
+            onSent()
+            return null
+          }} />
+        </ContextMenu>
+      ) : null}
       {editing ? <PhotoEditor file={editing} busy={sending} onCancel={() => setEditing(null)} onSend={f => sendFile(f)} /> : null}
       {forwarding ? (
         <ForwardDialog message={forwarding} others={others} brands={brands} onClose={() => setForwarding(null)}
@@ -1125,7 +1139,7 @@ function Assignee({ contact, canManage, onChanged }: { contact: LeadContact; can
 }
 
 /** A message's photo, video or file: shown in place; a file opens in a tab. */
-function MessageMedia({ m, link }: { m: LeadMessage; link: string | undefined }) {
+function MessageMedia({ m, link, onFix }: { m: LeadMessage; link: string | undefined; onFix?: (fix: Fix) => void }) {
   const kind = mediaKind(m.mediaMime, m.body)
   const [gone, setGone] = useState(false)
   const what = kind === 'image' ? 'Photo' : kind === 'video' ? 'Video' : kind === 'audio' ? 'Voice message' : 'File'
@@ -1138,7 +1152,7 @@ function MessageMedia({ m, link }: { m: LeadMessage; link: string | undefined })
   // The CRM's voice note (handoff v3 § 1): one plays at a time (one-audio), Lead View's bubble and colours.
   if (kind === 'audio') {
     const out = m.direction !== 'in'
-    return <div className={s.voice}><VoiceNote src={link} palette={out ? VOICE_OURS : VOICE_THEIRS} onError={() => setGone(true)} /><VoiceWords voice={m.voice} /></div>
+    return <div className={s.voice}><VoiceNote src={link} palette={out ? VOICE_OURS : VOICE_THEIRS} onError={() => setGone(true)} /><VoiceWords voice={m.voice} onFix={onFix} /></div>
   }
   return <a className={s.mediaFile} href={link} target="_blank" rel="noopener noreferrer"><LeadIcon name="paperclip" size={14} />{mediaFileName(m)}</a>
 }

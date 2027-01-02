@@ -4,13 +4,15 @@ import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { LeadIcon } from '@/components/layout/lead-icons'
 import { VoiceNote } from '@/components/member/crm/shared/voice-note'
-import VoiceWords from '@/components/leads/VoiceWords'
-import { leadMediaLinks, readVoices, saveVoices } from '@/lib/leads/actions'
+import VoiceFix from '@/components/leads/VoiceFix'
+import VoiceWords, { type Fix } from '@/components/leads/VoiceWords'
+import { correctHeardVoice, leadMediaLinks, readVoices, saveVoices } from '@/lib/leads/actions'
 import { whenShort } from '@/lib/leads/time'
 import { officeToday } from '@/lib/office-time'
 import { amountOf, standsStill, type VoiceChange, type VoiceSettings } from '@/lib/leads/voice/settings'
 import { refusedWords } from '@/lib/leads/voice/words'
 import { Toggle } from './ui/bits'
+import ContextMenu from './ui/ContextMenu'
 import Segmented from './ui/Segmented'
 import { VOICE_OURS, VOICE_THEIRS } from './voice-palette'
 import s from './settings.module.css'
@@ -26,6 +28,7 @@ export default function VoicePanel() {
   const [ours, setOurs] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [fix, setFix] = useState<(Fix & { id: number }) | null>(null)
 
   const take = (r: Awaited<ReturnType<typeof readVoices>>, fields = true) => {
     setBusy(false)
@@ -33,16 +36,25 @@ export default function VoicePanel() {
     setError('')
     setV(r.data)
     if (fields) setTyped({ day: String(r.data.dayRm), month: String(r.data.monthRm), rate: String(r.data.rmPerUsd), words: r.data.ownWords })
+    // Their links are an hour's: asked for each time the list is read.
+    const paths = r.data.latest.map(l => l.path)
+    if (paths.length) void leadMediaLinks(paths).then(x => { if (x.ok) setLinks(x.data) })
   }
   // What was typed and not saved yet stays as it is.
   const again = () => { setBusy(true); void readVoices().then(r => take(r, false)) }
   const save = (change: VoiceChange, fields = false) => { setBusy(true); void saveVoices(change).then(r => take(r, fields)) }
   useEffect(() => { let gone = false; void readVoices().then(r => { if (!gone) take(r) }); return () => { gone = true } }, [])
-  // Each time the list is read: their links are an hour's.
-  useEffect(() => {
-    const paths = (v?.latest ?? []).map(l => l.path)
-    if (paths.length) void leadMediaLinks(paths).then(r => { if (r.ok) setLinks(r.data) })
-  }, [v])
+  /** A word put right: that voice's words alone change here, and what is playing plays on. */
+  const put = async (f: Fix & { id: number }, now: string, listen: string) => {
+    const r = await correctHeardVoice(f.id, f.words, now, listen)
+    if (!r.ok) return r.reason
+    setFix(null)
+    const { label, words, ownWords } = r.data
+    setV(x => x && { ...x, ownWords: ownWords ?? x.ownWords, latest: x.latest.map(l => (l.id === f.id ? { ...l, label, words } : l)) })
+    // Where somebody is typing our words, the new one joins what they typed.
+    if (ownWords !== undefined) setTyped(x => x && { ...x, words: x.words.trim() === v?.ownWords ? ownWords : `${x.words.trimEnd()}\n${listen}` })
+    return null
+  }
 
   if (!v || !typed) return <><div className={s.mid}><div className={s.empty}>{error || 'Loading…'}</div></div><div className={s.side} /></>
   const day = amountOf(typed.day), month = amountOf(typed.month), rate = amountOf(typed.rate), refused = refusedWords(typed.words)
@@ -69,12 +81,17 @@ export default function VoicePanel() {
               </div>
               <div className={s.voBubble} data-ours={l.out || undefined}>
                 {links[l.path] ? <VoiceNote src={links[l.path]} palette={l.out ? VOICE_OURS : VOICE_THEIRS} /> : <span className={s.rowSub}>Loading…</span>}
-                <VoiceWords voice={l} />
+                <VoiceWords voice={l} onFix={f => setFix({ ...f, id: l.id })} />
               </div>
             </div>
           ))}
           {list.length ? null : <div className={s.empty}>Nothing here yet</div>}
         </div>
+        {fix ? (
+          <ContextMenu at={fix.at} onClose={() => setFix(null)} width={260} form="Put it right">
+            <VoiceFix fix={fix} onClose={() => setFix(null)} onSave={(now, listen) => put(fix, now, listen)} />
+          </ContextMenu>
+        ) : null}
       </div>
       <div className={s.side}>
         <div className={s.detail}>

@@ -1,9 +1,10 @@
 import {
-  handLeadToGroup, leadMediaLinks, markUnread, readMoreChats, readPhoneInsight, readThread, replyToLead, saveLeadCard, sendLeadMedia, setContactOutlet, type LeadOutcome,
+  correctVoice, handLeadToGroup, leadMediaLinks, markUnread, readMoreChats, readPhoneInsight, readThread, replyToLead, saveLeadCard, sendLeadMedia, setContactOutlet, type LeadOutcome,
 } from '@/lib/leads/actions'
 import type { OlderFilter } from '@/lib/leads/inbox-totals'
 import type { PhoneInsight, PhonePeriod } from '@/lib/leads/insight'
 import type { LeadCardFields, LeadContact, LeadThread } from '@/lib/leads/types'
+import type { Corrected } from '@/lib/leads/voice/settings'
 import { createClient } from '@/lib/supabase/client'
 
 /**
@@ -22,6 +23,8 @@ export interface LeadAppActions {
   saveLeadCard: (contactId: string, fields: LeadCardFields) => Promise<LeadOutcome<unknown>>
   setContactOutlet: (contactId: string, choice: string) => Promise<LeadOutcome<unknown>>
   handLeadToGroup: (contactId: string) => Promise<LeadOutcome<unknown>>
+  /** A voice note's words put right (2027-01-02). */
+  correctVoice: (messageId: number, was: string, now: string, listen: string) => Promise<LeadOutcome<Corrected>>
   /** A file into the chat's folder of `lead-media`; why not, or null once it is there. */
   upload: (path: string, file: File, mime: string) => Promise<string | null>
   /** Insight's figures for a period (part ③, 2026-11-28). */
@@ -29,7 +32,7 @@ export interface LeadAppActions {
 }
 
 export const LIVE_ACTIONS: LeadAppActions = {
-  readThread, readMoreChats, replyToLead, sendLeadMedia, leadMediaLinks, markUnread, saveLeadCard, setContactOutlet, handLeadToGroup,
+  readThread, readMoreChats, replyToLead, sendLeadMedia, leadMediaLinks, markUnread, saveLeadCard, setContactOutlet, handLeadToGroup, correctVoice,
   readInsight: readPhoneInsight,
   upload: async (path, file, mime) => {
     const up = await createClient().storage.from('lead-media').upload(path, file, { contentType: mime, upsert: false })

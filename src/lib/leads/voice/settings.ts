@@ -22,6 +22,8 @@ export interface VoiceSettings {
   older: number
   latest: HeardVoice[]
 }
+/** A voice's words put right (`lead_voice_correct`). `ownWords`: our list, where a word went onto it. */
+export interface Corrected extends VoiceWords { ownWords?: string }
 /** What changed, alone. `older`: every voice there is, please. */
 export type VoiceChange = Partial<Pick<VoiceSettings, 'on' | 'dayRm' | 'monthRm' | 'rmPerUsd' | 'ownWords'>> & { older?: true }
 
