@@ -1,5 +1,6 @@
-// Local PostgreSQL check of 20270102100000 and 20270102234000 (2027-01-02 — what Lead View's AI Agent looks things up in; then what an ad is
-// about, and the campaigns a customer may be told of: what the first answers is asked of the second's body too). Marketing's migrations run in
+// Local PostgreSQL check of 20270102100000, 20270102234000 and 20270103150000 (2027-01-02 — what Lead View's AI Agent looks things up in; then
+// what an ad is about, and the campaigns a customer may be told of; then what each kind of product is covered for: what the first answers is
+// asked of the last one's body). Marketing's migrations run in
 // production's order (marketing-db.mjs), then the price list's two, then this one, twice. Under test: who may read it; that a brand
 // reads its own list and cards alone; what is in it — sold and no longer sold, every level, the switched-off left out, what a salesperson
 // gives left out, a story only once published, a home only once Marketing uses it — and what never is: a price of Marketing's series, who
@@ -8,7 +9,7 @@
 import { createHash } from 'node:crypto'
 import { id, MAKER, marketingDb, sql, STAFF, U, VIEW } from './marketing-db.mjs'
 
-const MIG = '20270102100000_lead_ai_catalogue.sql', ADS = '20270102234000_lead_ads_campaigns.sql', LEVELS = '20270101193000_retail_every_price_level.sql'
+const MIG = '20270102100000_lead_ai_catalogue.sql', ADS = '20270102234000_lead_ads_campaigns.sql', COVER = '20270103150000_lead_kind_warranty.sql', LEVELS = '20270101193000_retail_every_price_level.sql'
 const STORIES = '20261227110000_marketing_product_stories.sql', TO_THE_POS = '20261227223000_marketing_products_to_the_pos.sql', WARRANTY = '20261231070000_marketing_default_warranty.sql'
 const m = await marketingDb({ skip: [STORIES, TO_THE_POS, WARRANTY] })
 const { db, q, one, peek1, as, asSystem, check, refuses } = m
@@ -76,6 +77,20 @@ check([await bodyOf(SAVE), await bodyOf(WHOLE), await bodyOf('lead_ai_catalogue(
 check(once[WHOLE].replace(" 'told', c.for_customers,", ''), as_was[WHOLE], 'the page’s read gains the switch, and nothing else of it moves')
 check(once[SAVE].replace(/  -- The AI may tell customers of it \(2027-01-02\): on, or off\.\n  IF p_patch \? 'told' THEN\n[^\n]*\n  END IF;\n/, '').replace(', for_customers = v_c.for_customers,', ','), as_was[SAVE], 'its save gains two statements')
 check(await peek1(`SELECT jsonb_build_array(reads, mode) FROM public.audit_registered WHERE t = 'lead_ad_products'`), [['leads'], 'all'], 'who confirmed an ad is in the Audit log')
+
+// ── What each kind is covered for: two statements of it, twice ───────────────────────────────
+const AI = 'lead_ai_catalogue(uuid, text)', whoMay = () => peek1(`SELECT jsonb_build_array(prosecdef, provolatile, proconfig, proacl::text) FROM pg_proc WHERE oid = 'public.${AI}'::regprocedure`)
+check(md5(once.ai), '43f95c47b42f1af04e80872989f98ec0', 'the body it was written from')
+const mayWas = await whoMay()
+await db.exec(await sql(COVER))
+const covers = await bodyOf(AI)
+await db.exec(await sql(COVER))
+check(await bodyOf(AI), covers, 'twice is once')
+check(covers.replace(/ {4}-- What each kind is covered for,[\s\S]*?'\[\]'::jsonb\)\),\n/, '').replace("md5(concat_ws('|', '3', v_today,", "md5(concat_ws('|', '2', v_today,"), once.ai, 'two statements, and nothing else of it moves')
+check(await whoMay(), mayWas, 'and whoever may ask may ask')
+await db.exec(`CREATE OR REPLACE FUNCTION public.lead_ai_catalogue(p_brand uuid, p_known text DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $f$ BEGIN RETURN '{}'; END $f$`)
+await refuses(`DO $do$${(await sql(COVER)).replace(/\r/g, '').split('DO $do$')[1].split('$do$;')[0]}$do$`, [], /changed since this migration was written/, 'a body it does not know stops it')
+await db.exec(`CREATE OR REPLACE FUNCTION public.lead_ai_catalogue(p_brand uuid, p_known text DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $f$${covers}$f$`)
 
 // ── A brand, its products and its cards ──────────────────────────────────────────────────────
 const B = { home: id(7001), carres: id(7002), mini: id(7003), gone: id(7004) }
@@ -164,6 +179,27 @@ check(await homes(), [['Meranti', true, 0]], 'a home nobody uses brings nothing'
 await asSystem()
 await q(`UPDATE public.mkt_product_stories SET homes = jsonb_set(homes, '{0,ok}', 'true'), rev = rev + 1, updated_at = now() WHERE model_key = '${K.bed}'`)
 check(await homes(), [['Meranti', true, 0], ['RUSA', false, 1]], 'one Marketing uses comes, published or not')
+
+// ── What each kind is covered for ────────────────────────────────────────────────────────────
+const cover = async (set, brand = '2990') => { await as(U.mei, STAFF); const { warranty } = await one(`SELECT public.mkt_product_list($1, false)`, [brand]); return one(`SELECT public.mkt_product_warranty($1, $2, $3::jsonb)`, [brand, warranty.rev, J(set)]) }
+const covered = async (brand = B.home) => { const { warranty } = await ask(brand); return [warranty.of, warranty.own] }
+check([await covered(), (await ask()).warranty.at], [[{}, []], null], 'nobody wrote any')
+await cover({ BEDFRAME: '5 years\nT&C apply', SOFA: '3 years on foam' })
+check(await covered(), [{ SOFA: '3 years on foam', BEDFRAME: '5 years\nT&C apply' }, []], 'written once for a kind, the AI has it as it was typed: published or not')
+check([Object.keys((await ask()).warranty).sort(), !!(await ask()).warranty.at], [['at', 'of', 'own'], true], 'with when, and never who')
+await write(K.bed, { rows: [{ id: 'size', name: 'Size', v: 'King' }, { id: 'warranty', name: 'Warranty', v: '' }] })
+check((await covered())[1], [], 'a product whose own row is empty goes by it')
+await write(K.bed, { rows: [{ id: 'warranty', name: 'Warranty', v: '2 years' }] })
+check((await covered())[1], [K.bed], 'one somebody writes another for does not')
+await write(K.bed, { rows: [{ id: 'size', name: 'Size', v: 'King' }] })
+check((await covered())[1], [K.bed], 'nor one whose row was taken off')
+await write(K.bed, { rows: [{ id: 'warranty', name: 'Warranty', v: ' ' }] })
+check((await covered())[1], [], 'put back, it goes by it again')
+await cover({ BEDFRAME: '' })
+check((await covered())[0], { SOFA: '3 years on foam' }, 'emptied, a kind has none')
+await cover({ MATTRESS: '10 years' }, 'CAR')
+check([await covered(B.carres), (await covered())[0], await covered(B.mini)], [[{ MATTRESS: '10 years' }, []], { SOFA: '3 years on foam' }, [{}, []]], 'each brand its own, and a brand without a list none')
+await cover({ SOFA: '' }); await cover({ MATTRESS: '' }, 'CAR')
 
 // ── The other brands ─────────────────────────────────────────────────────────────────────────
 await as(U.mei, STAFF)

@@ -51,8 +51,8 @@ export const TOOLS: readonly Tool[] = [
     },
   },
   {
-    id: 'get_product', name: 'One product', does: 'Everything there is to say of one product: sizes, fabrics, what each costs, and what Marketing published of it.',
-    about: 'One product, whole: its sizes, the fabrics and leathers it comes in, what each sofa or size costs in each of them, the extras, and what Marketing has published of its materials, comfort and warranty. Use it before saying any price, size, fabric, material or warranty. Say the layout, size and fabric the customer named to get just those.',
+    id: 'get_product', name: 'One product', does: 'Everything there is to say of one product: sizes, fabrics, what each costs, its warranty, and what Marketing published of it.',
+    about: 'One product, whole: its sizes, the fabrics and leathers it comes in, what each sofa or size costs in each of them, the extras, its warranty, guarantee and trial, and what Marketing has published of its materials and comfort. Use it before saying any price, size, fabric, material or warranty. Say the layout, size and fabric the customer named to get just those.',
     fields: {
       product: PRODUCT, layout: { label: 'Sofa layout', eg: '3-seater, L-shape, 2A + L', type: 'string', description: 'A sofa’s layout: "3-seater", "L-shape", "corner", "recliner", or its pieces as "2A + L"; "pieces" for what each single piece costs; "" for all of them.' },
       size: { label: 'Size', eg: '28, or queen', type: 'string', description: 'A sofa’s seat size in inches as "28", or a bed size as "queen"; "" for all.' }, fabric: { label: 'Fabric', eg: 'Series, colour, leather', type: 'string', description: 'A fabric series or colour the customer named, or "leather", "half leather", "full leather", "fabric"; "" for all.' },
@@ -74,8 +74,8 @@ export const TOOLS: readonly Tool[] = [
     fields: {},
   },
   {
-    id: 'get_store_info', name: 'Showrooms and delivery', does: 'General info’s showrooms and instalments, the warranty every sofa frame has, and the POS’s delivery fee, which is said only when a customer asks.',
-    about: 'The showrooms with their address, hours and map link; or the instalment plans; or the warranty all sofas have, when no product was named; or the standard delivery fee and what can be added to an order. Use it before saying any of these. Ask for delivery only when the customer asked about delivery.',
+    id: 'get_store_info', name: 'Showrooms and delivery', does: 'General info’s showrooms and instalments, the warranty Marketing wrote for each kind of product, and the POS’s delivery fee, which is said only when a customer asks.',
+    about: 'The showrooms with their address, hours and map link; or the instalment plans; or the warranty, guarantee and trial of each kind of product, when no product was named; or the standard delivery fee and what can be added to an order. Use it before saying any of these. Ask for delivery only when the customer asked about delivery.',
     fields: { about: { label: 'About', type: 'string', enum: ['showrooms', 'instalments', 'warranty', 'delivery'], description: 'Which of them.' } },
   },
 ]

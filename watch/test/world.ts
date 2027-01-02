@@ -51,7 +51,7 @@ export async function makePhone(name = 'iPhone', host = 'web.push.apple.com') {
 }
 export type Phone = Awaited<ReturnType<typeof makePhone>>
 
-type Reply = () => Response | Promise<Response>
+export type Reply = () => Response | Promise<Response>
 export const late: Reply = () => Promise.reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError'))
 export const lost: Reply = () => Promise.reject(new TypeError('Network connection lost.'))
 export const says = (status: number, body = '', headers: Record<string, string> = {}): Reply => () => new Response(body || null, { status, headers })
@@ -64,7 +64,7 @@ export const WELL: Readonly<Record<Place, Reply>> = {
 /** Venture, the push services and the phones, as the watch meets them. */
 export async function makeWorld() {
   const e: Env = { ...env, ...(await pushKeys()) }
-  const answers: Record<Place, Reply> = { ...WELL }
+  const answers: Record<Place, Reply> & { load: Reply } = { ...WELL, load: () => Response.json({ used: 35, most: 90, busy: 1, api: 31, slow_ms: 12, stuck: 0 }) }
   const calls: { url: URL; init: RequestInit }[] = []
   const phones: Phone[] = []
   const rang: { phone: string; message: WatchMessage; at: number }[] = []
@@ -75,7 +75,7 @@ export async function makeWorld() {
     const url = new URL(input instanceof Request ? input.url : String(input))
     calls.push({ url, init })
     if (url.origin === e.PORTAL_URL) return answers.web()
-    if (url.origin === e.SUPABASE_URL) return url.pathname.startsWith('/auth/') ? answers.auth() : answers.db()
+    if (url.origin === e.SUPABASE_URL) return url.pathname.startsWith('/auth/') ? answers.auth() : url.pathname.endsWith('/health_load') ? answers.load() : answers.db()
     const phone = phones.find((p) => p.endpoint === url.href)
     if (!phone) throw new Error(`The watch called ${url.host}, which nobody here answers for`)
     const res = push.reply(phone)

@@ -93,6 +93,18 @@ export async function works(env: Env, phone: PhoneRow, at: number, fetcher: type
   return !refused(outcome)
 }
 
+/** One word to every phone that can be reached, outside the outages' own record (load.ts keeps its own). How many took it. */
+export async function tellAll(env: Env, words: Words, id: string, tag: string, at: number, fetcher: typeof fetch = fetch, made = at): Promise<number> {
+  if (!canPush(env)) return 0
+  const { results: phones } = await env.DB.prepare('SELECT * FROM phones WHERE gone_at IS NULL').all<PhoneRow>()
+  const message: WatchMessage = { ...words, url: `/outage-alerts/?n=${id}`, tag, id, watch: { home: env.WATCH_URL, notice: 0, made } }
+  const outcomes = await Promise.all(phones.map(async (phone) => ({ phone, outcome: await send(env, phone, message, fetcher, PUSH_TIMEOUT) })))
+  const marks = outcomes.flatMap(({ phone, outcome }) =>
+    outcome.ok ? [mark(env.DB, phone, 'proved_at', at)] : refused(outcome) ? [mark(env.DB, phone, outcome.gone ? 'gone_at' : 'proved_at', outcome.gone ? at : null)] : [])
+  if (marks.length) await env.DB.batch(marks)
+  return outcomes.filter((o) => o.outcome.ok).length
+}
+
 /**
  * Tell each phone what it is owed — from D1 alone. Venture is never asked: this runs when it is down.
  *

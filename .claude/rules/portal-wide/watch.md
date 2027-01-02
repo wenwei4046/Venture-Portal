@@ -7,6 +7,7 @@ paths:
   - "src/components/pwa/watch-phone*"
   - "src/components/fin-app/WatchRow*"
   - "supabase/migrations/*health_ping*"
+  - "supabase/migrations/*health_load*"
 ---
 
 # Every tab — the watch outside Venture
@@ -24,6 +25,14 @@ A Cloudflare Worker with a D1 of its own, in `watch/`, live since 2027-01-02 at 
 - **Two problems at once know of each other** (`problem.ts` › `beside`): neither says 没有停 of a place that is down in the other, nor 恢复了.
 - **It keeps times, HTTP statuses and error codes, and no word of any answer** (`check.ts` › `codeOf`): an error's words carry the database's — and would end up in a prompt pasted into a terminal. No customer, no name, no email; a phone is *iPhone* or *Android*.
 - **What it may never hold:** the service role's key. `isPublicKey` sends nothing but the key every browser already holds; `test/config.test.ts` refuses the other's name in its source, and a key of any kind.
+
+**HOW HARD THE DATABASE WORKS (2027-01-02 — the user, asked whether the watch may keep more of the database and ring when connections pass 70% or reads stay over three seconds: "4, can"; `load.ts`, `watch/migrations/0002_load.sql`, mig `20270103140000_health_load`).** An outage is heard of once it is there; on 8 December every connection was taken twenty minutes before anybody knew. Each minute `health_load()` says six numbers: connections held and how many there may be, questions being answered and the connections they have, how long the longest has taken, transactions left open.
+- **Seven in ten, of whichever is nearer its end**: of all the database takes (90), or of the thirty the portal and the apps have between them. The second is the one that ran out: with all thirty taken, the first stands at half.
+- **Five minutes with no good look in them, and it rings, once. Three good looks, and it is over, and says so.** A look may be missing, for the busiest database does not answer; two bad ones in five minutes are not enough. It is a warning: no 收到, no second ring.
+- **It comes last in the minute and stands by itself**: its own two tables, its own key, its own notice on the phone (`watch-load`). Whatever breaks there, what has stopped was asked, kept and rung already; nothing of an outage may ever wait on it. While the database does not answer at all it says nothing: that is the outage's to say.
+- **A key of its own, `WATCH_LOAD_KEY`**, which opens that one function: other sessions' activity is not for the publishable key, which every browser holds. The function keeps its SHA-256. Never a wider key.
+- Numbers alone, two weeks of them: no query, no table, no name. Which function it is, the prompt asks Claude to look up.
+- `/status` and Claude's reading say it. The portal's System Health does not yet: its answer has closed lists (`system-health.md`), and is taught first.
 
 **THE PHONE SIGNS UP WITH THE WATCH ITSELF, IN THE SAME APP (2027-01-01 — the user: "不用 Telegram。用 Web Push 直接送到我的手机，只送我一个人 … 停机时不可以回头读 Venture … 先证实这样做得到").** What was asked — a copy of the subscription the phone already has — cannot be: a subscription answers to one key, and Google refused ours sent with another (403, tried 2027-01-01). Handing the watch the portal's `VAPID_PRIVATE_KEY` would have done it, but that key also opens `push_outbox_take` — customers' names and messages — so it stays on Vercel.
 - **A second service worker, `public/watch-sw.js`, at the scope `/outage-alerts/`**, with the watch's own key: same app, nothing more to install (ONE APP, `pwa.md`), and `sw.js` knows nothing of it. Proved with a real Chrome and Google's push service, sent from Cloudflare's runtime with `src/lib/push/webpush.ts` itself, and on 2027-01-02 by a real alarm on the owner's own Android (`watch/README.md` › To hear a real alarm). For an iPhone it is read from WebKit's source only (subscriptions are kept per scope, each with its key) — the page's 测试 button is how the owner proves it.
@@ -55,4 +64,4 @@ A Cloudflare Worker with a D1 of its own, in `watch/`, live since 2027-01-02 at 
 - `/phone` stands open to the internet. The account is on Workers Paid (2027-01-02), so a flood there stops nothing, but is paid for; the rate-limiting rule in the README is for that, and is not set.
 - An outage that began and ended while the watch itself stood still is not known; one that was going on then is counted to the minute it looked again.
 
-Tests: `watch/test/` (in Cloudflare's runtime, a real D1, each push opened as the phone would; `any-day.test.ts` runs random days — bunched minutes, a D1 that fails, pushes refused, addresses that die — and holds every sentence a phone is told, and what each was last told, against the answers written down; `npm run check --prefix watch`, CI's `watch` job); `lib/pwa/watch-worker.test.ts`, `components/pwa/{watch-phone,PwaRegister}.test.*`, `fin-app/WatchRow.test.tsx`, `lib/watch/apart.test.ts`, `api/health/live/route.test.ts`, `tests/member-sql/validate-health-ping.mjs`.
+Tests: `watch/test/` (in Cloudflare's runtime, a real D1, each push opened as the phone would; `any-day.test.ts` runs random days — bunched minutes, a D1 that fails, pushes refused, addresses that die — and holds every sentence a phone is told, and what each was last told, against the answers written down; `npm run check --prefix watch`, CI's `watch` job); `load.test.ts` the strain's; `lib/pwa/watch-worker.test.ts`, `components/pwa/{watch-phone,PwaRegister}.test.*`, `fin-app/WatchRow.test.tsx`, `lib/watch/apart.test.ts`, `api/health/live/route.test.ts`, `tests/member-sql/validate-health-ping.mjs`, `validate-health-load.mjs`.

@@ -1,5 +1,6 @@
 import { causesOf } from './cause'
 import type { Env } from './env'
+import { loadWords, readLoad, worstWords } from './load'
 import { NAME, PLACES } from './places'
 import { beside, isSeen, placesOf } from './problem'
 import { isQuiet, unasked } from './state'
@@ -18,12 +19,13 @@ const time = (at: number | null) => (at === null ? null : new Date(at + 8 * 3_60
 
 export async function feed(env: Env, now: number): Promise<Response> {
   const db = env.DB
-  const [standings, looked, open, closed, phones] = await Promise.all([
+  const [standings, looked, open, closed, phones, load] = await Promise.all([
     readStandings(db),
     readLastLook(db),
     readProblems(db, 'open'),
     readProblems(db, 'closed', MOST),
     db.prepare('SELECT count(*) AS n FROM phones WHERE gone_at IS NULL').first<number>('n'),
+    readLoad(db, now),
   ])
   const all = [...open, ...closed]
   const quiet = isQuiet(looked, now)
@@ -36,6 +38,11 @@ export async function feed(env: Env, now: number): Promise<Response> {
       const s = standings.get(place) ?? unasked(place)
       return { place, name: NAME[place], now: quiet || !s.answer ? 'unknown' : s.down ? 'down' : 'up', lastUp: time(s.lastOk) }
     }),
+    // How hard the database works (load.ts), and when it was too much: a warning, not an outage.
+    load: {
+      now: load.last && loadWords(load.last),
+      strains: load.strains.filter((s) => s.ended_at === null || s.ended_at > now - BACK).map((s) => ({ from: time(s.started_at), to: time(s.ended_at), evidence: worstWords(s) })),
+    },
     // More than these are not read: then the oldest of the week are missing, and it says so.
     more: closed.length === MOST && problems.length === all.length,
     problems: problems.map((p) => {

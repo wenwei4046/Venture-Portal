@@ -39,6 +39,8 @@ function counted(db: D1Database) {
 it('a day of it fits the free plan many times over', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
   const w = await makeWorld()
+  w.env.WATCH_LOAD_KEY = 'the-key-of-the-load'
+  w.answers.load = () => Response.json({ used: 44, most: 90, busy: 30, api: 31, slow_ms: 9, stuck: 0 })
   await w.accepted(await makePhone())
   await w.accepted(await makePhone('Android', 'fcm.googleapis.com'))
   const old = Array.from({ length: 400 }, (_, i) => i + 1)
@@ -48,6 +50,8 @@ it('a day of it fits the free plan many times over', async () => {
     w.env.DB.prepare(`INSERT INTO notices (incident_id, kind, places, made_at, sent_at, done_at) VALUES (?1, 'down', 'db', ?1, ?1, ?1)`).bind(id),
   ]))
   await w.env.DB.prepare(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 14 * 1440) INSERT INTO runs (minute, until, answers) SELECT ? - i, 0, '{}' FROM n`).bind(w.now / MIN).run()
+  await w.env.DB.prepare(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 14 * 1440) INSERT INTO loads SELECT ? - i, 35, 90, 1, 31, 9, 0 FROM n`).bind(w.now / MIN).run()
+  await w.env.DB.batch(old.map((id) => w.env.DB.prepare(`INSERT INTO strains (id, started_at, ended_at, why, worst) VALUES (?1, ?1, ?1, 'full', '{"used":44,"most":90,"busy":30,"api":31,"slow_ms":9,"stuck":0}')`).bind(id)))
   const { sum, db } = counted(w.env.DB)
   const worst = { read: 0, written: 0 }
   for (let i = 0; i < 40; i++) {
