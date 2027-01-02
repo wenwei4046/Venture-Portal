@@ -1,7 +1,7 @@
 /**
  * The photos of 2990's products, for the Houzs ERP — `GET /api/erp/v1/product-photos`, then a `GET …/<photoId>` of each one it does not have yet, contract §17 (2027-01-02).
  * The one part of the feed the ERP asks for instead of sending: Marketing puts a product's photo up, the ERP fetches it once a minute, and the 2990 POS shows it from there.
- * Which photo each product has, and what the ERP was told of it, is the database's (`erp_pos_photos_asked`, mig 20270109100000). Pure.
+ * Which photo each product has, and what the ERP was told of it, is the database's (`erp_pos_photos_asked`, mig 20270110100000). Pure.
  */
 
 const VERSION = /^[0-9a-f]{32}$/

@@ -891,7 +891,7 @@ describe('its photos', () => {
   })
 })
 
-// 2027-01-02 — Loo: "POS system 是从 Marketing View 这边来 upload 那个 product 的照片 … 以后换照片只能从 Marketing 这边换" (mig 20270109100000).
+// 2027-01-02 — Loo: "POS system 是从 Marketing View 这边来 upload 那个 product 的照片 … 以后换照片只能从 Marketing 这边换" (mig 20270110100000).
 describe('the photo its POS shows', () => {
   const file = (name: string, mime = 'image/jpeg') => new File(['x'], name, { type: mime })
   const upload = async (f: File) => { await choose('Upload'); await act(async () => { fireEvent.change(screen.getByLabelText('Upload the photo'), { target: { files: [f] } }) }); await pass(0) }

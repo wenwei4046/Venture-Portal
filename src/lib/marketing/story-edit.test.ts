@@ -54,7 +54,7 @@ describe('what is sent', () => {
     // The same photos read again, with an address of the day: nothing to send.
     expect(productPatch({ ...was, photos }, { ...was, photos: photos.map(p => ({ ...p, size: 10, by: 'Siti' })) })).toEqual({})
   })
-  // 2027-01-02, mig 20270109100000: put up here alone, it goes by itself.
+  // 2027-01-02, mig 20270110100000: put up here alone, it goes by itself.
   it('the photo its POS shows: alone, or that it has none; nothing a tablet reads moves with it', () => {
     const was = { ...fields(), posPhoto: { id: 'f1', path: 'product/f1/front.jpg', preview: 'product/f1/small.jpg', name: 'a.jpg', mime: 'image/jpeg', size: 9, by: 'Mei', at: '2027-01-02' } }
     const to = { id: 'f2', path: 'product/f2/front.jpg', name: 'b.jpg', mime: 'image/jpeg' }

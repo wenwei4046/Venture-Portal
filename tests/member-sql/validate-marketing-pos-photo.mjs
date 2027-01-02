@@ -1,10 +1,10 @@
-// Local PostgreSQL regression for 20270109100000 (2027-01-02 — Marketing › Product: the photo the 2990 POS's catalogue shows is put up there alone). Under test: it stands apart from the
+// Local PostgreSQL regression for 20270110100000 (2027-01-02 — Marketing › Product: the photo the 2990 POS's catalogue shows is put up there alone). Under test: it stands apart from the
 // product's story — no draft, no Publish, another telling leaves it, nothing of it in the POS's story feed —; its Undo, its files, and what is refused; the list shows what the POS shows; and
 // the ERP, which asks: held off, the whole list, nothing new, what it could not put in, one taken off, one sold no more. Marketing's migrations run in production's order
 // (marketing-db.mjs), then this one, twice. Every product here is made up. No live I/O.
 import { id, marketingDb, STAFF, U, VIEW } from './marketing-db.mjs'
 
-const MIG = '20270109100000_marketing_pos_photo.sql'
+const MIG = '20270110100000_marketing_pos_photo.sql'
 const m = await marketingDb({ before: MIG })
 const { db, q, one, peek, peek1, as, asSystem, check, refuses } = m
 const J = JSON.stringify

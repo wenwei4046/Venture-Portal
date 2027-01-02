@@ -1,4 +1,4 @@
--- 20270109100000_marketing_pos_photo.sql
+-- 20270110100000_marketing_pos_photo.sql
 -- 2027-01-02 — Marketing › Product: the photo the 2990 POS shows of a product in its catalogue is put up here, and nowhere else. Loo: "POS system 是从 Marketing View 这边来 upload 那个 product 的照片。
 -- 原本 House ERP 那边 upload 照片，你就给它 sync 就好 … 以后换照片只能从 Marketing 这边换". Until now it was sent up in the Houzs ERP (product_models.photo_url), which the POS reads.
 --

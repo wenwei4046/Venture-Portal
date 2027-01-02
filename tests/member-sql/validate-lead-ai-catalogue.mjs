@@ -1,4 +1,4 @@
-// Local PostgreSQL check of 20270102100000, 20270102234000, 20270103150000 and, of 20270109100000, what it does to the AI's reading (2027-01-02 — what Lead
+// Local PostgreSQL check of 20270102100000, 20270102234000, 20270103150000 and, of 20270110100000, what it does to the AI's reading (2027-01-02 — what Lead
 // View's AI Agent looks things up in; then what an ad is about, and the campaigns a customer may be told of; then what each kind of product is covered for;
 // then a product's photo for its POS, which is none of the AI's: what the first answers is asked of the last one's body). Marketing's migrations run in
 // production's order (marketing-db.mjs), then the price list's two, then this one, twice. Under test: who may read it; that a brand
@@ -13,7 +13,7 @@ const MIG = '20270102100000_lead_ai_catalogue.sql', ADS = '20270102234000_lead_a
 const STORIES = '20261227110000_marketing_product_stories.sql', TO_THE_POS = '20261227223000_marketing_products_to_the_pos.sql', WARRANTY = '20261231070000_marketing_default_warranty.sql'
 /** What Marketing's products went through since, in production's order; the last gives each a photo of its own for the POS's catalogue. */
 const SINCE = ['20270101200000_marketing_delivery_photos.sql', '20270101210000_marketing_delivery_review.sql', '20270102010000_marketing_photo_edit.sql', '20270101220000_marketing_homes_go_out.sql',
-  '20270102040000_marketing_photo_pin.sql', '20270102233000_marketing_home_colour.sql'], PHOTO = '20270109100000_marketing_pos_photo.sql'
+  '20270102040000_marketing_photo_pin.sql', '20270102233000_marketing_home_colour.sql'], PHOTO = '20270110100000_marketing_pos_photo.sql'
 const m = await marketingDb({ skip: [STORIES, TO_THE_POS, WARRANTY] })
 const { db, q, one, peek1, as, asSystem, check, refuses } = m
 const J = JSON.stringify, md5 = s => createHash('md5').update(s).digest('hex')

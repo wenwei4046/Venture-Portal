@@ -107,7 +107,7 @@ export interface ProductRow {
 }
 /** A product, whole. */
 export interface ProductDoc extends ProductRow {
-  /** The photo its POS shows of it in its catalogue (2027-01-02, mig 20270109100000): always a file of its own, and none of its story's. It waits for no
+  /** The photo its POS shows of it in its catalogue (2027-01-02, mig 20270110100000): always a file of its own, and none of its story's. It waits for no
    * *Publish*. One typed here is in no POS: it has none. */
   posPhoto: Shot | null
   /** null: nobody here ever said which, it is typed here, or the ERP is not told yet. */

@@ -54,7 +54,7 @@ describe('makeHome', () => {
     const r = await makeHome(photo())
     expect(r.ok && 'preview' in r.home).toBe(false)
   })
-  // 2027-01-02: the photo its POS shows of a product, put up in Marketing alone (mig 20270109100000).
+  // 2027-01-02: the photo its POS shows of a product, put up in Marketing alone (mig 20270110100000).
   it('the one the POS’s catalogue shows: a JPG of its own, 1600 px at the most, its small picture beside it', async () => {
     Object.assign(size, { w: 4000, h: 3000 })
     const r = await makeFront(photo('image/png'), 'KABBIN.png')

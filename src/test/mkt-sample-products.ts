@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 // The handoff's own products (docs/design_handoff_marketing_view_v2/design/Product.dc.html: 2990's models and Carres's as they
 // stood on 25 December, the one story told so far, the three series), answered as the database answers them — mkt_product_list()
-// and mkt_product(), migs 20261227110000, 20261227223000, 20261231070000 and 20270109100000 (each of 2990's has its photo in the POS, the design's one of it) — so that a page drawn with them can be held against pictures 15a–15f and
+// and mkt_product(), migs 20261227110000, 20261227223000, 20261231070000 and 20270110100000 (each of 2990's has its photo in the POS, the design's one of it) — so that a page drawn with them can be held against pictures 15a–15f and
 // 18k. A picture keeps the name of the design's own.
 
 export type Row = Record<string, unknown>

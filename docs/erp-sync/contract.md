@@ -1287,7 +1287,7 @@ minute**, with the key its feed has (`x-sync-secret`).
 | | |
 |---|---|
 | Readers | `GET …/api/erp/v1/product-photos`, `GET …/api/erp/v1/product-photos/<photoId>` — the `/sales-orders` siblings, same key |
-| Behind them | `erp_pos_photos_asked`, `erp_pos_photo_file` (mig `20270109100000`): `mkt_product_stories.pos_photo`, what the ERP was told and has in `mkt_pos_photos`, when it asked in `mkt_pos_photos_feed` |
+| Behind them | `erp_pos_photos_asked`, `erp_pos_photo_file` (mig `20270110100000`): `mkt_product_stories.pos_photo`, what the ERP was told and has in `mkt_pos_photos`, when it asked in `mkt_pos_photos_feed` |
 | Log | `erp_sync_events`, `doc_no = 'product-photos'`: a line when something new is told, not one for each question |
 
 | Answers | Meaning | Then |
