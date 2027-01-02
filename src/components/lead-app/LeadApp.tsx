@@ -16,6 +16,8 @@ import { FILE_LIMIT, TOO_BIG } from '@/lib/leads/messenger'
 import type { InboxTotals } from '@/lib/leads/inbox-totals'
 import { useOlderChats } from '@/lib/leads/use-older-chats'
 import { useVoiceWords } from '@/lib/leads/use-voice-words'
+import VoiceFix from '@/components/leads/VoiceFix'
+import type { Fix } from '@/components/leads/VoiceWords'
 import OlderChats from '@/components/leads/OlderChats'
 import { BRAND_BRANCH, branchLabel, passesBranch, type LeadOutlet } from '@/lib/leads/outlets'
 import { stageOf, type LeadStage } from '@/lib/leads/stage'
@@ -58,7 +60,7 @@ import SignOutSheet from './SignOutSheet'
 import SwitchViewSheet from './SwitchViewSheet'
 import TabBar, { type TabItem } from './TabBar'
 import { LIVE_ACTIONS, type LeadAppActions } from './live-actions'
-import { Scrim, Toast, lv } from './parts'
+import { Scrim, Sheet, TITLE, Toast, lv } from './parts'
 import {
   branchPills, byLastUpdate, chatSub, inboxBadge, inboxChips, initials, leadRowOf, matchesLead, matchesQuery, passes, rowOf, salesGroup, stageChips, statusCounts,
   stripOf, wallOf, type InboxFilter, type PendingMessage, type SeenState, type Tab,
@@ -73,7 +75,7 @@ const HOLD_MS = 600
 const TOAST_MS = 2400
 const TOAST_LONG_MS = 5000
 
-type SheetKind = 'info' | 'brands' | 'channels' | 'emoji' | 'switch' | 'signout'
+type SheetKind = 'info' | 'brands' | 'channels' | 'emoji' | 'voice' | 'switch' | 'signout'
 
 /** Insight's figures for a period are read again after this long (part ③). */
 const INSIGHT_FRESH_MS = 5 * 60_000
@@ -208,6 +210,8 @@ export default function LeadApp(p: LeadAppProps) {
   const [lastChat, setLastChat] = useState<string | null>(chatId)
   const [menu, setMenu] = useState(false)
   const [sheet, setSheet] = useState<SheetKind | null>(null)
+  /** A word of a voice note being put right, and whose; `n`: each time it is opened afresh. */
+  const [fix, setFix] = useState<(Fix & { id: number; n: number }) | null>(null)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [pending, setPending] = useState<Record<string, PendingMessage[]>>({})
   const [links, setLinks] = useState<Record<string, string>>({})
@@ -240,7 +244,7 @@ export default function LeadApp(p: LeadAppProps) {
   const closeChat = useCallback(() => {
     setChatId(null)
     setMenu(false)
-    setSheet(k => (k === 'info' || k === 'emoji' ? null : k))
+    setSheet(k => (k === 'info' || k === 'emoji' || k === 'voice' ? null : k))
   }, [])
   // The phone's Back closes what is on top: a sheet, then the chat.
   useBackStep('lead-chat', closeChat, chatId !== null)
@@ -442,6 +446,13 @@ export default function LeadApp(p: LeadAppProps) {
       await readNow(c.id)
       router.refresh()
     })
+  }
+  const putRight = async (f: Fix & { id: number }, now: string, listen: string) => {
+    const r = await act.correctVoice(f.id, f.words, now, listen)
+    if (!r.ok) return r.reason
+    setSheet(null)
+    if (chatId) reload(chatId)
+    return null
   }
   const markLater = (c: LeadContact) => {
     setMenu(false)
@@ -663,7 +674,8 @@ export default function LeadApp(p: LeadAppProps) {
           onToggleMenu={() => setMenu(m => !m)} onCloseMenu={() => { if (menu) setMenu(false) }} onBack={closeChat} onInfo={() => setSheet('info')}
           onConfirm={() => confirmPhone(chatContact)} onNotPhone={() => notPhone(chatContact)} onHand={() => handOver(chatContact)}
           draft={draft} onDraft={setDraft} onSend={send} onMicDown={micDown} onMicUp={() => micEnd(true)} onMicCancel={() => micEnd(false)} rec={rec}
-          onPickFile={pickFile} onPickCamera={pickFile} onEmoji={() => setSheet('emoji')} canReply={p.canReply} busy={busy} listRef={listRef} boxRef={boxRef} />
+          onPickFile={pickFile} onPickCamera={pickFile} onEmoji={() => setSheet('emoji')}
+          onFix={p.canEdit ? (id, f) => { setFix(x => ({ ...f, id, n: (x?.n ?? 0) + 1 })); setSheet('voice') } : undefined} canReply={p.canReply} busy={busy} listRef={listRef} boxRef={boxRef} />
       ) : null}
 
       {/* Profile › Lead View's pages, slid in over Profile as Me's are (read only). */}
@@ -683,6 +695,11 @@ export default function LeadApp(p: LeadAppProps) {
       <BrandSheet open={sheet === 'brands'} pills={pills} picked={brand} onPick={id => { setBrand(id); setSheet(null) }} />
       <BrandSheet open={sheet === 'channels'} title="Channels" pills={channelPills} picked={channel} onPick={id => { setChannel(id as ChannelKey | 'all'); setSheet(null) }} />
       <EmojiSheet open={sheet === 'emoji'} onPick={pickEmoji} />
+      <Sheet open={sheet === 'voice'} label="Put it right" radius={26}>
+        <span aria-hidden="true" style={{ alignSelf: 'center', flex: 'none', width: 40, height: 5, borderRadius: 3, background: lv('line') }} />
+        <h2 style={{ ...TITLE, margin: 0, fontSize: 22, color: lv('fg') }}>Put it right</h2>
+        {fix ? <VoiceFix key={fix.n} phone fix={fix} onClose={closeSheet} onSave={(now, listen) => putRight(fix, now, listen)} /> : null}
+      </Sheet>
       {p.canSwitch ? <SwitchViewSheet open={sheet === 'switch'} busy={switching} onPick={switchTo} /> : null}
       <SignOutSheet open={sheet === 'signout'} busy={signingOut} onCancel={closeSheet} onSignOut={() => void signOut()} />
       {p.canSwitch ? <ViewAsPersonPicker open={picking} onClose={() => setPicking(false)} z={90} /> : null}

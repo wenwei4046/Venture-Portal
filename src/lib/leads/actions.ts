@@ -35,7 +35,7 @@ import type { LeadOutlet } from './outlets'
 import type { SetStage } from './stage'
 import type { TeamMember, TeamRole } from './team'
 import { visitPayload, visitProblem, type LeadVisit, type VisitDraft } from './visits'
-import type { VoiceChange, VoiceSettings } from './voice/settings'
+import type { Corrected, VoiceChange, VoiceSettings } from './voice/settings'
 import { keepAdSpend } from './ad-spend-keep'
 
 /**
@@ -52,7 +52,7 @@ const NO_ACCESS = 'Lead View needs the right permission for that.'
 function refusal(error: PostgrestError, fallback: string): string {
   if (error.code === '42501') return error.message || NO_ACCESS
   if (error.code === 'PGRST202' || error.code === '42883') return 'Lead View’s database is not set up yet.'
-  if (error.code === 'P0001' || error.code === 'P0002' || error.code === '22023' || error.code === '23505') return error.message
+  if (error.code === 'P0001' || error.code === 'P0002' || error.code === '22023' || error.code === '23505' || error.code === 'PT409') return error.message
   if (error.code === '23514') return 'Something is not in the right shape.'
   return fallback
 }
@@ -732,6 +732,17 @@ export async function readVoices(): Promise<LeadOutcome<VoiceSettings>> {
 export async function saveVoices(change: VoiceChange): Promise<LeadOutcome<VoiceSettings>> {
   await requireActionOn('/leads/settings', 'leads', 'manage')
   return quiet<VoiceSettings>('lead_save_voice', { p_change: change }, 'The voice notes’ settings were not saved.')
+}
+
+/** A voice note's words put right by somebody who can hear it (mig 20270110110000). `was`: as they saw them. `listen`: a word for our own list, to be listened for from now on. */
+export async function correctVoice(messageId: number, was: string, now: string, listen: string): Promise<LeadOutcome<Corrected>> {
+  await requireActionOn('/leads', 'leads', 'edit')
+  return quiet<Corrected>('lead_voice_correct', { p_message: messageId, p_was: was, p_now: now, p_listen: listen }, 'The correction was not saved.')
+}
+/** …where the latest are listened to, on Settings › Voice notes. */
+export async function correctHeardVoice(messageId: number, was: string, now: string, listen: string): Promise<LeadOutcome<Corrected>> {
+  await requireActionOn('/leads/settings', 'leads', 'manage')
+  return quiet<Corrected>('lead_voice_correct', { p_message: messageId, p_was: was, p_now: now, p_listen: listen }, 'The correction was not saved.')
 }
 
 export async function saveAgentPersona(brandId: string, data: PersonaFields) {

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const actions = vi.hoisted(() => ({ readVoices: vi.fn(), saveVoices: vi.fn(), leadMediaLinks: vi.fn(async (paths: string[]) => ({ ok: true, data: Object.fromEntries(paths.map(p => [p, `https://files/${p}`])) })) }))
+const actions = vi.hoisted(() => ({ readVoices: vi.fn(), saveVoices: vi.fn(), correctHeardVoice: vi.fn(), leadMediaLinks: vi.fn(async (paths: string[]) => ({ ok: true, data: Object.fromEntries(paths.map(p => [p, `https://files/${p}`])) })) }))
 vi.mock('@/lib/leads/actions', () => actions)
 import VoicePanel from './VoicePanel'
 
@@ -62,6 +62,32 @@ it('their links, which last an hour, are asked for again with the list', async (
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Refresh' })) })
   expect(actions.leadMediaLinks).toHaveBeenCalledTimes(2)
   expect(actions.leadMediaLinks).toHaveBeenLastCalledWith(['p1.mp4', 'p2.mp4'])
+})
+it('a word put right changes there alone: nothing is read again, and our words grow where it is to be listened for', async () => {
+  actions.correctHeardVoice.mockResolvedValue({ ok: true, data: { label: 'ok', words: '要三个人坐的', ownWords: 'PJ\n三个人' } })
+  const { container } = await draw()
+  fireEvent.contextMenu(container.querySelectorAll('[data-at]')[1], { clientX: 10, clientY: 10 })
+  expect(screen.getByRole('dialog', { name: 'Put it right' })).toBeTruthy()
+  fireEvent.change(screen.getByRole('textbox', { name: 'What is said' }), { target: { value: '三个' } })
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Listen for it from now on' }))
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+  expect(actions.correctHeardVoice).toHaveBeenCalledWith(1, '要⟦两个⟧人坐的', '要三个人坐的', '三个')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(container.textContent).toContain('要三个人坐的')
+  expect((screen.getByRole('textbox', { name: 'Our words, one a line' }) as HTMLTextAreaElement).value).toBe('PJ\n三个人')
+  expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()
+  expect([actions.readVoices.mock.calls.length, actions.leadMediaLinks.mock.calls.length]).toEqual([1, 1])
+})
+it('…and joins what somebody is typing there', async () => {
+  actions.correctHeardVoice.mockResolvedValue({ ok: true, data: { label: 'ok', words: '要三个人坐的', ownWords: 'PJ\n三个' } })
+  const { container } = await draw()
+  const box = screen.getByRole('textbox', { name: 'Our words, one a line' }) as HTMLTextAreaElement
+  fireEvent.change(box, { target: { value: 'PJ\nMeranti' } })
+  fireEvent.contextMenu(container.querySelectorAll('[data-at]')[1])
+  fireEvent.change(screen.getByRole('textbox', { name: 'What is said' }), { target: { value: '三个' } })
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Listen for it from now on' }))
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+  expect(box.value).toBe('PJ\nMeranti\n三个')
 })
 it('a refusal is said in words', async () => {
   actions.readVoices.mockResolvedValue({ ok: false, reason: 'Voice notes need Lead View · Manage.' })
