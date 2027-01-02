@@ -47,6 +47,9 @@ export interface OrderAddOn { name: string; about: string; rm: number; per: stri
 export interface Campaign { name: string; kind: string; theme: string; products: Array<{ id: string; name: string }>; from: string; until: string }
 /** What an ad is about, as somebody confirmed it on Settings › Ads: all of one kind, or the products named. */
 export interface Ad { id: string; name: string; kind: string; products: Array<{ key: string; name: string }> }
+/** What Marketing wrote each kind is covered for, once for all of it (Marketing › Product › *Warranty*): told of a product with nothing
+ * published too (2027-01-03). `own`: by key, those that do not go by it: somebody wrote one of their own, or took the row off. */
+export interface KindWarranty { of: Record<string, string>; own: Set<string> }
 
 export interface Catalogue {
   v: string
@@ -63,11 +66,12 @@ export interface Catalogue {
   delivery: DeliveryFee | null
   orderAddOns: OrderAddOn[]
   series: Map<string, { name: string; text: string; features: string }>
+  warranty: KindWarranty
   campaigns: Campaign[]
   ads: Ad[]
   info: LeadInfo
   /** When each source last changed here. */
-  at: { prices: string | null; products: string | null; stories: string | null; info: string | null }
+  at: { prices: string | null; products: string | null; stories: string | null; warranty: string | null; info: string | null }
 }
 
 type Row = Record<string, unknown>
@@ -92,7 +96,7 @@ const optionsOf = (o: Row): Options => ({
 /** As the database answers it. A part that cannot be read is not there: nothing is made up for it. */
 export function catalogueOf(raw: unknown): Catalogue | null {
   if (!isRow(raw) || !isRow(raw.brand) || !str(raw.v)) return null
-  const pos = isRow(raw.pos) ? raw.pos : {}, at = isRow(raw.at) ? raw.at : {}, info = isRow(raw.info) ? raw.info : {}
+  const pos = isRow(raw.pos) ? raw.pos : {}, at = isRow(raw.at) ? raw.at : {}, info = isRow(raw.info) ? raw.info : {}, warranty = isRow(raw.warranty) ? raw.warranty : {}
   const list = raw.list === '2990' ? '2990' : raw.list === 'CAR' ? 'carres' : null
   const today = str(raw.today)
   const docs = new Map(rowsOf(raw.docs).flatMap(d => { const doc = productFromRow(d); return doc ? [[doc.key, doc] as const] : [] }))
@@ -139,10 +143,12 @@ export function catalogueOf(raw: unknown): Catalogue | null {
     delivery: fee && num(fee.base) !== null ? { base: num(fee.base)!, second: num(fee.cross), rules: rowsOf(fee.rules).map(r => ({ on: aboutOf(r.on), fee: num(r.fee), second: num(r.cross) })) } : null,
     orderAddOns: rowsOf(pos.orderAddOns).flatMap(a => { const rm = num(a.price); return rm && str(a.name) ? [{ name: line(a.name), about: line(a.about), rm, per: str(a.per), freeFloors: num(a.freeFloors) }] : [] }),
     series: new Map(rowsOf(raw.series).map(s => [str(s.id), { name: line(s.name), text: str(s.text), features: str(s.feat) }])),
+    // Its lines as they were typed.
+    warranty: { of: Object.fromEntries(Object.entries(isRow(warranty.of) ? warranty.of : {}).filter((x): x is [string, string] => typeof x[1] === 'string' && !!x[1].trim())), own: new Set(strings(warranty.own)) },
     campaigns: rowsOf(raw.campaigns).filter(c => line(c.name)).map(c => ({ name: line(c.name), kind: str(c.kind), theme: line(c.theme), products: rowsOf(c.products).filter(p => line(p.name)).map(p => ({ id: str(p.id), name: line(p.name) })), from: str(c.from), until: str(c.until) })),
     ads: rowsOf(raw.ads).filter(a => str(a.id) && str(a.kind)).map(a => ({ id: str(a.id), name: line(a.name), kind: str(a.kind), products: rowsOf(a.products).filter(p => str(p.key)).map(p => ({ key: str(p.key), name: line(p.name) })) })),
     info: { cats: rowsOf(info.cats) as unknown as LeadInfo['cats'], cards: rowsOf(info.cards) as unknown as LeadInfo['cards'] },
-    at: { prices: str(at.prices) || null, products: str(at.products) || null, stories: str(at.stories) || null, info: str(at.info) || null },
+    at: { prices: str(at.prices) || null, products: str(at.products) || null, stories: str(at.stories) || null, warranty: str(warranty.at) || null, info: str(at.info) || null },
   }
 }
 

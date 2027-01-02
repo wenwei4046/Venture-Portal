@@ -281,27 +281,45 @@ function bedParts(cat: Catalogue, p: Product, a: Asked, missing: Missing[]): { p
   return { parts, rules: ['Say a price only as it stands in the table, with the size it is for. “-” is not sold.'] }
 }
 
-/** The frame of a 2990's sofa is covered for life, the frame alone (Loo, 2027-01-01). The rest is as Marketing wrote it of the product, or a colleague's to say. */
+/** The frame of a 2990's sofa is covered for life, the frame alone (Loo, 2027-01-01). The rest is as Marketing wrote it, of the product or once for its kind, or a colleague's to say. */
 const FRAME = 'Frame: lifetime warranty. That is the frame alone.'
+const UNWRITTEN = 'Not written. Say a colleague will check.', REST_UNWRITTEN = 'Foam, fabric, leather and moving parts: not written. Say a colleague will check.'
+const COVER = /warrant|guarantee|保修|保养期|质保|質保|jaminan|waranti/i
+/** Its lines as they were typed; a heading and what stands under it are one. */
+const typed = (v: string) => v.replace(/([:：])\s*\n+/g, '$1 ').split('\n')
+/** It gives the frame a number of years: a second answer, beside the owner's. */
+const timesFrame = (v: string) => typed(v).flatMap(l => l.split(/[,，;；。]|\.\s/)).some(x => /frame|structur|rangka|骨架|框架|结构|結構/i.test(x) && /[\d一二两兩三四五六七八九十]\s*-?\s*(years?|yrs?|months?|年|个月|個月|tahun|bulan)/i.test(x) && !/life\s*-?\s*time|seumur hidup|终身|終身/i.test(x))
+/** What it says of money is left out, as everywhere, and that it does is said: a trial with a charge is no free one. */
+const coverLines = (r: { name: string; v: string }) => {
+  const [first, ...more] = typed(r.v).map(written).filter(Boolean)
+  return [...(first ? [`${r.name.trim()}: ${first}`, ...more] : []), ...(MONEY.test(r.v) ? ['Something of money is written with it: say a colleague will tell that part.'] : [])]
+}
+const ONE_TRIAL = 'Of a trial say what stands here and no more: whether money is given back or the product is exchanged is a colleague’s to tell, unless it is written.'
+const ofTrial = (lines: readonly string[]) => (lines.some(l => /\btrials?\b|试睡|試睡|\b(per)?cubaan\b/i.test(l)) ? [ONE_TRIAL] : [])
+/** What one product, or a whole kind, is covered for; `left`: what nobody wrote, '' for nothing. */
+function covered(cat: Catalogue, kind: string, rows: ReadonlyArray<{ name: string; v: string }>): { said: string[]; left: string } {
+  const frame = cat.list === '2990' && kind === 'SOFA', said = rows.flatMap(coverLines)
+  // Two answers for its frame: neither is said until Marketing puts it right.
+  if (frame && rows.some(r => timesFrame(r.v))) return { said: ['Two answers are written for its frame: say a colleague will check.'], left: UNWRITTEN }
+  return { said: [...(frame ? [FRAME] : []), ...said], left: said.length ? '' : frame ? REST_UNWRITTEN : UNWRITTEN }
+}
+/** As Marketing wrote it once for all of a kind. */
+const ofKind = (cat: Catalogue, kind: string) => covered(cat, kind, [{ name: 'Warranty', v: cat.warranty.of[kind] ?? '' }])
+/** One product's: as its card has it. With nothing published it goes by its kind's (Loo, 2027-01-02: “need read”), unless somebody began one of its own, which is nobody's to tell yet. */
+const warrantyOf = (cat: Catalogue, p: Product) => (p.doc?.live ? covered(cat, p.kind, rowsSeen(p.doc).filter(r => COVER.test(r.name))) : cat.warranty.own.has(p.key) ? covered(cat, p.kind, []) : ofKind(cat, p.kind))
 /** No longer than that, in whole sentences where there are any. */
 const cut = (s: string, most: number) => (s.length <= most ? s : /^[\s\S]*(?:[.!?](?=\s|$)|[。！？])/.exec(s.slice(0, most))?.[0] ?? `${s.slice(0, most).replace(/\s+\S*$/, '')}…`)
 function storyParts(cat: Catalogue, p: Product, missing: Missing[]): Part[] {
   const d = p.doc?.live ? p.doc : null, series = d?.series ? cat.series.get(d.series) : undefined
   const items = d ? told(d).flatMap(x => { const t = written(x.t), h = written(x.h), more = written(x.f); return t ? [`${x.name.trim()}: ${cut([h && !t.startsWith(h) ? `${h.replace(/[.。]$/, '')}.` : '', t, more].filter(Boolean).join(' '), 900)}`] : [] }) : []
-  const rows = d ? rowsSeen(d).flatMap(r => (written(r.name) && written(r.v) ? [{ name: r.name.trim(), v: written(r.v) }] : [])) : []
-  const cover = rows.filter(r => /warrant|guarantee|保修|保养期|质保|質保|jaminan|waranti/i.test(r.name)), spec = rows.filter(r => !cover.includes(r))
+  const spec = d ? rowsSeen(d).flatMap(r => (!COVER.test(r.name) && written(r.name) && written(r.v) ? [`${r.name.trim()}: ${written(r.v)}`] : [])) : []
   const about = series ? [[written(series.text), written(series.features)].filter(Boolean).join(' ')].filter(Boolean).map(t => `${shortSeries(series.name)} series: ${t}`) : []
   if (!items.length) missing.push(lacks('material and comfort', called(p)))
-  const warranty: string[] = []
-  const frame = cat.list === '2990' && p.kind === 'SOFA'
-  // A card that gives the frame some other time is a second answer: neither is said until Marketing puts it right.
-  const two = frame && cover.some(r => /frame|structure|rangka|骨架|框架/i.test(r.v) && !/life\s*-?\s*time|seumur hidup|终身|終身/i.test(r.v))
-  if (frame && !two) warranty.push(FRAME)
-  warranty.push(...(two ? ['Two answers are written for its frame: say a colleague will check.'] : cover.map(r => `${r.name}: ${r.v}`)))
-  if (!cover.length || two) { warranty.push(frame && !two ? 'Foam, fabric, leather and moving parts: not written. Say a colleague will check.' : 'Not written. Say a colleague will check.'); missing.push(lacks('warranty', called(p))) }
+  const warranty = warrantyOf(cat, p)
+  if (warranty.left) missing.push(lacks('warranty', called(p)))
   return [
     { title: 'What it is like', lines: [...items, ...about, ...(items.length || about.length ? [] : ['Nothing is published of its story, its materials or its feel. Say a colleague will tell, or invite the customer to try it.'])] },
-    { title: 'Details', lines: spec.map(r => `${r.name}: ${r.v}`) }, { title: 'Warranty', lines: warranty },
+    { title: 'Details', lines: spec }, { title: 'Warranty', lines: [...warranty.said, ...(warranty.left ? [warranty.left] : [])] },
   ]
 }
 /** "Arrus" is a Firm and a Soft: their prices side by side, for the customer to choose. */
@@ -310,7 +328,10 @@ function mattressesOf(cat: Catalogue, a: Asked): Answer | null {
   if (cat.list !== '2990' || m.by === 'like' || on.length < 2 || on.length > 3 || on.some(p => p.kind !== 'MATTRESS')) return null
   const want = a.text('size').toLowerCase().replace(/\s*(size|bed)$/, ''), code = SIZE_OF[want]
   const rows = on.flatMap(p => bedSizes(p).filter(s => !code || s.code === code).flatMap(s => { const n = flatPrice(s.prices); return n ? [[called(p), s.name, figure(n)]] : [] }))
-  return rows.length ? answer('found', [{ title: on.map(called).join(', '), lines: [`Mattresses of ${cat.brand.name}, sold today. Ask the customer which one.`] }, { title: 'Price in RM', table: { head: ['Product', 'Size', 'Price'], rows, rm: 2 } }], ['For what one of them is like, its thickness or its warranty, ask with its whole name.', ASK_COLLEAGUE]) : null
+  // Most have their kind's warranty, and so the same.
+  const cover = on.map(p => warrantyOf(cat, p).said), same = cover.every(c => c.join() === cover[0].join()) ? cover[0] : []
+  return rows.length ? answer('found', [{ title: on.map(called).join(', '), lines: [`Mattresses of ${cat.brand.name}, sold today. Ask the customer which one.`] }, { title: 'Price in RM', table: { head: ['Product', 'Size', 'Price'], rows, rm: 2 } }, { title: 'Warranty of each of them', lines: same }],
+    [`For what one of them is like${same.length ? ' or its thickness' : ', its thickness or its warranty'}, ask with its whole name.`, ...ofTrial(same), ASK_COLLEAGUE]) : null
 }
 function product(cat: Catalogue, a: Asked): Answer {
   const two = mattressesOf(cat, a)
@@ -321,7 +342,7 @@ function product(cat: Catalogue, a: Asked): Answer {
   const { parts, rules } = !priced ? { parts: [{ title: 'Price', lines: ['Not in the system. Say a colleague will give the price.'] }], rules: [NO_PRICES] }
     : p.kind === 'SOFA' ? sofaParts(cat, p, a, missing) : p.kind === 'MATTRESS' || p.kind === 'BEDFRAME' ? bedParts(cat, p, a, missing) : flatParts(p, missing)
   if (!priced) missing.push(lacks('price', `every product of ${cat.brand.name}`))
-  return answer('found', [{ title: called(p), lines: [`${kindOf(p)[0].toUpperCase()}${kindOf(p).slice(1)} of ${cat.brand.name}. Sold today.`] }, ...parts, ...storyParts(cat, p, missing)], [...rules, ASK_COLLEAGUE], missing)
+  return answer('found', [{ title: called(p), lines: [`${kindOf(p)[0].toUpperCase()}${kindOf(p).slice(1)} of ${cat.brand.name}. Sold today.`] }, ...parts, ...storyParts(cat, p, missing)], [...rules, ...ofTrial(warrantyOf(cat, p).said), ASK_COLLEAGUE], missing)
 }
 function flatParts(p: Product, missing: Missing[]): { parts: Part[]; rules: string[] } {
   const rows = p.skus.flatMap(s => { const n = flatPrice(s.prices); return n ? [[s.size ?? 'One size', figure(n)]] : [] })
@@ -481,8 +502,11 @@ function store(cat: Catalogue, a: Asked): Answer {
   }
   if (about === 'delivery') return delivery(cat)
   if (about === 'warranty') {
-    return cat.list === '2990' ? answer('found', [{ title: 'Warranty of every sofa', lines: [FRAME, 'Foam, fabric, leather and moving parts, and mattresses and bed frames: each product has its own. Look at the product with get_product.'] }], [ASK_COLLEAGUE])
-      : answer('unknown', [{ title: 'Warranty', lines: ['Nothing general is written of it. Look at the product with get_product.'] }], [ASK_COLLEAGUE])
+    const kinds = Object.keys(KIND_NAME).filter(k => cat.products.some(p => p.on && p.kind === k)).map(k => ({ name: KIND_NAME[k], ...ofKind(cat, k) })), known = kinds.filter(k => k.said.length), bare = kinds.filter(k => !k.said.length)
+    return answer(known.length ? 'found' : 'unknown', [
+      ...known.map(k => ({ title: `Warranty, ${k.name}`, lines: [...k.said, ...(k.left ? [k.left] : [])] })),
+      { title: known.length ? 'Warranty, the others' : 'Warranty', lines: bare.length ? [`Nothing general is written for ${list(bare.map(k => k.name))}.`] : known.length ? [] : ['Nothing general is written of it.'] },
+    ], ['This is what a whole kind goes by, and one product may have its own: where the customer named one, look at it with get_product before you say its warranty.', ...ofTrial(known.flatMap(k => k.said)), ASK_COLLEAGUE])
   }
   const on = cards(k => k.kind === 'showroom'), shown = on.slice(0, 6), bare = shown.filter(c => !HOURS.test(plain(infoBody(c))))
   return on.length ? answer('found', shown.map(c => ({ title: plain(c.name), lines: [...lines(c), ...(bare.includes(c) ? ['Opening hours: not written. Say a colleague will confirm them.'] : [])] })), ['Say an address, its hours and its link exactly as they stand here.'], bare.map(c => lacks('opening hours', plain(c.name))))
@@ -505,12 +529,13 @@ function delivery(cat: Catalogue): Answer {
 
 export function readsOf(cat: Catalogue, id: ToolId): Source[] {
   const on = cat.products.filter(p => p.on), priced = on.filter(p => p.skus.length), n = (x: number, one: string, more = `${one}s`) => `${x.toLocaleString('en')} ${x === 1 ? one : more}`
-  const pos = cat.list === '2990'
+  const pos = cat.list === '2990', kinds = Object.keys(KIND_NAME).filter(k => cat.warranty.of[k]).map(k => KIND_NAME[k])
+  const cover = { from: 'Marketing, warranty by kind', has: kinds.length ? `Written for ${kinds.join(', ')}` : 'None written', at: kinds.length ? cat.at.warranty : null }
   if (id === 'get_store_info') {
     const cards = (kind: (k: { kind: string; label: string }) => boolean) => cat.info.cards.filter(c => isLive(c, cat.today) && cat.info.cats.some(k => k.id === c.catId && kind(k))).length
     return [
       { from: 'General info, showrooms', has: n(cards(k => k.kind === 'showroom'), 'showroom'), at: cat.at.info }, { from: 'General info, instalments', has: n(cards(k => k.kind !== 'showroom'), 'card'), at: cat.at.info },
-      { from: pos ? '2990 POS, delivery fee' : 'Delivery fee', has: cat.delivery ? `${rm(cat.delivery.base)} an order` : 'None in the system', at: cat.delivery ? cat.at.prices : null },
+      cover, { from: pos ? '2990 POS, delivery fee' : 'Delivery fee', has: cat.delivery ? `${rm(cat.delivery.base)} an order` : 'None in the system', at: cat.delivery ? cat.at.prices : null },
     ]
   }
   if (id === 'get_campaigns') return [{ from: 'Marketing, campaigns', has: cat.campaigns.length ? `${n(cat.campaigns.length, 'campaign')} open to customers today` : 'None open to customers', at: null }]
@@ -523,7 +548,7 @@ export function readsOf(cat: Catalogue, id: ToolId): Source[] {
   }
   const list = { from: pos ? '2990 POS, Modular' : 'Marketing, products', has: `${n(on.length, 'product')} sold, ${cat.products.length - on.length} no longer`, at: cat.at.products }
   const prices = { from: pos ? '2990 POS, price list' : 'Prices', has: pos ? `${priced.length} with a price, ${on.length - priced.length} without` : 'None in the system', at: pos ? cat.at.prices : null }
-  return id === 'get_product' ? [list, prices, told] : [list, prices]
+  return id === 'get_product' ? [list, prices, told, cover] : [list, prices]
 }
 
 const RUN: Record<ToolId, (cat: Catalogue, asked: Asked) => Answer> = { search_products: search, get_product: product, get_product_media: media, get_promotions: promotions, get_campaigns: campaigns, get_store_info: store }
