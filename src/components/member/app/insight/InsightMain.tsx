@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import { ICON, Svg } from "../icons";
 import { TONES } from "./ladder";
 import type { InsightMainVM } from "./insight-model";
@@ -79,16 +80,24 @@ export function Personal({ vm, actions, whole, person = false }: {
       </button>
       <div className={s.pair}>
         <button className={s.mini} onClick={actions.toKpi}>
-          <span className={s.miniTop}>KPI items<Svg d={ICON.chevronRight} size={14} sw={1.9} stroke="var(--rv-sub)" /></span>
-          <div className={s.miniValue}>{vm.kpi.value}</div>
-          <span className={s.miniPill} style={{ color: TONES[vm.kpi.pillTone].ink, background: vm.kpi.pillTone === "neutral" ? "var(--rv-sand)" : TONES[vm.kpi.pillTone].bg }}>{vm.kpi.pill}</span>
-          <span className={s.miniSub}>{vm.kpi.sub}</span>
+          <span className={s.miniBody}>
+            <span className={s.miniTop}>KPI items<Svg d={ICON.chevronRight} size={14} sw={1.9} stroke="var(--rv-sub)" /></span>
+            <div className={s.miniValue}>{vm.kpi.value}</div>
+            <span className={s.miniPill} style={{ color: TONES[vm.kpi.pillTone].ink, background: vm.kpi.pillTone === "neutral" ? "var(--rv-sand)" : TONES[vm.kpi.pillTone].bg }}>{vm.kpi.pill}</span>
+            {vm.kpi.top?.length ? (
+              <span className={s.miniItems}>
+                {vm.kpi.top.map(i => <Fragment key={i.name}><span className={s.miniItem}>{i.name}</span><span className={s.miniItemN}>{i.n}</span></Fragment>)}
+              </span>
+            ) : <span className={s.miniSub}>{vm.kpi.sub}</span>}
+          </span>
         </button>
         <button className={s.mini} onClick={actions.toWaiting}>
-          <span className={s.miniTop}>Orders<Svg d={ICON.chevronRight} size={14} sw={1.9} stroke="var(--rv-sub)" /></span>
-          <div className={s.miniValue}>{vm.orders.value}</div>
-          <span className={s.miniPill} style={{ color: "var(--rv-sub)", background: "var(--rv-sand)" }}>{vm.orders.pill}</span>
-          <span className={`${s.miniSub} ${vm.orders.subAmber ? s.miniSubAmber : ""}`}>{vm.orders.sub}</span>
+          <span className={s.miniBody}>
+            <span className={s.miniTop}>Orders<Svg d={ICON.chevronRight} size={14} sw={1.9} stroke="var(--rv-sub)" /></span>
+            <div className={s.miniValue}>{vm.orders.value}</div>
+            <span className={s.miniPill} style={{ color: "var(--rv-sub)", background: "var(--rv-sand)" }}>{vm.orders.pill}</span>
+            <span className={`${s.miniSub} ${vm.orders.subAmber ? s.miniSubAmber : ""}`}>{vm.orders.sub}</span>
+          </span>
         </button>
       </div>
       <section>

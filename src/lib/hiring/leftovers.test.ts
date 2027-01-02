@@ -63,3 +63,15 @@ describe('sweepHiringLeftovers', () => {
     expect(await sweepHiringLeftovers(down.db)).toEqual({ expired: null, listed: 0, deleted: 0 })
   })
 })
+
+// 2 January 2027, System Health's jobs: what was refused answered a count of nought, or null without its code.
+it('tells whoever asks what the database refused, and a bucket that deletes none of three and more', async () => {
+  const heard = async (...args: Parameters<typeof client>) => { const wrong = vi.fn(); await sweepHiringLeftovers(client(...args).db, wrong); return wrong.mock.calls.flat() }
+  const no = { code: '42883' }, none: Answer = { data: [], error: null }, three: Answer = { data: ['a', 'b', 'c'], error: null }
+  expect(await heard(none, none)).toEqual([])
+  expect(await heard(none, none, { data: null, error: no })).toEqual([no])
+  expect(await heard({ data: null, error: no }, none)).toEqual([no])
+  expect(await heard(three, { data: null, error: { message: 'no' } })).toEqual(['not-deleted'])
+  expect(await heard(three, 'throws')).toEqual(['not-deleted'])
+  expect(await heard({ data: ['a', 'b'], error: null }, none)).toEqual([])
+})

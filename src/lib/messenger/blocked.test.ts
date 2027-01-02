@@ -1,5 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
-import { blockedOnPage } from './blocked'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('./send', async original => ({ ...(await original<typeof import('./send')>()), pageToken: async () => 'PAGE-TOKEN' }))
+import { blockedOnPage, refreshMessengerBlocked } from './blocked'
 
 const res = (j: unknown, ok = true) => ({ ok, json: async () => j }) as Response
 
@@ -32,5 +35,25 @@ describe('blockedOnPage', () => {
     const f = vi.fn().mockResolvedValue(res({ data: [{ can_reply: false, participants: { data: [{ id: '5' }] } }] }))
     expect(await blockedOnPage('1', 'tok', f as unknown as typeof fetch, 30, Date.now() - 1)).toEqual({ psids: [], complete: false })
     expect(f).not.toHaveBeenCalled()
+  })
+})
+
+// 2 January 2027: it answered 0 whether nobody had blocked us or Meta had said nothing at all.
+describe('refreshMessengerBlocked tells whoever asks', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  const heard = async (meta: (url: string) => Response, answer: unknown = { data: 1, error: null }) => {
+    vi.stubEnv('META_PAGE_IDS', '111,222')
+    const wrong: unknown[] = []
+    const changed = await refreshMessengerBlocked({ rpc: async () => answer } as unknown as SupabaseClient, 'SYS', (async (url: string) => meta(url)) as unknown as typeof fetch, undefined, e => wrong.push(e))
+    return [changed, wrong]
+  }
+  it('when no Page was answered for, and what the database refused: not one Page alone', async () => {
+    const keyless = vi.fn()
+    await refreshMessengerBlocked({} as SupabaseClient, undefined, undefined, undefined, keyless)
+    expect(keyless).toHaveBeenCalledWith('not-set')
+    expect(await heard(() => res({ data: [] }))).toEqual([2, []])
+    expect(await heard(url => (url.includes('/222/') ? res({}, false) : res({ data: [] })))).toEqual([1, []])
+    expect(await heard(() => res({}, false))).toEqual([0, ['no-answer']])
+    expect(await heard(() => res({ data: [] }), { data: null, error: { code: '42883' } })).toEqual([0, [{ code: '42883' }, { code: '42883' }]])
   })
 })

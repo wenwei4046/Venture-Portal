@@ -22,8 +22,10 @@ describe('the portal and the watch stand apart', () => {
   const files = sources('src').map((file) => ({ file, text: read(file) }))
   const naming = (what: RegExp) => files.filter((f) => what.test(f.text)).map((f) => f.file).sort()
   const ASKS = 'src/lib/system-health/watch.ts'
+  const DOOR = 'src/lib/system-health/door.ts'
+  const SAYS = 'src/lib/system-health/check-in.ts'
 
-  it('no code of the portal’s is the watch’s, and who knows where it is: the owner’s phone, and the one file that asks it', () => {
+  it('no code of the portal’s is the watch’s, and who knows where it is: the owner’s phone, the page that asks it, and the door', () => {
     expect(files.length).toBeGreaterThan(1000)
     expect(naming(/from '[^']*\/watch\/src\//)).toEqual([])
     const phone = [
@@ -32,7 +34,7 @@ describe('the portal and the watch stand apart', () => {
       'src/components/pwa/PwaRegister.tsx',
       'src/components/pwa/watch-phone.ts',
     ]
-    expect(naming(/\bWATCH_(URL|IS_SET)\b/).filter((file) => file !== 'src/lib/watch/config.ts')).toEqual([...phone, ASKS])
+    expect(naming(/\bWATCH_(URL|IS_SET)\b/).filter((file) => file !== 'src/lib/watch/config.ts')).toEqual([...phone, DOOR, ASKS])
     for (const file of phone) expect(read(file), file).not.toMatch(/'use server'|server-only/)
   }, 30_000)
 
@@ -41,12 +43,31 @@ describe('the portal and the watch stand apart', () => {
     const text = read(ASKS)
     expect(text).toMatch(/^import 'server-only'$/m)
     expect(text.match(/\bfetch\(/g)).toHaveLength(1)
-    // Its address, and the page it links to. Nothing else of the watch's, and no way to change anything there.
-    expect([...text.matchAll(/\$\{WATCH_URL\}([^`]*)`/g)].map((m) => m[1]).sort()).toEqual(['/feed', '/status'])
+    expect(text).toContain('fetch(open.feed, {')
+    // The page it links to. Nothing else of the watch's, and no way to change anything there.
+    expect([...text.matchAll(/\$\{WATCH_URL\}([^`]*)`/g)].map((m) => m[1])).toEqual(['/status'])
     expect(text).not.toMatch(/\bmethod\b|'use server'|createClient|adminClient|supabase/)
-    // The key is read here alone, and never by a name a browser's code would carry.
-    expect(naming(/WATCH_FEED_CLIENT_(ID|SECRET)/)).toEqual([ASKS])
-    expect(naming(/NEXT_PUBLIC_WATCH_(?!URL\b|PUSH_KEY\b)/)).toEqual([])
     expect(naming(/system-health\/watch'/)).toEqual(['src/app/(portal)/system-health/page.tsx'])
+  }, 30_000)
+
+  // 2027-01-02, the owner's yes to the second: the six crons say that they ran. One POST, and none of them waits on it for more.
+  it('and says something to it in one place, for the crons alone', () => {
+    const text = read(SAYS)
+    expect(text).toMatch(/^import 'server-only'$/m)
+    expect(text.match(/\bfetch\(/g)).toHaveLength(1)
+    expect(text).toContain('fetch(`${open.feed}/jobs`, {')
+    expect(text).not.toMatch(/'use server'|createClient|adminClient|supabase\/|next\/server|next\/cache/)
+    const { crons } = JSON.parse(read('vercel.json')) as { crons: { path: string }[] }
+    expect(naming(/system-health\/check-in'/)).toEqual(crons.map((c) => `src/app${c.path}/route.ts`).sort())
+  }, 30_000)
+
+  it('the door has one address, and the key to it is read there alone: never by a name a browser’s code would carry', () => {
+    const text = read(DOOR)
+    expect(text).toMatch(/^import 'server-only'$/m)
+    expect([...text.matchAll(/\$\{WATCH_URL\}([^`]*)`/g)].map((m) => m[1])).toEqual(['/feed'])
+    expect(text).not.toMatch(/\bfetch\(|console\.|'use server'/)
+    expect(naming(/WATCH_FEED_CLIENT_(ID|SECRET)/)).toEqual([DOOR])
+    expect(naming(/NEXT_PUBLIC_WATCH_(?!URL\b|PUSH_KEY\b)/)).toEqual([])
+    expect(naming(/(\.|system-health)\/door'/)).toEqual([SAYS, ASKS])
   }, 30_000)
 })

@@ -87,6 +87,28 @@ describe('sweepAllComments', () => {
     expect(await sweepAllComments({ rpc, from } as unknown as SupabaseClient, 'system-token-a', f)).toEqual([{ pageId: '5550001', added: null }, { pageId: '5550002', added: 1 }])
     expect(rpc).toHaveBeenLastCalledWith('lead_sync_comments', { p_page: '5550002', p_threads: [expect.objectContaining({ id: '9_1', adId: '77' })] })
   })
+  // 2 January 2027: refused by the database on every Page that had any, it was "ok" for the one that had none.
+  it('tells whoever asks what the database refused, of whichever Page; that one Page did not answer is that Page’s', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const no = { code: '42883', message: 'no' }
+    const heard = async (broken: string, answers = true) => {
+      const wrong: unknown[] = []
+      const rpc = async (fn: string) => (fn === broken ? { data: null, error: no } : { data: fn === 'lead_ad_posts' ? [] : 1, error: null })
+      const from = () => ({ select: () => ({ not: () => ({ is: async () => ({ data: [{ fb_page_id: '5550011' }, { fb_page_id: '5550012' }], error: null }) }) }) })
+      const f = (async (u: string) => {
+        if (String(u).includes('access_token')) return Response.json({ access_token: 't' })
+        if (!answers) return Response.json({}, { status: 500 })
+        return Response.json({ data: String(u).includes('/5550011/') ? [{ id: '5550011_1', comments: { data: [{ id: '1_1', created_time: at(1), message: 'price' }] } }] : [] })
+      }) as unknown as typeof fetch
+      await sweepAllComments({ rpc, from } as unknown as SupabaseClient, 'system-token-w', f, undefined, e => wrong.push(e))
+      return wrong
+    }
+    expect(await heard('')).toEqual([])
+    expect(await heard('', false)).toEqual([])
+    expect(await heard('lead_ad_posts')).toEqual([no])
+    expect(await heard('lead_sync_comments')).toMatchObject([{ cause: no }])
+    vi.restoreAllMocks()
+  })
 })
 
 describe('deliverToComment', () => {

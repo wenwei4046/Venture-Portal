@@ -29,12 +29,13 @@ const planOf = (v: unknown): Plan => {
 }
 const files = (db: SupabaseClient, bucket: string) => db.storage.from(bucket) as unknown as FileBucketApi
 
-/** `key`: one product's; null: every product's (the hourly job alone). What does not go now is asked for again the next time. */
-export async function syncProductPhotos(db: SupabaseClient, key: string | null): Promise<{ made: number; gone: number } | null> {
+/** `key`: one product's; null: every product's (the hourly job alone). What does not go now is asked for again the next time. `wrong` is told what was refused. */
+export async function syncProductPhotos(db: SupabaseClient, key: string | null, wrong?: (error: unknown) => void): Promise<{ made: number; gone: number } | null> {
   const ask = (done: string[]) => db.rpc('mkt_product_copies', { p_key: key, p_done: done })
   const { data, error } = await ask([])
   if (error) {
     console.error('[product photos] not asked', error.code ?? 'unknown')
+    wrong?.(error)
     return null
   }
   const plan = planOf(data)
@@ -48,13 +49,20 @@ export async function syncProductPhotos(db: SupabaseClient, key: string | null):
       else made.push(make[i].name)
     }
   }))
+  if (!made.length && make.length >= 3) wrong?.('not-copied')
   const gone = drop.length ? await files(db, PUBLIC).remove(drop) : null
-  if (gone?.error) console.error('[product photos] not taken away', gone.error.status)
+  if (gone?.error) {
+    console.error('[product photos] not taken away', gone.error.status)
+    wrong?.('not-deleted')
+  }
   let [there, away] = [made.length, gone?.data?.length ?? 0]
   // Said once they are there: from now on a story is told with them.
   if (there || away) {
     const told = await ask(made)
-    if (told.error) console.error('[product photos] not noted', told.error.code ?? 'unknown')
+    if (told.error) {
+      console.error('[product photos] not noted', told.error.code ?? 'unknown')
+      wrong?.(told.error)
+    }
     // Not wanted any more by the time it was there — a home taken down meanwhile: it goes again at once.
     const late = planOf(told.data).drop.filter(name => made.includes(name))
     if (late.length) {

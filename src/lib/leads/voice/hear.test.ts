@@ -113,12 +113,29 @@ describe('the voices that wait', () => {
     await hearVoices(d.client, Date.now() - 1)
     expect(scribe.listen.mock.calls[0][2]).toContain('half leather')
   })
-  it('before the database knows of voices, silence; any other failure is said without a word of the chat', async () => {
+  it('a failure of the database is said without a word of the chat', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    expect(await hearVoices(db([{ error: { code: 'PGRST202' } }]).client, Date.now() + 1000)).toBe(0)
-    expect(log).not.toHaveBeenCalled()
     expect(await hearVoices(db([{ error: { code: '57014' } }]).client, Date.now() + 1000)).toBe(0)
     expect(log).toHaveBeenCalledWith('lead_voice_next failed:', '57014')
+  })
+  it('System Health is told what stops them all; one voice nobody can read, or one thing to delete of two, is no such thing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const heard = async (d: ReturnType<typeof db>) => { const codes: unknown[] = []; await hearVoices(d.client, Date.now() - 1, fetch, e => codes.push(e)); return codes }
+    expect(await heard(db([{ rows: [row(1)] }]))).toEqual([])
+    for (const [why, code] of [['key', 'key-refused'], ['credits', 'no-credit'], ['down', 'down'], ['late', 'down']]) {
+      scribe.listen.mockResolvedValueOnce({ ok: false, why })
+      expect(await heard(db([{ rows: [row(1)] }]))).toEqual([code])
+    }
+    scribe.listen.mockResolvedValueOnce({ ok: false, why: 'voice' })
+    expect(await heard(db([{ rows: [row(1)] }]))).toEqual([])
+    scribe.forget.mockResolvedValueOnce(true).mockResolvedValue(false)
+    expect(await heard(db([{ left: ['a', 'b'] }]))).toEqual([])
+    expect(await heard(db([{ left: ['b'] }]))).toEqual(['not-deleted'])
+    expect(await heard(db([{ error: { code: '42501' } }]))).toEqual([{ code: '42501' }])
+    expect(await heard(db([{ rows: [row(1)] }], { doneFails: 1 }))).toEqual([])
+    expect(await heard(db([{ rows: [row(1)] }], { doneFails: 2 }))).toEqual([{ code: '57014' }])
+    vi.stubEnv('ELEVENLABS_API_KEY', '')
+    expect(await heard(db([]))).toEqual(['not-set'])
   })
   it('after a delivery: its files first, then its voices', async () => {
     const d = db([{ rows: [row(1)] }])

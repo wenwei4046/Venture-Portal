@@ -21,6 +21,9 @@ const AT_ONCE = 4
 const USD_AN_HOUR = 0.25
 /** Not this voice's fault: nothing else is sent until the next round, and Settings says why. */
 const TROUBLE: Partial<Record<Refused, 'key' | 'credits' | 'down'>> = { key: 'key', credits: 'credits', down: 'down', late: 'down' }
+/** The same, as System Health knows it (job-words.ts). */
+const CODE = { key: 'key-refused', credits: 'no-credit', down: 'down' } as const
+type Wrong = (error: unknown) => void
 
 async function hearOne(client: SupabaseClient, row: Waiting, words: string[], products: Product[], key: string, fetchImpl: typeof fetch): Promise<{ kept: Heard; why?: Refused }> {
   const file = await client.storage.from('lead-media').download(row.path)
@@ -41,42 +44,46 @@ async function hearOne(client: SupabaseClient, row: Waiting, words: string[], pr
   return { kept: { id: row.id, label, words: label === 'empty' ? '' : text, seconds: got.seconds, usd: Number((usd + (got.usd ?? got.seconds / 3600 * USD_AN_HOUR)).toFixed(6)), by: MODEL, remoteId: got.remoteId } }
 }
 
-/** Listens until none waits, or until `until`. How many it took. */
-export async function hearVoices(client: SupabaseClient, until: number, fetchImpl: typeof fetch = fetch): Promise<number> {
+/** Listens until none waits, or until `until`. How many it took. `wrong`: told what stopped it, for System Health. */
+export async function hearVoices(client: SupabaseClient, until: number, fetchImpl: typeof fetch = fetch, wrong?: Wrong): Promise<number> {
   const key = process.env.ELEVENLABS_API_KEY?.trim()
-  if (!key) return 0
+  if (!key) { wrong?.('not-set'); return 0 }
   try {
-    return await rounds(client, until, key, fetchImpl)
+    return await rounds(client, until, key, fetchImpl, wrong)
   } catch (e) {
     console.error('[lead-voice] stopped:', e instanceof Error ? e.name : 'unknown')
+    wrong?.(e)
     return 0
   }
 }
 
-async function rounds(client: SupabaseClient, until: number, key: string, fetchImpl: typeof fetch): Promise<number> {
+async function rounds(client: SupabaseClient, until: number, key: string, fetchImpl: typeof fetch, wrong?: Wrong): Promise<number> {
   let taken = 0
   const lists = new Map<string, Product[]>()
   do {
     const asked = await client.rpc('lead_voice_next', { p_max: AT_ONCE })
     if (asked.error) {
-      // Before the migration there is no such function.
-      if (asked.error.code !== 'PGRST202') console.error('lead_voice_next failed:', asked.error.code)
+      console.error('lead_voice_next failed:', asked.error.code)
+      wrong?.(asked.error)
       return taken
     }
     const { rows, left, own = '', places = [] } = asked.data as Next
     // What could not be deleted there the last time.
     const gone = (await Promise.all(left.map(async id => (await forget(id, key, fetchImpl) ? [id] : [])))).flat()
+    if (left.length && !gone.length) wrong?.('not-deleted')
     for (const b of new Set(rows.map(r => r.brandId))) if (!lists.has(b)) { const read = await catalogueFor(client, b); lists.set(b, read.ok ? read.cat.products : []) }
     const heard = await Promise.all(rows.map(r => hearOne(client, r, wordsFor(own, places, lists.get(r.brandId)!), lists.get(r.brandId)!, key, fetchImpl)
       .catch((): { kept: Heard; why?: Refused } => ({ kept: { id: r.id, label: 'failed' } }))))
     if (!rows.length && !gone.length) return taken
     const trouble = heard.map(h => h.why && TROUBLE[h.why]).find(Boolean)
+    if (trouble) wrong?.(CODE[trouble])
     const args = { p_rows: heard.map(h => h.kept), p_gone: gone, p_trouble: trouble ?? (rows.length ? '' : null) }
     // Once more where the database did not answer: what was heard has been paid for, and is nowhere else.
     for (let n = 0; n < 2; n++) {
       const kept = await client.rpc('lead_voice_done', args)
       if (!kept.error) break
       console.error('lead_voice_done failed:', kept.error.code)
+      if (n) wrong?.(kept.error)
     }
     taken += rows.length
     if (!rows.length || trouble) return taken

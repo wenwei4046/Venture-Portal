@@ -1,14 +1,14 @@
 import 'server-only'
 import { WATCH_URL } from '@/lib/watch/config'
+import { door } from './door'
 import { readSaid, type Reading } from './reading'
 
 /**
  * The one place in the portal's server that asks the watch outside Venture anything (`.claude/rules/portal-wide/system-health.md`),
  * and the System Health page alone asks it: one GET of its /feed, each time that page is opened, by somebody it opened to.
  *
- * It can only read. The key is the portal's own service token of Cloudflare Access — not the one Claude reads with — and stays on
- * the server: two secrets of Vercel's, never logged, never sent to a browser, never in an error. Whatever goes wrong is an answer
- * too: the portal runs the same with the watch broken, slow, or not there.
+ * It only reads; the key to the door is door.ts's. Whatever goes wrong is an answer too: the portal runs the same with the watch
+ * broken, slow, or not there.
  */
 
 /** Asked once, and not waited for longer, its whole answer included. */
@@ -24,12 +24,11 @@ export const WATCH_PAGE = WATCH_URL && `${WATCH_URL}/status`
 
 export async function readWatch(): Promise<Reading> {
   const at = Date.now()
-  const id = process.env.WATCH_FEED_CLIENT_ID?.trim()
-  const secret = process.env.WATCH_FEED_CLIENT_SECRET?.trim()
-  if (!WATCH_URL || !id || !secret) return { at, state: 'unset' }
+  const open = door()
+  if (!open) return { at, state: 'unset' }
   try {
-    const res = await fetch(`${WATCH_URL}/feed`, {
-      headers: { 'CF-Access-Client-Id': id, 'CF-Access-Client-Secret': secret },
+    const res = await fetch(open.feed, {
+      headers: open.key,
       // Sent on to a sign-in page, the key was not taken: it is not carried there.
       redirect: 'manual',
       cache: 'no-store',

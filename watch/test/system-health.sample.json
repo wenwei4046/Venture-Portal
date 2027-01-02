@@ -124,5 +124,81 @@
       ],
       "prompt": "Venture 停机：网页\n\n开始：1 Jan 2027 10:47（马来西亚时间）\n现在：10:51 好了，停了 4 分钟\n\n证据（看守每分钟问一次，只记时间、状态码和错误码）：\n- 网页：10:47 HTTP 500 FUNCTION_INVOCATION_FAILED；停之前最后一次正常 10:46（132 ms）；10:51 恢复\n- 登入、资料库：没有停\n- 新 build：停之前 1 分钟刚上线（dpl_new）\n- 网页 = GET /api/health/live\n\n原因：可能是新的 build 坏了（没有证实）\n\n请做：\n1. 先读 CLAUDE.md 和 .claude/rules/portal-wide/watch.md。自己查证原因，不要照上面的猜测直接改。\n2. 查 Vercel 的 runtime errors，和停之前最后一个 production deployment 改了什么。\n3. 是 code 的问题：开 worktree 修，加 regression test，开 PR。\n4. 要 restart、rollback、改 production 资料库或 env 之前，先停下来问我。\n\n最后用华文告诉我：真正的原因、修了什么、还要我按什么。"
     }
+  ],
+  "jobs": [
+    {
+      "job": "chats",
+      "every": 5,
+      "came": 1798772851000,
+      "began": 1798772820000,
+      "ms": 31000,
+      "wrong": 1,
+      "late": null
+    },
+    {
+      "job": "conts-orders",
+      "every": 5,
+      "came": 1798772881900,
+      "began": 1798772880000,
+      "ms": 1900,
+      "wrong": 1,
+      "late": null
+    },
+    {
+      "job": "follow-ups",
+      "every": 5,
+      "came": 1798772700300,
+      "began": 1798772700000,
+      "ms": 300,
+      "wrong": 0,
+      "late": null
+    },
+    {
+      "job": "hourly",
+      "every": 60,
+      "came": 1798772441000,
+      "began": 1798772400000,
+      "ms": 41000,
+      "wrong": 0,
+      "late": null
+    },
+    {
+      "job": "push",
+      "every": 5,
+      "came": 1798772940400,
+      "began": 1798772940000,
+      "ms": 400,
+      "wrong": 0,
+      "late": null
+    },
+    {
+      "job": "sheets",
+      "every": 5,
+      "came": 1798772763200,
+      "began": 1798772760000,
+      "ms": 3200,
+      "wrong": 0,
+      "late": null
+    }
+  ],
+  "troubles": [
+    {
+      "id": 2,
+      "job": "chats",
+      "step": "chats",
+      "from": 1798772220000,
+      "to": null,
+      "times": 3,
+      "code": "no-answer"
+    },
+    {
+      "id": 1,
+      "job": "push",
+      "step": "send",
+      "from": 1798772040000,
+      "to": 1798772940000,
+      "times": 3,
+      "code": "PGRST003"
+    }
   ]
 }

@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { contsConfigured } from '@/lib/conts/erp'
 import { readContsOrders } from '@/lib/conts/orders-sync'
+import { begin } from '@/lib/system-health/check-in'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -23,12 +24,15 @@ export async function GET(request: Request) {
   if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers })
   }
+  const run = begin('conts-orders')
   try {
-    const result = await readContsOrders(45_000)
+    const result = await run.step('read', readContsOrders(45_000))
     if (result?.changed || result?.gone) console.info('The Conts orders', JSON.stringify(result))
     return NextResponse.json({ ok: true, busy: result === null, ...result }, { headers })
   } catch (e) {
     console.error('The Conts orders were not read', e instanceof Error ? e.message : 'unknown')
     return NextResponse.json({ ok: false }, { status: 500, headers })
+  } finally {
+    await run.done()
   }
 }

@@ -80,7 +80,8 @@ export const tabsIn = (html: string) => [...html.matchAll(/name: "((?:[^"\\]|\\.
 
 export type SheetRead =
   | { ok: true; parsed: ParsedSheet; gid: string | null }
-  | { ok: false; reason: string }
+  /** `empty`: a new one — its headings are there, and nobody under them yet. */
+  | { ok: false; reason: string; empty?: true }
 
 /**
  * The link's rows: its own tab when the link names one; else, of every tab, the one that gives the most rows (a tab
@@ -94,14 +95,16 @@ export async function readSheet(link: string, outlets: { id: string; name: strin
   const got = await Promise.all(tries.map(async (t) => ({ gid: t.gid, r: await fetchSheetCsv(t, fetcher) })))
   const bad = got.find((g) => !g.r.ok)
   let best: SheetRead | null = null
+  let empty = false
   for (const g of got) {
     if (!g.r.ok) continue
     const parsed = parseSheet(g.r.bytes, outlets)
+    if (parsed.sheet && !parsed.rows.length && !parsed.skipped.length) empty = true
     if (parsed.rows.length && (!best || !best.ok || parsed.rows.length > best.parsed.rows.length)) best = { ok: true, parsed, gid: g.gid }
   }
   if (best) return best
   if (bad && !bad.r.ok) return { ok: false, reason: bad.r.reason }
-  return { ok: false, reason: 'No tab of the sheet has a Date column and a Name or Phone column with rows under it.' }
+  return { ok: false, reason: 'No tab of the sheet has a Date column and a Name or Phone column with rows under it.', ...(empty ? { empty } : {}) }
 }
 
 /** The rows as report_sheet_save takes them: the sheet's line and the visit as Lead View's writer takes it. */

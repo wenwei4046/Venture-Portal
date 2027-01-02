@@ -98,3 +98,17 @@ describe('the hourly sweep of the buckets in R2', () => {
     expect(r2.r2List).not.toHaveBeenCalled()
   })
 })
+
+// 2 January 2027, System Health's jobs: it answered null for all of these, and logged nothing.
+it('tells whoever asks that it is not set up, and when R2 lets go of none of three strays and more', async () => {
+  const heard = async (db: SupabaseClient) => { const wrong = vi.fn(); await sweepFileObjects(db, NOW, wrong); return wrong.mock.calls.flat() }
+  const strays = (n: number) => r2.r2List.mockResolvedValueOnce({ objects: Array.from({ length: n }, (_, i) => ({ key: `hr-documents/${i}.pdf`, lastModified: DAY_AGO })), next: null })
+  r2.r2Settings.mockReturnValueOnce(null)
+  expect(await heard(fakeDb([], {}).db)).toEqual(['not-set'])
+  for (const [n, said] of [[3, ['not-deleted']], [2, []]] as const) {
+    forgetFileBuckets()
+    strays(n)
+    r2.r2DeleteMany.mockImplementationOnce(async (files: unknown) => files as unknown[])
+    expect(await heard(fakeDb([], { 'hr-documents': 'r2' }).db)).toEqual(said)
+  }
+})

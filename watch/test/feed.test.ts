@@ -57,7 +57,7 @@ describe('the door of /feed', () => {
     await w.minutes(3)
     const before = await everythingKept(w.env.DB)
     for (const aud of [FEED, 'the-status-page']) {
-      for (const path of ['/', '/status', '/status/seen', '/status/phone', '/feed/', '/feed/x', '/Feed']) {
+      for (const path of ['/', '/status', '/status/seen', '/status/phone', '/feed/', '/feed/x', '/feed/jobs/', '/Feed']) {
         for (const method of ['GET', 'POST']) {
           const init = method === 'POST' ? { method, headers: { origin: w.env.WATCH_URL }, body: new URLSearchParams({ id: '1', do: 'remove' }) } : {}
           expect((await knock(w, path, await key({ common_name }, aud), init)).status, `${method} ${path}`).toBe(403)
@@ -126,7 +126,7 @@ describe('what it says', () => {
     w.answers.db = late
     await w.minutes(3)
     const said = await read()
-    expect(Object.keys(said)).toEqual(['now', 'watch', 'places', 'load', 'more', 'problems'])
+    expect(Object.keys(said)).toEqual(['now', 'watch', 'places', 'load', 'jobs', 'more', 'problems'])
     expect(Object.keys(said.problems[0]!)).toEqual(['id', 'places', 'over', 'from', 'to', 'answered', 'evidence', 'causes'])
     expect(JSON.stringify(said)).not.toMatch(/请做|worktree|PR/)
     w.env.FEED_PORTAL_CLIENT_ID = undefined
