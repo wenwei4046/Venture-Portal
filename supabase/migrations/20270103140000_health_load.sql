@@ -21,7 +21,7 @@ SET search_path = ''
 AS $fn$
 BEGIN
   IF pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(coalesce(p_key, ''), 'UTF8')), 'hex')
-     IS DISTINCT FROM '0000000000000000000000000000000000000000000000000000000000000000' THEN
+     IS DISTINCT FROM '91dfea529ba2c2f3f27df8492e8e103d84aa361362578123414550e76b8fb974' THEN
     RAISE EXCEPTION 'Not open to you.' USING ERRCODE = '42501';
   END IF;
   RETURN (
