@@ -126,7 +126,7 @@ describe('what it says', () => {
     w.answers.db = late
     await w.minutes(3)
     const said = await read()
-    expect(Object.keys(said)).toEqual(['now', 'watch', 'places', 'more', 'problems'])
+    expect(Object.keys(said)).toEqual(['now', 'watch', 'places', 'load', 'more', 'problems'])
     expect(Object.keys(said.problems[0]!)).toEqual(['id', 'places', 'over', 'from', 'to', 'answered', 'evidence', 'causes'])
     expect(JSON.stringify(said)).not.toMatch(/请做|worktree|PR/)
     w.env.FEED_PORTAL_CLIENT_ID = undefined

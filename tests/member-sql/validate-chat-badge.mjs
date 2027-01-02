@@ -133,4 +133,19 @@ check(await q(`select tablename from pg_publication_tables where pubname = 'supa
   'crm_contacts is published for Realtime — and a second run adds nothing')
 check(await unread('ANN'), 4, 'and the count is unchanged by it')
 
+// ── 6. And leaves it again (20270103120000): the number is told since 2027-01-02, nobody listens to the table ──
+const CLOSED = (await readFile(new URL('../../supabase/migrations/20270103120000_crm_table_not_listened_to.sql', import.meta.url), 'utf8')).replace(/\r\n/g, '\n')
+const published = () => q(`select pubname || '.' || tablename as t from pg_publication_tables order by 1`).then(rows => rows.map(r => r.t))
+await db.exec(`create table public.another (id integer); alter publication supabase_realtime add table public.another;
+  create publication of_somebody_else for table public.crm_contacts`)
+const rights = () => q(`select relacl::text as acl, relrowsecurity as rls from pg_class where oid = 'public.crm_contacts'::regclass`)
+const before = await rights()
+await db.exec(CLOSED)
+await db.exec(CLOSED)
+check(await published(), ['of_somebody_else.crm_contacts', 'supabase_realtime.another'], 'crm_contacts leaves that one publication, nothing else leaves any — and a second run finds it gone')
+check([await unread('ANN'), await rights()], [4, before], 'not a row, a right or a rule of the table is touched')
+await db.exec('drop publication supabase_realtime')
+await db.exec(CLOSED)
+checks++ // a database without the publication: nothing to close
+
 console.log(`chat badge: ${checks} checks passed`)
