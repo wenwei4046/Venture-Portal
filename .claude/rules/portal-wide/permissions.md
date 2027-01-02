@@ -123,7 +123,13 @@ is `people` from its first day** (2027-01-02 — Loo: "2. ok"; mig
 branches had been `all`, and 113,145 of their 113,979 lines, some 200 MB of a log of
 318, said that a message had come or a sheet had been looked at. What a machine did
 there is no longer in the Audit Log; what a person did is, whole, as before, through
-Lead View's functions too. `validate-audit-what-people-change.mjs`.
+Lead View's functions too. `validate-audit-what-people-change.mjs`. **The machines'
+lines from before are in R2, not deleted** (Loo: "3. can"; 113,166 lines, mig
+`20270103130000_audit_old_lines_in_r2`): thirteen files of the private bucket under
+`audit-archive/2027-01-02/`, held against the database letter by letter before they
+left it. `audit-archive` is no bucket of `file_buckets`, so no page, link or sweep
+knows of it; `scripts/audit-to-r2.mjs --row <row key>` reads one customer's. The Audit
+Log itself has every line a person wrote, and every other table's.
 
 **EACH ACTION TAKES EFFECT (2026-10-08, PR2; user: 每个 action 各自生效).** A
 write asks for the ACTION it is, not the module key: `requireAction('treasury',
