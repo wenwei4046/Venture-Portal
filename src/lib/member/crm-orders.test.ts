@@ -17,6 +17,9 @@ describe("the ERP's orders, as the CRM reads them", () => {
     expect(ordersFrom(null)).toEqual([]);
     expect(ordersFrom({ ok: false })).toEqual([]);
   });
+  it("reads which customers have the order's phone", () => {
+    expect(ordersFrom([row("1", { contact: null, samePhone: ["c1", "", 5] }), row("2", { samePhone: [] }), row("3")]).map(o => o.samePhone)).toEqual([["c1"], undefined, undefined]);
+  });
   it("dates it that day at the office, on any clock near it", () => {
     expect(signedAt({ date: "2026-12-18" })).toBe("2026-12-18T04:00:00.000Z");
   });

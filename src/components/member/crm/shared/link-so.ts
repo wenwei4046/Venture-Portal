@@ -20,10 +20,13 @@ export const linkedTo = (data: Pick<CrmData, "orders">, customerId: string): Crm
 
 const words = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 1);
 
-/** The orders no customer has yet: the likeliest first (its salesperson holds the customer, then a word of the name), then the newest. */
+/** The order's phone is this customer's (the user, 2027-01-02: "号码一样就提示，由 sales 确认才连"): pointed out, never linked by itself. */
+export const isSamePhone = (o: Pick<CrmOrder, "samePhone">, customerId: string) => !!o.samePhone?.includes(customerId);
+
+/** The orders no customer has yet: the likeliest first (the customer's phone, then its salesperson holds the customer, then a word of the name), then the newest. */
 export function freeOrders(data: Pick<CrmData, "orders">, c: Who, query = ""): CrmOrder[] {
   const name = new Set(words(c.name)), q = query.trim().toLowerCase();
-  const score = (o: CrmOrder) => (words(o.customer).some(w => name.has(w)) ? 2 : 0) + (c.assignedTo && (o.seller === c.assignedTo || o.holders.some(h => h.id === c.assignedTo)) ? 1 : 0);
+  const score = (o: CrmOrder) => (isSamePhone(o, c.id) ? 4 : 0) + (words(o.customer).some(w => name.has(w)) ? 2 : 0) + (c.assignedTo && (o.seller === c.assignedTo || o.holders.some(h => h.id === c.assignedTo)) ? 1 : 0);
   return (data.orders ?? [])
     .filter(o => o.brand === "conts" && !o.contact && !o.stopped && (!q || `${o.doc} ${o.customer} ${o.project} ${o.sellerName}`.toLowerCase().includes(q)))
     .map(o => ({ o, s: score(o) }))
@@ -31,10 +34,13 @@ export function freeOrders(data: Pick<CrmData, "orders">, c: Who, query = ""): C
     .map(x => x.o);
 }
 
-/** Somebody's own customers marked Won whose sale has no order yet: what the pop-up asks for. */
+/** The orders no customer has yet with this one's phone. */
+export const phoneOrders = (data: Pick<CrmData, "orders">, c: Who): CrmOrder[] => freeOrders(data, c).filter(o => isSamePhone(o, c.id));
+
+/** What the pop-up asks for: somebody's own customers marked Won whose sale has no order yet, and any with their phone on a free one. */
 export function soWaiting(data: Read, staffId: string): CrmCustomer[] {
   const has = new Set((data.orders ?? []).filter(o => !o.stopped).map(o => o.contact));
-  return data.customers.filter(c => c.assignedTo === staffId && c.status === "won" && c.wonAmount == null && takesSo(c) && !has.has(c.id));
+  return data.customers.filter(c => c.assignedTo === staffId && takesSo(c) && ((c.status === "won" && c.wonAmount == null && !has.has(c.id)) || phoneOrders(data, c).length > 0));
 }
 
 /** The data once an order names this customer, or nobody: what the screen shows until the next look at the server. */
