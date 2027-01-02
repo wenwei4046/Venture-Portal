@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { flushPush } from '@/lib/push/outbox'
+import { begin } from '@/lib/system-health/check-in'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -24,7 +25,9 @@ export async function GET(request: Request) {
   if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers })
   }
-  const result = await flushPush({ rounds: 6 })
+  const run = begin('push')
+  const result = await run.step('send', flushPush({ rounds: 6, wrong: run.wrong('send') }), got => got === null)
   if (result?.sent || result?.gone) console.info('Push flush', result)
+  await run.done()
   return NextResponse.json({ ok: true, sent: result?.sent ?? 0, gone: result?.gone ?? 0 }, { headers })
 }

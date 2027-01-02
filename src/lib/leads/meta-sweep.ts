@@ -70,7 +70,7 @@ async function listConversations(pageId: string, igId: string | null, token: str
  * Null when Meta did not answer.
  */
 export async function sweepPage(client: SupabaseClient, pageId: string, systemToken: string,
-  o: { igId?: string | null; pages?: number; most?: number; until?: number; now?: number; fetchImpl?: typeof fetch } = {}): Promise<SweepResult | null> {
+  o: { igId?: string | null; pages?: number; most?: number; until?: number; now?: number; fetchImpl?: typeof fetch; wrong?: (error: unknown) => void } = {}): Promise<SweepResult | null> {
   const { igId = null, pages = 3, most = 20, until = Infinity, now = Date.now(), fetchImpl = fetch } = o
   const channel = igId ? 'instagram' : 'messenger', self = igId ?? pageId
   const token = await pageToken(pageId, systemToken, fetchImpl)
@@ -79,7 +79,7 @@ export async function sweepPage(client: SupabaseClient, pageId: string, systemTo
   if (!igId) await keepUnread(client, pageId, listed, token, fetchImpl)
   const settled = listed.filter(c => Date.parse(c.at) < now - SETTLE_MS && onlyOurs.get(c.id) !== c.at)
   const check = await client.rpc('lead_sync_check', { p_page: pageId, p_chats: settled.map(({ psid, at, unread }) => ({ psid, at, unread })), p_channel: channel })
-  if (check.error) throw new Error(`lead_sync_check: ${check.error.message}`)
+  if (check.error) throw new Error(`lead_sync_check: ${check.error.message}`, { cause: check.error })
   const by = new Map(settled.map(c => [c.psid, c]))
   const result: SweepResult = { pageId, channel, listed: listed.length, read: 0, added: 0, failed: 0 }
   const readChat = async (psid: string) => {
@@ -94,7 +94,7 @@ export async function sweepPage(client: SupabaseClient, pageId: string, systemTo
       return
     }
     const kept = await client.rpc('lead_sync_chat', { p_page: pageId, p_psid: psid, p_name: c.name, p_messages: historyOf(raw, self), p_channel: channel })
-    if (kept.error) { result.failed++; console.error('lead_sync_chat failed:', kept.error.message) }
+    if (kept.error) { result.failed++; console.error('lead_sync_chat failed:', kept.error.message); o.wrong?.(kept.error) }
     else result.added += Number(kept.data ?? 0)
   }
   const wanted = ((check.data ?? []) as string[]).slice(0, most)
@@ -105,23 +105,32 @@ export async function sweepPage(client: SupabaseClient, pageId: string, systemTo
 /**
  * Every brand's Page, its Messenger and its Instagram (Meta hands 50 chats a page there), all at once (2026-12-30): one
  * after the other took 45 of the run's 60 seconds, and left none for the photos.
+ *
+ * `wrong` is told of a chat the database would not keep, and where not one Page could be gone through: one of them alone is that Page's.
  */
-export async function sweepPages(client: SupabaseClient, systemToken: string, budgetMs = 30_000): Promise<SweepResult[]> {
+export async function sweepPages(client: SupabaseClient, systemToken: string, budgetMs = 30_000, wrong?: (error: unknown) => void): Promise<SweepResult[]> {
   const until = Date.now() + budgetMs
   const { data, error } = await client.from('lead_brands').select('fb_page_id, ig_account_id').not('fb_page_id', 'is', null).is('deleted_at', null)
-  if (error) throw new Error(`lead_brands: ${error.message}`)
+  if (error) throw new Error(`lead_brands: ${error.message}`, { cause: error })
   const brands = (data ?? []) as Array<{ fb_page_id: string; ig_account_id: string | null }>
   const asks = [...new Set(brands.map(b => b.fb_page_id))].map(pageId => ({ pageId, igId: null as string | null }))
     .concat(brands.filter(b => b.ig_account_id).map(b => ({ pageId: b.fb_page_id, igId: b.ig_account_id })))
+  let why: unknown
   const swept = await Promise.all(asks.map(async ({ pageId, igId }) => {
     try {
-      const r = await sweepPage(client, pageId, systemToken, { igId, until })
-      if (!r) console.warn('Lead sync: Meta did not answer for Page', pageId, igId ? 'Instagram' : 'Messenger')
+      const r = await sweepPage(client, pageId, systemToken, { igId, until, wrong })
+      if (!r) {
+        why ??= 'no-answer'
+        console.warn('Lead sync: Meta did not answer for Page', pageId, igId ? 'Instagram' : 'Messenger')
+      }
       return r
     } catch (e) {
+      why ??= e
       console.error('Lead sync failed for Page', pageId, e instanceof Error ? e.message : e)
       return null
     }
   }))
-  return swept.filter(r => r !== null)
+  const gone = swept.filter(r => r !== null)
+  if (why && !gone.length) wrong?.(why)
+  return gone
 }

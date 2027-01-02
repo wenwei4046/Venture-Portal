@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const sync = vi.hoisted(() => vi.fn(async (): Promise<object | null> => ({ orders: 3, changed: 1, gone: 0, held: 0 })))
 vi.mock('@/lib/conts/orders-sync', () => ({ readContsOrders: sync }))
+vi.mock('server-only', () => ({}))
+const watch = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/system-health/door', () => ({ door: () => (watch.on ? { feed: 'https://watch.example/feed', key: {} } : null) }))
 
 import { GET } from './route'
 
@@ -32,5 +35,20 @@ describe('the 5-minute order sync', () => {
     sync.mockRejectedValueOnce(new Error('The Conts ERP did not answer.'))
     const res = await call(`Bearer ${SECRET}`)
     expect([res.status, await res.json()]).toEqual([500, { ok: false }])
+  })
+  // 2 January 2027: one that is running already is no failure.
+  it('tells the watch outside Venture how it went', async () => {
+    const steps: unknown[] = []
+    watch.on = true
+    vi.stubGlobal('fetch', vi.fn(async (_: string, init: RequestInit) => { steps.push((JSON.parse(String(init.body)) as { steps: unknown }).steps); return new Response(null, { status: 204 }) }))
+    for (const way of ['info', 'error'] as const) vi.spyOn(console, way).mockImplementation(() => undefined)
+    await call(`Bearer ${SECRET}`)
+    sync.mockResolvedValueOnce(null)
+    await call(`Bearer ${SECRET}`)
+    sync.mockRejectedValueOnce(new Error('The Conts ERP did not answer.'))
+    expect((await call(`Bearer ${SECRET}`)).status).toBe(500)
+    watch.on = false
+    vi.unstubAllGlobals()
+    expect(steps).toEqual([{ read: 'ok' }, { read: 'ok' }, { read: 'failed' }])
   })
 })

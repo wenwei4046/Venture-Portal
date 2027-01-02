@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { sendLeadFollowUps } from '@/lib/leads/follow-up-send'
 import { adminClient } from '@/lib/supabase/admin'
+import { begin } from '@/lib/system-health/check-in'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -25,12 +26,15 @@ export async function GET(request: Request) {
   if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers })
   }
+  const run = begin('follow-ups')
   try {
-    const result = await sendLeadFollowUps(adminClient() as unknown as SupabaseClient, token, Date.now() + 240_000)
+    const result = await run.step('send', sendLeadFollowUps(adminClient() as unknown as SupabaseClient, token, Date.now() + 240_000, undefined, run.wrong('send')), got => got.failed > 0 && !got.sent && 'refused')
     if (result.due) console.info('Lead follow-up', JSON.stringify(result))
     return NextResponse.json({ ok: true, ...result }, { headers })
   } catch (e) {
     console.error('Lead follow-up failed', e instanceof Error ? e.message : e)
     return NextResponse.json({ ok: false }, { status: 500, headers })
+  } finally {
+    await run.done()
   }
 }

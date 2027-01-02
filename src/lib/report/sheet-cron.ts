@@ -44,6 +44,9 @@ export async function sheetLinks(opts: { client?: SupabaseClient; secret?: strin
   }
 }
 
+/** A branch nobody has given an outlet: its sheet is not read. */
+export const NO_OUTLET = 'no Lead View outlet'
+
 export interface SheetSyncLine { branch: string; ok: boolean; added?: number; updated?: number; unchanged?: number; failed?: number; reason?: string }
 
 export async function syncAllSheets(opts: { client?: SupabaseClient; fetcher?: typeof fetch; secret?: string } = {}): Promise<SheetSyncLine[] | null> {
@@ -51,12 +54,12 @@ export async function syncAllSheets(opts: { client?: SupabaseClient; fetcher?: t
   if (!secret) return null
   const db = opts.client ?? cronClient()
   const due = await db.rpc('report_sheet_due', { p_secret: secret })
-  if (due.error) throw new Error('report_sheet_due: ' + due.error.message)
+  if (due.error) throw new Error('report_sheet_due: ' + due.error.message, { cause: due.error })
   const branches = (Array.isArray(due.data) ? due.data : []) as SheetBranch[]
   // One after the other: two sheets at a time would only race for the same minute.
   const out: SheetSyncLine[] = []
   for (const b of branches) {
-    if (!b.outlets?.length) { out.push({ branch: b.id, ok: false, reason: 'no Lead View outlet' }); continue }
+    if (!b.outlets?.length) { out.push({ branch: b.id, ok: false, reason: NO_OUTLET }); continue }
     const read = await readSheet(b.sheetUrl, b.outlets, opts.fetcher)
     if (!read.ok) {
       await db.rpc('report_sheet_save', { p_secret: secret, p_branch: b.id, p_rows: [], p_error: read.reason })

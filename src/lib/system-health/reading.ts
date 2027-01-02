@@ -44,6 +44,31 @@ export interface Problem {
   /** In Chinese, as the watch's own page copies it. */
   prompt: string
 }
+/** One of the portal's own jobs on a clock, as it last said that it ran. What its key means: job-list.ts. */
+export interface JobNow {
+  job: string
+  /** Minutes from one run to the next. */
+  every: number
+  /** When it last said so, when that run began, how long it took and how many steps it did. Null: it has not said so yet. */
+  came: number | null
+  began: number | null
+  ms: number | null
+  steps: number | null
+  /** Since when it should have come. Null: it came, or still may. */
+  late: number | null
+  /** Each step that went wrong in its last run: how often in a row, since when, and what the last one said. */
+  failing: { step: string; times: number; since: number; code: string }[]
+}
+/** What went wrong with a job for long enough to be a problem. `step` null: it did not come. `to` null: it goes on. */
+export interface Trouble {
+  id: number
+  job: string
+  step: string | null
+  from: number
+  to: number | null
+  times: number | null
+  code: string | null
+}
 export interface Said {
   watch: { quiet: boolean; looked: number | null; phones: number }
   places: { place: Place; now: 'up' | 'missed' | 'down' | 'unknown'; lastUp: number | null; ms: number | null }[]
@@ -52,6 +77,8 @@ export interface Said {
   /** There may be older problems than these. */
   more: boolean
   problems: Problem[]
+  jobs: JobNow[]
+  troubles: Trouble[]
 }
 
 /** `at`: when it was asked. Without an answer: no key here yet, the key not taken, or nothing that is one. */
@@ -109,6 +136,23 @@ const problem = (v: unknown): Problem => {
   }
 }
 
+/** An error's name. It goes into a prompt: words never do. */
+const code = (v: unknown): string => (/^[\w-]{1,40}$/.test(text(v)) ? text(v) : no())
+const job = (v: unknown): JobNow => {
+  const j = its(v)
+  return {
+    job: text(j.job), every: num(j.every), came: or(num)(j.came), began: or(num)(j.began), ms: or(num)(j.ms), steps: or(num)(j.steps), late: or(num)(j.late),
+    failing: list(one => {
+      const f = its(one)
+      return { step: text(f.step), times: num(f.times), since: num(f.since), code: code(f.code) }
+    })(j.failing),
+  }
+}
+const trouble = (v: unknown): Trouble => {
+  const t = its(v)
+  return { id: num(t.id), job: text(t.job), step: or(text)(t.step), from: num(t.from), to: or(num)(t.to), times: or(num)(t.times), code: or(code)(t.code) }
+}
+
 /** The watch's answer, or null where it is not one — or is a copy somebody kept on the way, from longer ago than a reading is good for. */
 export function readSaid(body: string, at: number): Said | null {
   try {
@@ -128,6 +172,9 @@ export function readSaid(body: string, at: number): Said | null {
       releases: list(num)(said.releases),
       more: yes(said.more),
       problems: list(problem)(said.problems),
+      // A watch put back to what it was before it knew of the jobs still says how Venture is.
+      jobs: list(job)(said.jobs ?? []),
+      troubles: list(trouble)(said.troubles ?? []),
     }
   } catch {
     return null

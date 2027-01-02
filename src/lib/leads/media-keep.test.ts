@@ -46,4 +46,24 @@ describe('every photo, video and file kept in lead-media (mig 20261028110000)', 
     expect(await keepMedia(client, fetchImpl)).toBe(2)
     expect(rpc).toHaveBeenLastCalledWith('lead_media_kept', { p_rows: [1, 2].map(id => ({ id, path: `chat/${C}/meta-${id}-file.jpg`, mime: 'image/jpeg' })) })
   })
+
+  // 2 January 2027: those seven weeks were in the log alone. An address Meta no longer serves is no fault of ours.
+  it('tells whoever asks what would not list, copy or be noted', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const no = { code: '42501', message: 'no' }
+    const heard = async (o: { list?: unknown; up?: unknown; note?: unknown; status?: number }) => {
+      const wrong: unknown[] = []
+      const client = {
+        rpc: async (fn: string) => (fn === 'lead_media_to_keep' ? o.list ?? { data: [{ id: 1, contactId: C, url: 'https://scontent.xx.fbcdn.net/v/1.jpg', body: '[Photo]' }], error: null } : o.note ?? { data: 1, error: null }),
+        storage: { from: () => ({ upload: async () => o.up ?? { data: {}, error: null } }) },
+      } as unknown as SupabaseClient
+      await keepMedia(client, (async () => new Response(new Blob(['jpeg'], { type: 'image/jpeg' }), { status: o.status ?? 200 })) as unknown as typeof fetch, e => wrong.push(e))
+      return wrong
+    }
+    expect([await heard({}), await heard({ status: 403 })]).toEqual([[], []])
+    expect(await heard({ list: { data: null, error: no } })).toEqual([no])
+    expect(await heard({ up: { data: null, error: { message: 'no', status: 400 } } })).toEqual(['not-copied'])
+    expect(await heard({ note: { data: null, error: no } })).toEqual([no])
+    vi.restoreAllMocks()
+  })
 })

@@ -37,10 +37,11 @@ function alreadyThere(e: { message?: string; statusCode?: string | number; statu
 
 interface Row { id: number; contactId: string; url: string | null; mediaId?: string | null; body: string }
 
-export async function keepMedia(client: SupabaseClient, fetchImpl: typeof fetch = fetch): Promise<number> {
+export async function keepMedia(client: SupabaseClient, fetchImpl: typeof fetch = fetch, wrong?: (error: unknown) => void): Promise<number> {
   const listed = await client.rpc('lead_media_to_keep')
   if (listed.error) {
     console.error('lead_media_to_keep failed:', listed.error.message)
+    wrong?.(listed.error)
     return 0
   }
   const kept: Array<{ id: number; path: string; mime: string }> = []
@@ -65,6 +66,7 @@ export async function keepMedia(client: SupabaseClient, fetchImpl: typeof fetch 
       }
       if (up.error) {
         console.error('lead media copy failed:', up.error.message)
+        wrong?.('not-copied')
         return
       }
       kept.push({ id: row.id, path, mime })
@@ -79,6 +81,7 @@ export async function keepMedia(client: SupabaseClient, fetchImpl: typeof fetch 
   const done = await client.rpc('lead_media_kept', { p_rows: kept })
   if (done.error) {
     console.error('lead_media_kept failed:', done.error.message)
+    wrong?.(done.error)
     return 0
   }
   return Number(done.data ?? 0)

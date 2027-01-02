@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The 5-minute push job (2026-12-09): the hourly sweep was cut before its push every hour, so reminders went hours late.
 // This one only sends what waits, and only for Vercel Cron's secret.
-const flush = vi.hoisted(() => vi.fn(async () => ({ sent: 2, gone: 0 })))
+const flush = vi.hoisted(() => vi.fn(async (_: { rounds?: number; wrong?: (error: unknown) => void }): Promise<{ sent: number; gone: number } | null> => ({ sent: 2, gone: 0 })))
 vi.mock('@/lib/push/outbox', () => ({ flushPush: flush }))
+vi.mock('server-only', () => ({}))
+const watch = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/system-health/door', () => ({ door: () => (watch.on ? { feed: 'https://watch.example/feed', key: {} } : null) }))
 
 import { GET } from './route'
 
@@ -27,5 +30,31 @@ describe('the 5-minute push job', () => {
     delete process.env.CRON_SECRET
     expect((await call(`Bearer ${SECRET}`)).status).toBe(503)
     expect(flush).not.toHaveBeenCalled()
+  })
+})
+
+// 2 January 2027: with nothing sent at all it answered "ok" — and still does, for nobody reads it. The watch outside Venture is told.
+describe('what the watch is told of it', () => {
+  const steps: Record<string, string>[] = []
+  beforeEach(() => {
+    steps.length = 0
+    watch.on = true
+    vi.stubGlobal('fetch', vi.fn(async (_: string, init: RequestInit) => { steps.push((JSON.parse(String(init.body)) as { steps: Record<string, string> }).steps); return new Response(null, { status: 204 }) }))
+    vi.spyOn(console, 'info').mockImplementation(() => undefined)
+  })
+  afterEach(() => { watch.on = false; vi.unstubAllGlobals() })
+
+  it('that it sent, or why it could not', async () => {
+    await call(`Bearer ${SECRET}`)
+    flush.mockResolvedValueOnce(null)
+    const res = await call(`Bearer ${SECRET}`)
+    expect([res.status, await res.json()]).toEqual([200, { ok: true, sent: 0, gone: 0 }])
+    flush.mockImplementationOnce(async ({ wrong }) => { wrong?.({ code: 'PGRST003' }); return { sent: 0, gone: 0 } })
+    await call(`Bearer ${SECRET}`)
+    expect(steps).toEqual([{ send: 'ok' }, { send: 'failed' }, { send: 'PGRST003' }])
+  })
+  it('nothing, where nobody it knows asked', async () => {
+    await call('Bearer wrong')
+    expect(steps).toEqual([])
   })
 })

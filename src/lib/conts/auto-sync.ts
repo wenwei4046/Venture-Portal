@@ -12,7 +12,7 @@ export async function autoSyncConts(db: SupabaseClient, budgetMs: number, page: 
   const until = Date.now() + budgetMs;
   const call = async (name: string, args: Record<string, unknown>) => {
     const { data, error } = await db.rpc(name, args);
-    if (error) throw new Error(`${name} ${error.code ?? "unknown"}`);
+    if (error) throw new Error(`${name} ${error.code ?? "unknown"}`, { cause: error });
     return data as unknown;
   };
   const run = await call("conts_sku_sync_start", {});

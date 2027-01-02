@@ -30,6 +30,19 @@ describe('Lead View › Follow-up (mig 20261223040000)', () => {
     expect(await sendLeadFollowUps(dbOf(40, () => false).db, 'T', Infinity, async () => 0)).toMatchObject({ due: 40, sent: 0, failed: 9 })
     expect((await sendLeadFollowUps(dbOf(4, () => true).db, 'T', 0, async () => 1)).sent).toBe(0)
   })
+  // 2 January 2027: a database that would start or close none of them was in the log alone.
+  it('tells whoever asks what the database refused', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const no = { code: '42883', message: 'no' }
+    for (const broken of ['lead_follow_up_start', 'lead_follow_up_done']) {
+      const { db } = dbOf(1, () => true), wrong: unknown[] = []
+      const rpc = async (fn: string, a: { p_contact: string }) => (fn === broken ? { data: null, error: no } : (db as unknown as { rpc: (f: string, a: unknown) => Promise<unknown> }).rpc(fn, a))
+      await sendLeadFollowUps({ rpc } as unknown as SupabaseClient, 'T', Infinity, async () => 1, e => wrong.push(e))
+      expect(wrong, broken).toEqual([no])
+    }
+    await expect(sendLeadFollowUps({ rpc: async () => ({ data: null, error: no }) } as unknown as SupabaseClient, 'T')).rejects.toMatchObject({ cause: no })
+    vi.restoreAllMocks()
+  })
   it('goes past 24 hours as a plain message, never with the Human Agent tag', async () => {
     const bodies: string[] = []
     const f = (async (u: string, init?: RequestInit) => { if (init?.body) bodies.push(String(init.body)); return new Response(JSON.stringify(String(u).includes('access_token') ? { access_token: 'P' } : { message_id: 'm1' })) }) as unknown as typeof fetch

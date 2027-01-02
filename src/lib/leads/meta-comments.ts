@@ -126,7 +126,7 @@ export async function sweepComments(client: SupabaseClient, pageId: string, syst
 /** Every Page, and the Instagram account linked to it, at once (2026-12-30 — the user: "双方的对话要同步之余，速度也要快"); one Page's trouble is not the others'. */
 export async function sweepAllComments(client: SupabaseClient, systemToken: string, fetchImpl: typeof fetch = fetch, now = new Date()): Promise<Array<{ pageId: string; ig?: true; added: number | null }>> {
   const { data, error } = await client.from('lead_brands').select('fb_page_id, ig_account_id').not('fb_page_id', 'is', null).is('deleted_at', null)
-  if (error) throw new Error(`lead_brands: ${error.message}`)
+  if (error) throw new Error(`lead_brands: ${error.message}`, { cause: error })
   const brands = (data ?? []) as Array<{ fb_page_id: string; ig_account_id?: string | null }>
   // Whichever Page comes to it first asks; the others take the same answer.
   let asked: Promise<AdPosts> | undefined

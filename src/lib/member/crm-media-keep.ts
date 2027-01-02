@@ -124,12 +124,13 @@ export async function keepOne(client: SupabaseClient, row: KeepRow, opts: { toke
  * Lists what is waiting (`crm_media_to_keep` — the delivery's own messages when `externalIds` is given, else the newest
  * of anything still at Meta: the sweep) and keeps each, one at a time.
  */
-export async function keepCustomerMedia(client: SupabaseClient, opts: { externalIds?: string[]; limit?: number; token?: string; fetchImpl?: typeof fetch; budgetMs?: number } = {}): Promise<KeepResult> {
+export async function keepCustomerMedia(client: SupabaseClient, opts: { externalIds?: string[]; limit?: number; token?: string; fetchImpl?: typeof fetch; budgetMs?: number; wrong?: (error: unknown) => void } = {}): Promise<KeepResult> {
   if (opts.externalIds && !opts.externalIds.length) return { listed: 0, kept: 0 }
   try {
     const listed = await client.rpc('crm_media_to_keep', { p_external_ids: opts.externalIds ?? null, p_limit: opts.limit ?? 20 })
     if (listed.error) {
       console.error('[crm-media keep] listing failed', listed.error.code ?? 'error')
+      opts.wrong?.(listed.error)
       return { listed: 0, kept: 0 }
     }
     const rows = (Array.isArray(listed.data) ? listed.data : []) as KeepRow[]
@@ -141,8 +142,9 @@ export async function keepCustomerMedia(client: SupabaseClient, opts: { external
       if (await keepOne(client, row, { ...opts, timeoutMs: Math.min(KEEP_TIMEOUT_MS, Math.max(1000, until - Date.now())) })) kept++
     }
     return { listed: rows.length, kept }
-  } catch {
+  } catch (error) {
     console.error('[crm-media keep] failed')
+    opts.wrong?.(error)
     return { listed: 0, kept: 0 }
   }
 }

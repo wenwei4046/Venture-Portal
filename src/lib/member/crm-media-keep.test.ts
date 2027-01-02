@@ -131,7 +131,12 @@ describe('keeping what a delivery brought, and the sweep', () => {
   it('a listing that fails is logged and nothing is fetched', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const client = { rpc: vi.fn(async () => ({ data: null, error: { code: '42501' } })) } as unknown as SupabaseClient
-    expect(await keepCustomerMedia(client, {})).toEqual({ listed: 0, kept: 0 })
+    const wrong = vi.fn()
+    expect(await keepCustomerMedia(client, { wrong })).toEqual({ listed: 0, kept: 0 })
     expect(error).toHaveBeenCalledWith('[crm-media keep] listing failed', '42501')
+    expect(wrong).toHaveBeenCalledWith({ code: '42501' })
+    const thrown = new Error('network')
+    await keepCustomerMedia({ rpc: vi.fn(async () => { throw thrown }) } as unknown as SupabaseClient, { wrong })
+    expect(wrong).toHaveBeenLastCalledWith(thrown)
   })
 })

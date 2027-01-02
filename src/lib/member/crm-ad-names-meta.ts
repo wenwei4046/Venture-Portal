@@ -85,27 +85,35 @@ export async function nameAdsFromMeta(db: SupabaseClient, ids: string[], token: 
  * crm_meta_ad_status — both the service role's alone. The hourly sweep calls it (app/api/member-queue). An ad the token
  * cannot see is skipped (the screens then go by its last lead). Never throws; answers how many statuses were kept.
  */
-export async function refreshAdStatuses(db: SupabaseClient, token: string | undefined, fetchImpl: typeof fetch = fetch, budgetMs?: number): Promise<number> {
+export async function refreshAdStatuses(db: SupabaseClient, token: string | undefined, fetchImpl: typeof fetch = fetch, budgetMs?: number, wrong?: (error: unknown) => void): Promise<number> {
   if (!token) return 0
   // Past `budgetMs` (2026-12-09) the rest wait for the next hour, so the sweep always finishes.
   const until = budgetMs ? Date.now() + budgetMs : Infinity
   try {
     const { data, error } = await db.rpc('crm_ads_to_check')
+    if (error) wrong?.(error)
     if (error || !Array.isArray(data)) return 0
     const ids = (data as unknown[]).filter((a): a is string => typeof a === 'string' && AD_ID.test(a)).slice(0, 100)
     let kept = 0
+    let [asked, told] = [0, 0]
     for (const id of ids) {
       if (Date.now() >= until) break
+      asked++
       const ad = await metaAd(id, token, fetchImpl)
       if (!ad?.status) continue
+      told++
       const { data: ok, error: e } = await db.rpc('crm_meta_ad_status', { p_ad: id, p_name: ad.name ?? '', p_status: ad.status })
+      if (e) wrong?.(e)
       if (!e && ok === true) kept++
       // Its run's dates (2026-11-11, mig 20261111180000 — Reports › Overview's Start date / End date for every ad, not only
       // the ones added from "+"). Best effort: before that migration the function is not there and nothing changes.
       if (!e && ok === true && ad.start) await db.rpc('crm_meta_ad_run', { p_ad: id, p_start: ad.start, p_end: ad.end ?? null })
     }
+    // An ad that Meta no longer knows says nothing of the rest; not one of them known does.
+    if (asked && !told) wrong?.('no-answer')
     return kept
-  } catch {
+  } catch (error) {
+    wrong?.(error)
     return 0
   }
 }

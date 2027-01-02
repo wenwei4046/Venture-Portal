@@ -1,3 +1,4 @@
+import { jobFixes } from './job-words'
 import type { Problem, Reading, Said, Step } from './reading'
 import { affects, downNow, evidence, knownTo, names, span, stamp, type Line } from './words'
 
@@ -45,7 +46,7 @@ function outage(p: Problem, { watch: { quiet } }: Said, to: number, today: numbe
 
 /**
  * What is to be put right, the most urgent first: what is down of Venture, what is everybody's before the sign-in and the longest
- * before the latest, then the watch itself. `answered`: when the watch last answered this browser, `page` its own page, `today` what
+ * before the latest, then the watch itself, then the portal's own jobs. `answered`: when the watch last answered this browser, `page` its own page, `today` what
  * its times are told by (words.ts › stamp).
  */
 export function toFix(reading: Reading, answered: number | null, page: string, today = reading.at): Fix[] {
@@ -86,5 +87,6 @@ export function toFix(reading: Reading, answered: number | null, page: string, t
           press: [{ words: 'On the phone itself: Finance app › Profile › This phone › Outage alerts', href: null }],
         })]
       : []),
+    ...jobFixes(reading.said, at, today),
   ]
 }

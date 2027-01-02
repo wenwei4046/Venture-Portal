@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { readJobs, takeReport } from '../src/jobs'
 import { minute } from '../src/minute'
 import { statusPage } from '../src/page'
 import { systemHealth } from '../src/system-health'
@@ -78,3 +79,29 @@ it('a day of it fits the free plan many times over', async () => {
   expect(sum.written).toBe(wrote)
   console.log(`worst minute: ${worst.read} rows read, ${worst.written} written; a day of them: ${worst.read * DAY} / ${worst.written * DAY}; the page: ${page} read, ${page * DAY} a day; the portal's: ${portal} read each time`)
 }, 30_000)
+
+// Five jobs every five minutes, and the long one every hour (vercel.json).
+it('a day of the jobs’ reports does too, with a year of what went wrong behind them', async () => {
+  const w = await makeWorld()
+  const { sum, db } = counted(w.env.DB)
+  await w.env.DB.prepare('WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 400) INSERT INTO incidents (id, started_at, opened_at, ended_at, closed_at) SELECT i, i, i, i, i FROM n').run()
+  await w.env.DB.prepare(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000) INSERT INTO job_troubles (job, step, started_at, opened_at, ended_at) SELECT 'push', 'send', i, i, i FROM n`).run()
+  const every = { push: 5, sheets: 5, chats: 5, 'follow-ups': 5, 'conts-orders': 5, hourly: 60 }
+  const steps = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`s${i}`, 'timeout']))
+  const report = (began: number) => new Request('https://watch.example/feed/jobs', { method: 'POST', body: JSON.stringify({ job: 'hourly', began, ms: 1, steps, every }) })
+  const worst = { read: 0, written: 0 }
+  for (let i = 0; i < 4; i++) {
+    const was = { ...sum }
+    expect((await takeReport(report(w.now + i), { ...w.env, DB: db }, w.now + i)).status).toBe(204)
+    worst.read = Math.max(worst.read, sum.read - was.read)
+    worst.written = Math.max(worst.written, sum.written - was.written)
+  }
+  const DAILY = 5 * 288 + 24
+  expect(worst.read * DAILY).toBeLessThan(5_000_000 / 10)
+  expect(worst.written * DAILY).toBeLessThan(100_000)
+  const before = sum.read
+  await readJobs(db, w.now)
+  const page = sum.read - before
+  expect(page).toBeLessThan(200)
+  console.log(`worst report: ${worst.read} rows read, ${worst.written} written; a day of them: ${worst.read * DAILY} / ${worst.written * DAILY}; read for a page: ${page}`)
+})

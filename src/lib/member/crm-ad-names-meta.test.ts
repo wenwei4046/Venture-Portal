@@ -119,6 +119,22 @@ describe('ad statuses from Ads Manager', () => {
   it('does nothing without a token', async () => {
     expect(await refreshAdStatuses(statusDb(['111111']).client, undefined)).toBe(0)
   })
+
+  // 2 January 2027: it answered 0 whatever had gone wrong.
+  it('tells whoever asks what the database refused, and when Meta knew not one of them', async () => {
+    const heard = async (client: SupabaseClient, known: (url: string) => boolean) => {
+      const wrong: unknown[] = []
+      await refreshAdStatuses(client, 'T', (async (url: string) => (known(url) ? Response.json({ name: 'A', effective_status: 'ACTIVE' }) : new Response('{}', { status: 400 }))) as unknown as typeof fetch, undefined, e => wrong.push(e))
+      return wrong
+    }
+    const no = { code: '42883' }
+    const two = () => statusDb(['111111', '222222']).client
+    expect(await heard(two(), url => url.includes('/111111?'))).toEqual([])
+    expect(await heard(two(), () => false)).toEqual(['no-answer'])
+    expect(await heard(statusDb([]).client, () => false)).toEqual([])
+    expect(await heard({ rpc: async () => ({ data: null, error: no }) } as unknown as SupabaseClient, () => true)).toEqual([no])
+    expect(await heard({ rpc: async (fn: string) => (fn === 'crm_ads_to_check' ? { data: ['111111'], error: null } : { data: null, error: no }) } as unknown as SupabaseClient, () => true)).toEqual([no])
+  })
 })
 
 describe('the ads Meta lists for "+"', () => {

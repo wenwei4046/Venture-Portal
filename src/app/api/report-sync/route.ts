@@ -1,7 +1,8 @@
 import { timingSafeEqual } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { NextResponse } from 'next/server'
-import { syncAllSheets } from '@/lib/report/sheet-cron'
+import { NO_OUTLET, syncAllSheets } from '@/lib/report/sheet-cron'
+import { begin } from '@/lib/system-health/check-in'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -23,8 +24,10 @@ export async function GET(request: Request) {
   if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers })
   }
+  const run = begin('sheets')
   try {
-    const lines = await syncAllSheets()
+    // A branch with no outlet to read for is a setting, not a sheet that was not read.
+    const lines = await run.step('read', syncAllSheets(), got => got === null || (got.some(l => !l.ok && l.reason !== NO_OUTLET) && 'not-read'))
     if (lines === null) return NextResponse.json({ error: 'Sheet sync is not configured' }, { status: 503, headers })
     if (lines.length) {
       revalidatePath('/report')
@@ -35,5 +38,7 @@ export async function GET(request: Request) {
   } catch (e) {
     console.error('Report sheet sync failed', e instanceof Error ? e.message : e)
     return NextResponse.json({ ok: false }, { status: 500, headers })
+  } finally {
+    await run.done()
   }
 }

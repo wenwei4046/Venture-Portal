@@ -59,24 +59,30 @@ async function blockedInFolder(pageId: string, token: string, folder: string, fe
 /** The sweep: every CRM Page, its blocked people kept on their customers. A count of customers changed. */
 /**
  * `budgetMs` (2026-12-09): reading every folder of every Page had grown past the hourly sweep's whole minute. Past the
- * budget it stops; a Page read only in part keeps what it found blocked and unblocks nobody.
+ * budget it stops; a Page read only in part keeps what it found blocked and unblocks nobody. `wrong` is told what the database
+ * refused, and where Meta answered for no Page at all.
  */
-export async function refreshMessengerBlocked(db: SupabaseClient, systemToken: string | undefined, fetchImpl: typeof fetch = fetch, budgetMs?: number): Promise<number> {
+export async function refreshMessengerBlocked(db: SupabaseClient, systemToken: string | undefined, fetchImpl: typeof fetch = fetch, budgetMs?: number, wrong?: (error: unknown) => void): Promise<number> {
   if (!systemToken) return 0
   let changed = 0
+  let [asked, read] = [0, 0]
   const until = budgetMs ? Date.now() + budgetMs : Infinity
   for (const page of crmPages()) {
     if (Date.now() >= until) break
+    asked++
     try {
       const token = await pageToken(page, systemToken, fetchImpl)
       if (!token) continue
       const got = await blockedOnPage(page, token, fetchImpl, MAX_PAGES, until)
       if (!got) continue
+      read++
       const { data, error } = await db.rpc('crm_set_messenger_blocked', { p_page: page, p_psids: got.psids, p_complete: got.complete })
-      if (!error && typeof data === 'number') changed += data
+      if (error) wrong?.(error)
+      else if (typeof data === 'number') changed += data
     } catch {
       // Best effort: the next hour asks again.
     }
   }
+  if (asked && !read) wrong?.('no-answer')
   return changed
 }
