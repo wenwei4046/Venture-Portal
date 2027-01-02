@@ -289,7 +289,7 @@ function storyParts(cat: Catalogue, p: Product, missing: Missing[]): Part[] {
   const d = p.doc?.live ? p.doc : null, series = d?.series ? cat.series.get(d.series) : undefined
   const items = d ? told(d).flatMap(x => { const t = written(x.t), h = written(x.h), more = written(x.f); return t ? [`${x.name.trim()}: ${cut([h && !t.startsWith(h) ? `${h.replace(/[.。]$/, '')}.` : '', t, more].filter(Boolean).join(' '), 900)}`] : [] }) : []
   const rows = d ? rowsSeen(d).flatMap(r => (written(r.name) && written(r.v) ? [{ name: r.name.trim(), v: written(r.v) }] : [])) : []
-  const cover = rows.filter(r => /warrant|保修|保养期|jaminan|waranti/i.test(r.name)), spec = rows.filter(r => !cover.includes(r))
+  const cover = rows.filter(r => /warrant|guarantee|保修|保养期|质保|質保|jaminan|waranti/i.test(r.name)), spec = rows.filter(r => !cover.includes(r))
   const about = series ? [[written(series.text), written(series.features)].filter(Boolean).join(' ')].filter(Boolean).map(t => `${shortSeries(series.name)} series: ${t}`) : []
   if (!items.length) missing.push(lacks('material and comfort', called(p)))
   const warranty: string[] = []
