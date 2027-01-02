@@ -246,6 +246,8 @@ export const INVOKER_READS: Readonly<Record<string, readonly string[]>> = {
   lookup_socso: ['socso_act4_schedule'],
   // Who is calling, in one question (mig 20270101230000): the caller's own row; the five readers it calls are DEFINER.
   current_caller: ['users'],
+  // The Revenue app's open, in one question (mig 20270103200000): every reader it calls is DEFINER and asks who is calling itself.
+  member_opening: [],
   match_erp_salesperson: ['comm_agent_aliases', 'comm_order_releases', 'comm_runs', 'comm_sub_departments', 'departments', 'sales_import_batches', 'sales_order_lines', 'sales_orders'],
   // Transfer from the waiting list (mig 20261010150000): the roster row as the caller; the request through two DEFINER functions.
   member_transfer_waiting: ['hr_staff_costs', 'titles'],
@@ -457,9 +459,9 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // The Arena's booths (mig 20270103040000): one's own asks member_arena_scheme and member_staff_id; a person's or the whole
   // sub-department's, member_principal_context and member_principal_department_scheme — before the kept copy is looked at.
   'member_arena_booths',
-  // A sub-department's month out of the commission engine, kept (mig 20270103080000): the service role's alone, asked once
-  // member_income_context has said whose month the caller may read.
-  'commission_month_kept', 'commission_month_keep',
+  // My income beside the commission engine, the kept months with it (mig 20270103200000), and a month the engine made, to keep
+  // (20270103080000): the service role's alone, asked once member_income_context has said whose month the caller may read.
+  'member_income_facts', 'commission_month_keep',
   // Insight › My team › a person (mig 20261103231500): somebody the member's My team lists — each asks
   // member_insight_scheme (member_insight, a seat or a directorship there) and then member_team_has.
   'member_team_order_book', 'member_team_kpi_summary',

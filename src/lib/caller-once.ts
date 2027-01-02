@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import type { Caller } from '@/lib/current-caller'
 import type { User } from '@/types'
 import type { ViewSurface } from '@/lib/view-as'
 
@@ -13,16 +14,41 @@ import type { ViewSurface } from '@/lib/view-as'
  * answering (AsyncLocalStorage, as lib/mcp/session.ts). So a permission taken away counts at the very next request. Keep
  * nothing about a person anywhere that outlives the request: no module variable, cookie, `unstable_cache` or time to live.
  */
-type Notepad = Map<ViewSurface, Promise<User | null>>
+interface Notepad {
+  /** The caller as each surface sees them. */
+  seen: Map<ViewSurface, Promise<User | null>>
+  /** What the database says of them: the same for every surface. */
+  said: Said
+}
 const notepad = new AsyncLocalStorage<Notepad>()
+
+/** By account: what `current_caller()` answered, asked once for all the surfaces of one request (2027-01-02). */
+export type Said = Map<string, Promise<Caller | null>>
+/** The batch's, if one is running; else the page's being drawn (lib/auth.ts). */
+export const saidOfCaller = (): Said | undefined => notepad.getStore()?.said
+
+/**
+ * The member app asks who is calling twice, as it shows them and as the account is: only the mask over the answer differs, and
+ * that is put on afterwards (lib/auth.ts). An answer with a part missing is nobody's to share: the next asks again.
+ */
+export function askedOnce(said: Said, uid: string, ask: () => Promise<Caller | null>): Promise<Caller | null> {
+  const there = said.get(uid)
+  if (there) return there
+  const asked = ask()
+  said.set(uid, asked)
+  const forget = () => { if (said.get(uid) === asked) said.delete(uid) }
+  asked.then((caller) => { if (!caller?.whole) forget() }, forget)
+  return asked
+}
 
 /** Runs `reads` with one notepad between them. */
 export async function recogniseOnce<T>(reads: () => Promise<T>): Promise<T> {
-  const kept: Notepad = new Map()
+  const kept: Notepad = { seen: new Map(), said: new Map() }
   try {
     return await notepad.run(kept, reads)
   } finally {
-    kept.clear()
+    kept.seen.clear()
+    kept.said.clear()
   }
 }
 
@@ -34,24 +60,24 @@ export function rememberedCaller(surface: ViewSurface, ask: () => Promise<User |
 
 /** The database did not answer a question about the caller on `surface`: what was made of that is nobody's to keep. */
 export function forgetCaller(surface: ViewSurface): void {
-  notepad.getStore()?.delete(surface)
+  notepad.getStore()?.seen.delete(surface)
 }
 
 async function shared(kept: Notepad, surface: ViewSurface, ask: () => Promise<User | null>): Promise<User | null> {
   const first = written(kept, surface, ask)
   await first.catch(() => null)
   // Forgotten while we waited: asked once more, between the reads again. What the second time makes of it stands.
-  const user = await (kept.get(surface) === first ? first : written(kept, surface, ask))
+  const user = await (kept.seen.get(surface) === first ? first : written(kept, surface, ask))
   // A copy for each read, as when each asked for itself: requirePage narrows the one it is given.
   return user && { ...user }
 }
 
 /** The question on the notepad, put there now if nobody has. */
 function written(kept: Notepad, surface: ViewSurface, ask: () => Promise<User | null>): Promise<User | null> {
-  const there = kept.get(surface)
+  const there = kept.seen.get(surface)
   if (there) return there
   const asked = ask()
-  kept.set(surface, asked)
-  asked.catch(() => kept.delete(surface))
+  kept.seen.set(surface, asked)
+  asked.catch(() => kept.seen.delete(surface))
   return asked
 }

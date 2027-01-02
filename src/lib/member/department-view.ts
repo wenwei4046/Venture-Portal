@@ -30,12 +30,13 @@ export function departmentRange(d: DepartmentInsight): MemberInsightRange {
 }
 
 /**
- * Whether KPI counts, and every KPI item sold — the items themselves are on the bills (`kpiQty` on each line). The
- * threshold is a person's, so nothing is "hit" for a sub-department.
+ * Whether KPI counts, and every KPI item sold — a month's by the item's own name; an answer without them leaves the
+ * names to the bills (`kpiQty` on each line). The threshold is a person's, so nothing is "hit" for a sub-department.
  */
 export function departmentKpi(d: DepartmentInsight): MemberKpiSummary {
   return {
-    schemeId: d.schemeId, period: d.from, asOf: d.asOf, enabled: d.kpi.enabled, items: [],
+    schemeId: d.schemeId, period: d.from, asOf: d.asOf, enabled: d.kpi.enabled,
+    items: d.kpi.enabled ? (d.kpi.items ?? []).map(i => ({ productCode: i.label, label: i.label, quantity: i.quantity })) : [],
     total: d.kpi.enabled ? d.team.kpiQty : 0, threshold: d.kpi.enabled ? d.kpi.threshold : null, hit: null,
   };
 }

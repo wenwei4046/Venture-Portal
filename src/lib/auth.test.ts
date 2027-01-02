@@ -322,7 +322,7 @@ describe('a page’s writes follow its own tabs’ boxes', () => {
 
 // One batch, one look at who is asking (2027-01-01, lib/caller-once.ts). The batch itself: batch-actions.test.ts.
 describe('the caller inside recogniseOnce', () => {
-  it('is asked for once a surface, and the surfaces never answer for one another', async () => {
+  it('is asked for once, whatever the surfaces, and the surfaces never answer for one another', async () => {
     mocks.cookie = 'revenue_member'
     await recogniseOnce(async () => {
       const [member, account, again] = await Promise.all([getMemberUser(), getAccountUser(), getMemberUser()])
@@ -333,7 +333,28 @@ describe('the caller inside recogniseOnce', () => {
       expect(account?.permissions).toContain('view_switch')
       expect((await getMemberUser())?.role).toBe('revenue_member')
     })
+    // Each surface puts its own mask on; what the database says of the account is one question (2027-01-02).
     expect(mocks.rounds).toBe(2)
+    expect(mocks.asked).toEqual(['current_caller'])
+  })
+
+  it('a part missing from that one answer is nobody’s to share: each surface ends with the whole of it', async () => {
+    mocks.rpc.mockImplementation(async (fn: string) => ({ data: fn === 'current_permissions' ? ['dashboard'] : fn === 'my_sub_department_reach' ? { crm: ['ir'] } : null }))
+    mocks.raised = true
+    await recogniseOnce(async () => {
+      const [member, account] = await Promise.all([getMemberUser(), getAccountUser()])
+      expect([member?.reach?.crm, account?.reach?.crm]).toEqual([['ir'], ['ir']])
+    })
+  })
+
+  it('another account signed in meanwhile is asked about itself', async () => {
+    await recogniseOnce(async () => {
+      expect((await getMemberUser())?.id).toBe('signed-in-id')
+      mocks.subject = 'another-id'
+      mocks.row = { ...mocks.row!, id: 'another-id' }
+      expect((await getAccountUser())?.id).toBe('another-id')
+    })
+    expect(mocks.asked).toEqual(['current_caller', 'current_caller'])
   })
 
   it('is not kept once the call is over, and never outside one', async () => {

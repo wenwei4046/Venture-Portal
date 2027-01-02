@@ -217,7 +217,8 @@ export interface TeamRowVM { id: string; ini: string; name: string; title: strin
 export interface InsightMainVM {
   personal: {
     sales: InsightCardVM;
-    kpi: { value: string; pill: string; pillTone: Tone; sub: string };
+    /** `top`: the items sold most, a line each on the card; `sub` stands there when there is none to name. */
+    kpi: { value: string; pill: string; pillTone: Tone; sub: string; top?: { name: string; n: number }[] };
     orders: { value: string; pill: string; sub: string; subAmber: boolean };
     overall: string;
     /** The month sold and stands in no margin (every counted bill a brand's on its own scheme): no brand row, and no "No counted sales yet". */
@@ -315,14 +316,17 @@ function heldNotice(stats: readonly BrandStat[]): { title: string; body: string 
   };
 }
 
-function kpiTopItems(book: MemberOrderBook | null, kpi: MemberKpiSummary | null): string {
-  if (kpi?.items.some(i => i.quantity > 0)) {
-    return [...kpi.items].filter(i => i.quantity > 0).sort((a, b) => b.quantity - a.quantity).slice(0, 2).map(i => `${i.label} ${i.quantity}`).join(" · ");
-  }
+/** A KPI item's name with its size left out: "TRION (A) (HB STR) BEDFRAME (6FT) (183X190CM)" is the card's "TRION (A) (HB STR) BEDFRAME". */
+const KPI_SIZE = /\s*\((?:\d+(?:\.\d+)?\s*FT|\d+\s*X\s*\d+\s*CM|CUSTOM)\)/gi;
+const sizeless = (name: string) => name.replace(KPI_SIZE, "").trim() || name;
+
+/** The two KPI items sold most, for the card — one item in several sizes counted together; the KPI page lists each. */
+function kpiTopItems(book: MemberOrderBook | null, kpi: MemberKpiSummary | null): { sub: string; top: { name: string; n: number }[] } {
   const byName = new Map<string, number>();
-  for (const o of counted(book)) for (const l of o.lines) if (l.kpiQty > 0) byName.set(l.name, (byName.get(l.name) ?? 0) + l.kpiQty);
-  const top = [...byName.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2);
-  return top.length ? top.map(([n, q]) => `${n} ${q}`).join(" · ") : "No KPI items yet";
+  const add = (name: string, n: number) => { if (n > 0) byName.set(sizeless(name), (byName.get(sizeless(name)) ?? 0) + n); };
+  if (kpi?.items.some(i => i.quantity > 0)) for (const i of kpi.items) add(i.label, i.quantity);
+  else for (const o of counted(book)) for (const l of o.lines) add(l.name, l.kpiQty);
+  return { sub: "No KPI items yet", top: [...byName.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([name, n]) => ({ name, n })) };
 }
 
 export function kpiOn(input: Pick<InsightInput, "kpi" | "kpiEnabled">): boolean {
@@ -350,12 +354,12 @@ export function insightMain(input: InsightInput): InsightMainVM {
   let kpiCard: InsightMainVM["personal"]["kpi"];
   if (!kpiEnabled) kpiCard = { value: "—", pill: "Not counted", pillTone: "none", sub: "KPI is off this month" };
   // Everybody's KPI items (2026-10-25 — "显示大家的 KPI 都卖了几个"): a threshold is a person's, never the whole's.
-  else if (whole) kpiCard = { value: String(kpiTotal), pill: `All of ${whole}`, pillTone: "neutral", sub: kpiTopItems(book, input.kpi) };
+  else if (whole) kpiCard = { value: String(kpiTotal), pill: `All of ${whole}`, pillTone: "neutral", ...kpiTopItems(book, input.kpi) };
   else if (threshold !== null) {
     kpiCard = ladder >= threshold
-      ? { value: String(kpiTotal), pill: `Hit · ${threshold} needed`, pillTone: "good", sub: kpiTopItems(book, input.kpi) }
-      : { value: String(kpiTotal), pill: `${threshold - ladder} to go · ${threshold} needed`, pillTone: "neutral", sub: kpiTopItems(book, input.kpi) };
-  } else kpiCard = { value: String(kpiTotal), pill: monthly ? "No threshold" : "Sum of months", pillTone: "neutral", sub: kpiTopItems(book, input.kpi) };
+      ? { value: String(kpiTotal), pill: `Hit · ${threshold} needed`, pillTone: "good", ...kpiTopItems(book, input.kpi) }
+      : { value: String(kpiTotal), pill: `${threshold - ladder} to go · ${threshold} needed`, pillTone: "neutral", ...kpiTopItems(book, input.kpi) };
+  } else kpiCard = { value: String(kpiTotal), pill: monthly ? "No threshold" : "Sum of months", pillTone: "neutral", ...kpiTopItems(book, input.kpi) };
 
   // Team — the whole sub-department's is everybody, and nobody is "you".
   const team = [input.me && !whole ? { ...input.me, name: input.name, title: input.title, mine: true } : null, ...input.downline.map(d => ({ ...d, mine: false }))]
@@ -710,8 +714,8 @@ export function kpiView(input: InsightInput, subName: string): KpiVM {
   const reach = threshold !== null && input.kpi ? kpiLadderUnits(input.kpi) : total;
   const byName = new Map<string, number>();
   // A brand's own item is counted on the sofa that carries it: a person's month names it by the item (*Upgrade
-  // fabric*), as the summary lists it — a line's name would be the sofa's.
-  const named = monthly && !input.whole && input.kpi?.items.some(i => i.brand) ? input.kpi.items : null;
+  // fabric*), as the summary lists it — a line's name would be the sofa's. So does the whole sub-department's (2027-01-02).
+  const named = monthly && input.kpi?.items.some(i => input.whole ? i.quantity > 0 : i.brand) ? input.kpi.items : null;
   if (named) for (const i of named) { if (i.quantity > 0) byName.set(i.label, (byName.get(i.label) ?? 0) + i.quantity); }
   else for (const o of done) for (const l of o.lines) if (l.kpiQty > 0) byName.set(l.name, (byName.get(l.name) ?? 0) + l.kpiQty);
   const items = [...byName.entries()].sort((a, b) => b[1] - a[1]).map(([name, n], k) => ({ name, n, color: KPI_SHADES[k % KPI_SHADES.length] }));

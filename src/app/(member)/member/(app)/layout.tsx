@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import type { Viewport } from "next";
 import { getAccountUser, getMemberUser } from "@/lib/auth";
 import { canDo } from "@/lib/permission-actions";
-import { loadMemberData } from "@/lib/member/server";
+import { loadOpening } from "@/lib/member/opening";
 import { productListAccess } from "@/lib/member/product-access";
 import { appClosed } from "@/lib/member/app-pages";
 import RevenueApp from "@/components/member/app/RevenueApp";
@@ -13,8 +13,6 @@ import { LOOK_BOOT } from "@/components/member/app/look-boot";
 import { isPrincipalAccount } from "@/lib/view-as";
 import { isMarketingView } from "@/lib/marketing-view";
 import { changeViews } from "@/lib/marketing/change-view";
-import { loadMyNotices } from "@/lib/push/notices-server";
-import { loginIsPersonal } from "@/lib/account/personal-login";
 import { changeMyPassword, loadMyEmailChange, requestEmailChange, withdrawEmailChange } from "@/lib/account/actions";
 import { loadMyMemos } from "@/lib/memos/server";
 import { toMemberMemo } from "@/lib/memos/model";
@@ -41,8 +39,8 @@ export default async function MemberAppLayout({ children }: { children: ReactNod
   // Profile › Change password (2026-10-12): a login of their own, never a shared one — and Request to change email
   // (2026-10-16) on the same terms.
   // The Principal's own memos (2026-10-12): their People record's, read and acknowledged here as in every view.
-  const [data, products, account, notices, password, own] = await Promise.all([loadMemberData({ lite: true }), productListAccess(user), getAccountUser(),
-    isPrincipalAccount(user) ? Promise.resolve(undefined) : loadMyNotices(), loginIsPersonal(),
+  // All of theirs in one question (2027-01-02, lib/member/opening.ts), their share and Not my order requests with it.
+  const [{ data, notices, personal: password, shares, notMine }, products, account, own] = await Promise.all([loadOpening(user), productListAccess(user), getAccountUser(),
     isPrincipalAccount(user) && !user.viewingAs ? loadMyMemos() : Promise.resolve(null)]);
   const crm = canDo(account, "crm", "view", "own");
   // IT requests (2026-10-20): the ACCOUNT's IT requests · View — everybody's requests and the sidebar's row, the Principal's
@@ -63,7 +61,7 @@ export default async function MemberAppLayout({ children }: { children: ReactNod
   // app and its loading frame read it and the portal never downloads the font.
   return <div className={interTight.variable} style={{ display: "contents" }}><div className={hankenGrotesk.variable} style={{ display: "contents" }}>
     <script dangerouslySetInnerHTML={{ __html: LOOK_BOOT }} />
-    <RevenueApp initialData={data} productList={products} crm={crm} itDesk={itDesk} training={training} commRatio={commRatio} crossViews={crossViews} closed={appClosed(user.closed)} notices={notices}
+    <RevenueApp initialData={data} productList={products} crm={crm} itDesk={itDesk} training={training} commRatio={commRatio} crossViews={crossViews} closed={appClosed(user.closed)} notices={notices} shareRequests={shares} notMineRequests={notMine}
       changePassword={password ? changeMyPassword : undefined}
       requestEmail={password ? { load: loadMyEmailChange, send: requestEmailChange, withdraw: withdrawEmailChange } : undefined}
       own={own?.staffId ? { memos: own.memos.map(toMemberMemo) } : undefined}>{children}</RevenueApp>
