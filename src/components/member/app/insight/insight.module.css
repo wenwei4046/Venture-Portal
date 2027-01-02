@@ -78,7 +78,9 @@
 .cardLink { display: flex; align-items: center; gap: 2px; font-size: calc(13px * var(--rv-type)); font-weight: 600; color: var(--rv-accent); white-space: nowrap; }
 .teamSub { margin: 8px 0 0; font-size: calc(12.5px * var(--rv-type)); color: var(--rv-sub); }
 
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* Two halves whatever they hold: 1fr alone grows with its longest line, and a button's lines do not wrap
+   (base.module.css) — a KPI item's long name pushed Orders off the phone's screen (2027-01-02). */
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
 .mini {
   border: 1px solid var(--rv-line);
   border-radius: 18px;
@@ -86,15 +88,22 @@
   background: var(--rv-white);
   text-align: left;
   color: var(--rv-ink);
-  display: block;
+  /* From the top: a button centres what it holds, and the two cards rarely hold as many lines. */
+  display: flex;
+  align-items: flex-start;
 }
+.miniBody { display: block; flex: 1; min-width: 0; }
 .miniStatic { border: 1px solid var(--rv-line); border-radius: 18px; padding: 14px 16px; }
 .miniTop { display: flex; justify-content: space-between; align-items: center; font-size: calc(13px * var(--rv-type)); color: var(--rv-sub); }
 .miniLabel { font-size: calc(13px * var(--rv-type)); color: var(--rv-sub); }
 .miniValue { font-family: var(--font-display-rv); font-size: calc(26px * var(--rv-type)); font-weight: 700; letter-spacing: -.03em; margin: 2px 0 6px; }
 .miniValueTeam { font-family: var(--font-display-rv); font-size: calc(26px * var(--rv-type)); font-weight: 700; letter-spacing: -.03em; margin-top: 2px; }
 .miniPill { font-size: calc(11.5px * var(--rv-type)); font-weight: 650; border-radius: 8px; padding: 2px 7px; }
-.miniSub { display: block; margin-top: 8px; font-size: calc(12px * var(--rv-type)); color: var(--rv-sub); }
+.miniSub { display: block; margin-top: 8px; font-size: calc(12px * var(--rv-type)); color: var(--rv-sub); white-space: normal; }
+/* The KPI items sold most, a line each: the name ends in … where the card does, its count is always whole. */
+.miniItems { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; margin-top: 8px; font-size: calc(12px * var(--rv-type)); color: var(--rv-sub); }
+.miniItem { overflow: hidden; text-overflow: ellipsis; }
+.miniItemN { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .miniSubAmber { color: var(--rv-amber); font-weight: 600; }
 .miniNote { margin: 4px 0 0; font-size: calc(12px * var(--rv-type)); color: var(--rv-sub); }
 

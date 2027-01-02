@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MemberBookOrder, MemberOrderBook } from "@/lib/member/order-book";
@@ -23,6 +24,34 @@ const input = (orders: MemberBookOrder[]): InsightInput => ({
   bands: [], name: "ETHAN", title: "Revenue Specialist",
 });
 const actions = { toBills() {}, toKpi() {}, toWaiting() {}, openBrand() {} };
+/** The stylesheet's rule for a class, as written. */
+const rule = (name: string) => readFileSync("src/components/member/app/insight/insight.module.css", "utf8").match(new RegExp(`^\\.${name} \\{([^}]*)\\}`, "m"))?.[1] ?? "";
+
+// 2027-01-02 — the user, two pictures: the KPI card ran past the phone's edge with Orders behind it, and "这一根不能滑去右边".
+// It never slid: a button's text does not wrap (base.module.css), so a KPI item's long name stretched its half of the grid.
+describe("Insight › the KPI items and Orders cards", () => {
+  it("are two halves of the page whatever they hold", () => {
+    expect(rule("pair")).toContain("grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)");
+    expect(rule("miniBody")).toContain("min-width: 0");
+    expect(rule("miniSub")).toContain("white-space: normal");
+  });
+
+  it("give a KPI item a line, its name cut before its count is", () => {
+    const vm = insightMain(input([own("017", 3_740)])).personal;
+    render(<Personal vm={{ ...vm, kpi: { ...vm.kpi, value: "27", top: [{ name: "WEAVE · Sofa fabric", n: 9 }, { name: "TRION (A) (HB STR) BEDFRAME", n: 18 }] } }} actions={actions} />);
+    const card = screen.getByRole("button", { name: /KPI items/ });
+    for (const text of ["WEAVE · Sofa fabric", "9", "TRION (A) (HB STR) BEDFRAME", "18"]) expect(within(card).getByText(text)).toBeVisible();
+    expect(within(card).queryByText("No KPI items yet")).toBeNull();
+    expect(rule("miniItems")).toContain("grid-template-columns: minmax(0, 1fr) auto");
+    expect(rule("miniItem")).toMatch(/overflow: hidden;.*text-overflow: ellipsis/);
+  });
+
+  it("say so where there is none to name", () => {
+    render(<Personal vm={insightMain(input([own("017", 3_740)])).personal} actions={actions} />);
+    expect(within(screen.getByRole("button", { name: /KPI items/ })).getByText("KPI is off this month")).toBeVisible();
+  });
+});
+
 const margins = () => screen.getByRole("heading", { name: "Margin by brand" }).closest("section")!;
 
 // 2026-11-12 — found on production the day 2990s went onto its own scheme: ETHAN's November (six 2990s bills,
