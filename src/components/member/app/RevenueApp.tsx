@@ -621,13 +621,13 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   // View as reads the viewed member's, and sends nothing. A tapped notice's (`?share=<id>`) opens over the first drawing.
   const shareSignal = useMemo(() => liveNotices.items.filter(n => n.refKind === "share_request").map(n => n.id).join(","), [liveNotices.items]);
   const shareStaff = viewed?.id ?? data.profile.id;
-  const shares = useShareRequests({ source, opened: shareRequests, on: live && !data.demo && !fixture && readable, context, staffId: shareStaff, gen, signal: shareSignal });
+  const shares = useShareRequests({ source, opened: crmOnly ? undefined : shareRequests, on: live && !data.demo && !fixture && readable, context, staffId: shareStaff, gen, signal: shareSignal });
   const [sharePick, setSharePick] = useState<string | null>(() => new URLSearchParams(startSearch).get("share"));
   const [shareOrder, setShareOrder] = useState<string | null>(null);
   // ── Not my order (2026-11-14): the requests the member sent, read again when HR's answer comes in; a tapped notice's
   // (`?notmine=<id>`) opens over the first drawing. View as reads the viewed member's, and sends nothing.
   const notMineSignal = useMemo(() => liveNotices.items.filter(n => n.refKind === "not_mine_request").map(n => n.id).join(","), [liveNotices.items]);
-  const notMines = useNotMineRequests({ source, opened: notMineRequests, on: live && !data.demo && !fixture && readable, context, gen, signal: notMineSignal });
+  const notMines = useNotMineRequests({ source, opened: crmOnly ? undefined : notMineRequests, on: live && !data.demo && !fixture && readable, context, gen, signal: notMineSignal });
   const [notMinePick, setNotMinePick] = useState<string | null>(() => new URLSearchParams(startSearch).get("notmine"));
   const [notMineOrder, setNotMineOrder] = useState<string | null>(null);
   // ── A bill's commission ratio (2026-11-27): the bill whose Adjust commission sheet is open ──

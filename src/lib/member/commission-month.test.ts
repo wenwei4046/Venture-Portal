@@ -149,7 +149,7 @@ describe("what stands beside the engine, in one question", () => {
     await incomeFacts(db, SUB, MONTH, SELLER);
     expect(asks).toEqual(["dpl_A", ""].map(p_build => ["member_income_facts", {
       p_sub_department: SUB, p_month: MONTH, p_staff: SELLER, p_build, p_tables: [...COMMISSION_TABLES], p_functions: [...COMMISSION_FUNCTIONS],
-    }]));
+    }, { get: true }])); // a GET is asked again when the connection drops
   });
 
   it("not answered, there is no month to show: an error, never nothing earned", async () => {
@@ -201,13 +201,35 @@ describe("the engine's reads take turns", () => {
       expect(came).toBe(false);
       await vi.advanceTimersByTimeAsync(2_000);
       expect((await next)?.commission).toBe(266.67);
-      // Their turns were given up once, not once more as they end: still no more than six.
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("a read that comes back late has given its turn up already: still no more than six", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      // Six months' first reads, each refused after eleven seconds.
+      const late: object = new Proxy({}, { get: (_, key) => (key === "then" ? (came: (a: unknown) => void) => { setTimeout(() => came({ data: null, error: { message: "late" } }), 11_000); } : () => late) });
+      for (let i = 0; i < 6; i++) void liveWorkbench({ from: () => ({ select: () => late }) } as unknown as SupabaseClient, SUB, MONTH).catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(12_000);
       const after = slow();
       const all = Promise.all([earned(after.db, SELLER), earned(after.db, SELLER)]);
       await vi.advanceTimersByTimeAsync(2_000);
-      await all;
+      expect((await all).map(month => month?.commission)).toEqual([266.67, 266.67]);
       expect(after.out.most).toBe(6);
     } finally { vi.useRealTimers(); }
+  });
+
+  it("a month given up sends no more of what still waited: others need the turn", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // The bills, or the cutover, are refused while two dozen reads stand in line with them: all 26 went out before.
+    for (broken of ["sales_orders", "comm_cutovers"]) {
+      const given = slow();
+      await expect(liveWorkbench(given.db, SUB, MONTH)).rejects.toThrow();
+      await new Promise(done => setTimeout(done, 60));
+      expect(given.out.now).toBe(0);
+      expect(given.out.all).toBeLessThan(16);
+    }
   });
 
   it("a read that failed hands its turn on: the next opening is not kept waiting", async () => {

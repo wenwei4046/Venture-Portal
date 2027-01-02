@@ -12,7 +12,7 @@ import { settleRead, type RevenueSource } from "../../source";
  */
 export function useShareRequests({ source, opened, on, context, staffId, gen, signal }: {
   source: RevenueSource;
-  /** The member's own, as the page brought them (lib/member/opening.ts). */
+  /** The member's own, as the page brought them (lib/member/opening.ts); none in a view that does not show them. */
   opened?: ShareRequest[];
   /** The live app, ready to read (not the preview's demo). */
   on: boolean;
@@ -41,18 +41,22 @@ export function useShareRequests({ source, opened, on, context, staffId, gen, si
   const staff = context?.staffId;
   const sub = context?.subDepartmentId;
 
-  const brought = useRef(!!opened && !staff);
+  // The open's own read is the page's: left out once, while nothing has moved since. Everything else is asked for here.
+  const brought = !!opened;
+  const open = useRef(brought && !staff ? `${gen}|${signal}` : null);
   useEffect(() => {
+    if (!brought) open.current = null;
     if (!on || !source.shareRequests) return;
-    // The open's own read is the page's; the next one is asked for here.
-    if (brought.current) { brought.current = false; if (!staff) return; }
+    const asOpened = open.current === `${gen}|${signal}` && !staff;
+    open.current = null;
+    if (asOpened) return;
     let live = true;
     void settleRead(source.shareRequests(staff && sub ? { staffId: staff, subDepartmentId: sub } : undefined)).then(res => {
       if (!live) return;
       if (res.ok) { setList(res.data); setError(null); } else setError(res.error);
     });
     return () => { live = false; };
-  }, [on, source, staff, sub, gen, signal]);
+  }, [on, source, staff, sub, gen, signal, brought]);
 
   // Another member viewed (or none): their list is read afresh, never the last one's shown meanwhile.
   const whose = `${staff ?? ""}|${sub ?? ""}`;

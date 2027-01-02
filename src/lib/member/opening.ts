@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { User } from "@/types";
 import { loginIsPersonal } from "@/lib/account/personal-login";
 import { noticesFromRow, type Notices } from "@/lib/push/notices";
+import { loadMyNotices } from "@/lib/push/notices-server";
 import { createClient } from "@/lib/supabase/server";
 import { isPrincipalAccount } from "@/lib/view-as";
 import { viewingAsSomebody } from "@/lib/view-as-person";
@@ -39,8 +40,15 @@ export async function loadOpening(user: User): Promise<MemberOpening> {
     return { data, notices: undefined, personal };
   }
   const db = (await createClient()) as unknown as SupabaseClient;
-  const { data: row, error } = await db.rpc("member_opening");
-  const opened = (error ? { refused: error.message } : row ?? {}) as Opened;
+  // A GET: supabase-js asks it again when the connection drops, and never a POST.
+  const { data: row, error } = await db.rpc("member_opening", {}, { get: true });
+  // A part too slow stops the whole question (nothing in the database may catch a cancelled one): asked apart, as it was, it stops itself alone.
+  if (error) {
+    console.error(`[member] the open did not come in one: ${error.code} ${error.message.slice(0, 200)}`);
+    const [data, notices, personal] = await Promise.all([loadMemberData({ lite: true }), loadMyNotices(), loginIsPersonal()]);
+    return { data, notices, personal };
+  }
+  const opened = (row ?? {}) as Opened;
   return {
     data: await loadMemberData({ lite: true, asked: opened }),
     notices: opened.notices ? noticesFromRow(opened.notices) : { unread: 0, items: [] },

@@ -45,6 +45,31 @@ describe.each(Object.entries(lists))("the %s requests", (_name, { ask, use }) =>
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  // A view that shows the CRM alone asks for none of these, for as long as it is open.
+  it.each([["a pull", { gen: 1 }], ["a notice", { signal: "n1" }]])("%s while the view does not ask for them: read once it does", async (_what, change) => {
+    const { read, result, rerender } = start({ opened: BROUGHT, on: false });
+    rerender({ opened: BROUGHT, on: false, ...change });
+    rerender({ opened: BROUGHT, on: true, ...change });
+    await waitFor(() => expect(result.current.list).toEqual(READ));
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("opened in a view that does not show them: none there, and read on the way to one that does", async () => {
+    const { read, result, rerender } = start({ on: false });
+    expect(result.current.list).toBeNull();
+    rerender({ opened: BROUGHT, on: true });
+    await waitFor(() => expect(result.current.list).toEqual(READ));
+    // And back again, as ever.
+    rerender({ on: false });
+    rerender({ opened: BROUGHT, on: true });
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    // Or gone there before the first was asked for at all.
+    const quick = start({ opened: BROUGHT, on: false });
+    quick.rerender({ on: false });
+    quick.rerender({ opened: BROUGHT, on: true });
+    await waitFor(() => expect(quick.read).toHaveBeenCalledTimes(1));
+  });
+
   it("an empty list is an answer; none at all is read here, as before", async () => {
     const none = start({ opened: [] });
     await Promise.resolve();

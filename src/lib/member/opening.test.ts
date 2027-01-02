@@ -41,10 +41,17 @@ describe("the Revenue app's open", () => {
     expect([o.data.configured, o.data.message, o.notices?.unread]).toEqual([false, "Member account access is not enabled", 1]);
   });
 
-  it("not answered at all: the app says so and opens empty", async () => {
-    at.says = { member_opening: { error: { message: "canceling statement due to statement timeout" } } };
+  it("not answered in one, as when one part is too slow: asked apart, so that part stops itself alone", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const slow = { error: { message: "canceling statement due to statement timeout" } };
+    at.says = { member_opening: slow, member_data_snapshot: { data: ALL.snapshot }, notifications_mine: { data: ALL.notices }, my_login_is_personal: { data: true } };
     const o = await loadOpening(member());
-    expect([o.data.configured, o.data.message, o.notices, o.personal]).toEqual([false, "canceling statement due to statement timeout", { unread: 0, items: [] }, false]);
+    expect([o.data.configured, o.notices?.unread, o.personal, o.shares, o.notMine]).toEqual([true, 1, true, undefined, undefined]);
+    expect([at.asked[0], ...at.asked.slice(1).sort()]).toEqual(["member_opening", "member_data_snapshot", "my_login_is_personal", "notifications_mine"]);
+    expect(log.mock.calls.flat().join(" ")).toContain("the open did not come in one");
+    at.says = { member_opening: slow, member_data_snapshot: slow };
+    expect(await loadOpening(member())).toMatchObject({ data: { configured: false, message: "canceling statement due to statement timeout" }, notices: { unread: 0, items: [] }, personal: false });
+    log.mockRestore();
   });
 
   it("an account without the app is told so, whatever came", async () => {

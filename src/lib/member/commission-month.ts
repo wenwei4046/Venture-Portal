@@ -49,10 +49,11 @@ export interface IncomeFacts<Payroll, Staff, Close> {
 
 /** Read with the service role, and only after `member_income_context` said whose month the caller may read. */
 export async function incomeFacts<Payroll, Staff, Close>(admin: SupabaseClient, subDepartmentId: string, first: string, staffId: string) {
+  // A GET, as the reads it stands for were: supabase-js asks it again when the connection drops, and never a POST.
   const { data, error } = await admin.rpc("member_income_facts", {
     p_sub_department: subDepartmentId, p_month: first, p_staff: staffId,
     p_build: process.env.NEXT_PUBLIC_APP_VERSION ?? "", p_tables: [...COMMISSION_TABLES], p_functions: [...COMMISSION_FUNCTIONS],
-  });
+  }, { get: true });
   if (error) throw new Error(error.message);
   return data as IncomeFacts<Payroll, Staff, Close>;
 }
@@ -119,13 +120,16 @@ async function inTurn<T>(read: () => PromiseLike<T>): Promise<T> {
 function noting(db: SupabaseClient) {
   const read = new Set<string>();
   let missed = false;
+  let givenUp = false;
   /** Each step of a query hands on the query; it is asked when it is waited for, and its answer is looked at on the way. */
   const watched = <T extends object>(query: T): T => new Proxy(query, { get: (it, key) => {
     const value: unknown = Reflect.get(it, key, it);
     if (typeof value !== "function") return value;
     if (key === "then") {
       return (done?: (answer: unknown) => unknown, failed?: (error: unknown) => unknown) => inTurn(
-        () => new Promise<{ error?: unknown } | null>((came, threw) => { value.call(it, came, threw); }),
+        // Its month given up while it waited, it is not sent: nobody is there for the answer, and others wait for the turn.
+        () => givenUp ? Promise.resolve({ data: null, error: { message: "The month was given up." } })
+          : new Promise<{ error?: unknown } | null>((came, threw) => { value.call(it, came, threw); }),
       ).then(answer => {
         if (answer?.error) missed = true;
         return answer;
@@ -150,7 +154,7 @@ function noting(db: SupabaseClient) {
     if (missed) console.error("[commission] a read of the month failed: it is not kept");
     return !missed && strange.length === 0;
   };
-  return { client, sound };
+  return { client, sound, giveUp: () => { givenUp = true; } };
 }
 
 /**
@@ -166,8 +170,13 @@ export async function liveWorkbench(client: SupabaseClient, subDepartmentId: str
 
 /** …and whether what was made of it may be kept (`noting`). */
 async function workedOut(db: SupabaseClient, subDepartmentId: string, first: string) {
-  const { client, sound } = noting(db);
-  return { board: await worked(client, subDepartmentId, first), sound };
+  const { client, sound, giveUp } = noting(db);
+  try {
+    return { board: await worked(client, subDepartmentId, first), sound };
+  } catch (error) {
+    giveUp();
+    throw error;
+  }
 }
 
 async function worked(client: SupabaseClient, subDepartmentId: string, first: string) {
