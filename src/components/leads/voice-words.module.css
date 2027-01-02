@@ -1,0 +1,6 @@
+/* A voice note's words (VoiceWords.tsx), in the bubble of either screen: as wide as the player, or a little wider. */
+.words { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 420px; padding: 0 0 6px 10px; }
+.text { margin: 0; font-size: 14px; line-height: 1.5; color: rgb(var(--lv-fg)); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.unsure { text-decoration: underline dotted rgb(var(--lv-accent)); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.unsure sup { margin-left: 1px; font-size: 10px; font-weight: 600; color: rgb(var(--lv-accent)); }
+.state { padding: 1px 8px; border-radius: 999px; background: rgb(var(--lv-page)); font-size: 11px; color: rgb(var(--lv-fg-3)); }

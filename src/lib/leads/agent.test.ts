@@ -57,6 +57,14 @@ describe('the agent’s settings', () => {
     // And it reads no file: the Data Center went (2027-01-02).
     expect(asked).toEqual(['lead_ai_more', 'lead_info'])
   })
+  it('read a voice note of an earlier chat with its doubts, as in this one', async () => {
+    const more = { settings: {}, answers: [], playbook: [], memory: [], suggestions: [] }
+    const earlier = [{ brand: 'Carress', channel: 'instagram', lastAt: '2026-10-01T02:00:00Z', messages: [
+      { in: true, body: '[Voice message]', voice: { label: 'ok', words: 'bed for a ⟦small⟧ room, 7 feet' } }, { in: false, body: '[Voice message]', voice: null }, { in: true, body: 'ok' }] }]
+    const client = { rpc: async (fn: string) => (fn === 'lead_ai_more' ? { data: more, error: null } : fn === 'lead_ai_earlier' ? { data: earlier, error: null } : { data: null, error: { message: 'not here' } }) } as unknown as SupabaseClient
+    const { system } = (await agentMore(client, 'b1', today, undefined, 'c1'))!
+    expect(system).toContain('[Customer] [Voice note] bed for a small(?) room, 7(?) feet\n[Us] [Voice note] (not written down: nobody but a person can hear it)\n[Customer] ok')
+  })
   it('word the fixed answers and only the active playbook situations', () => {
     const p = answersPrompt([{ id: 'a1', question: 'Penang?', answer: 'Klang Valley only.' }],
       [{ id: 'p1', active: true, name: 'Too expensive', words: 'mahal', approaches: ['Mention instalments'], reply: '0% instalments.' }, { id: 'p2', active: false, name: 'Off', words: '', approaches: [], reply: '' }])

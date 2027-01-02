@@ -49,6 +49,7 @@ export const JOBS = {
       chats: { name: 'Messenger and Instagram chats', affects: 'Customer Service. A message Meta did not hand over by itself stays missing.', zh: '跟 Meta 核对 Messenger 和 Instagram 的对话，把漏掉的补进 Lead View' },
       comments: { name: 'Comments on posts and ads', affects: 'Customer Service. New comments do not come into Lead View.', zh: '把 Facebook 和 Instagram 的留言读进 Lead View' },
       photos: { name: 'Photos customers send', affects: 'Customer Service. Meta keeps them for a while only, so some may be lost.', zh: '在 Meta 删掉之前，把顾客送来的照片存一份' },
+      voices: { name: 'Voice notes in words', affects: 'Customer Service. New voice notes have no words under them, and the AI Agent passes those chats to a person.', zh: '把语音送去 ElevenLabs 写成文字，写完在那边删掉' },
     },
   },
   'follow-ups': {

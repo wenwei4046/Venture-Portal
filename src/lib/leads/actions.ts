@@ -4,10 +4,10 @@ import { revalidatePath } from 'next/cache'
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
 import { requireActionOn } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
-import { conversationPrompt, readDraft, systemPrompt, turnsOf, type AgentDraft, type DraftOutcome, type KnowledgeCard, type Persona, type PersonaFields, type Turn } from './ai'
+import { conversationPrompt, readDraft, systemPrompt, type AgentDraft, type DraftOutcome, type KnowledgeCard, type Persona, type PersonaFields, type Turn } from './ai'
 import { askModel } from './ai-model'
 import { agentMore as readAgent, type AgentOverride } from './agent-read'
-import { answerLeads } from './ai-answer'
+import { NOT_USABLE, answerLeads, unheard, writeReply, type ChatContext } from './ai-answer'
 import type { FollowUpStep } from './follow-up'
 import type { RuleOf } from './rule-of'
 import type { MemoryLine } from './agent-memory'
@@ -35,6 +35,7 @@ import type { LeadOutlet } from './outlets'
 import type { SetStage } from './stage'
 import type { TeamMember, TeamRole } from './team'
 import { visitPayload, visitProblem, type LeadVisit, type VisitDraft } from './visits'
+import type { VoiceChange, VoiceSettings } from './voice/settings'
 import { keepAdSpend } from './ad-spend-keep'
 
 /**
@@ -341,7 +342,7 @@ export async function forwardMessage(toContactId: string, m: { body: string; med
 
 /** Short-lived links (an hour) to the photos and files sent in a conversation, by their paths. */
 export async function leadMediaLinks(paths: string[]): Promise<LeadOutcome<Record<string, string>>> {
-  await requireActionOn(['/leads', '/leads/flows', '/leads/library', '/leads/rules', '/leads/info'], 'leads', 'view')
+  await requireActionOn(['/leads', '/leads/flows', '/leads/library', '/leads/rules', '/leads/info', '/leads/settings'], 'leads', 'view')
   // A chat's files, and a template's (chat/tpl/<uuid>/<name>, mig 20261102120000).
   const wanted = [...new Set(paths)].filter(p => /^chat\/(tpl\/)?[0-9a-f-]{36}\/[^/]{1,200}$/.test(p)).slice(0, 100)
   if (!wanted.length) return { ok: true, data: {} }
@@ -721,6 +722,18 @@ async function quiet<T>(fn: string, args: Record<string, unknown>, fallback: str
   return { ok: true, data: data as T }
 }
 
+/** Settings › Voice notes (mig 20270109100000): the limits, what was spent, and the latest voices with their words. */
+export async function readVoices(): Promise<LeadOutcome<VoiceSettings>> {
+  await requireActionOn('/leads/settings', 'leads', 'manage')
+  return quiet<VoiceSettings>('lead_voice', {}, 'The voice notes could not be read.')
+}
+
+/** …and changed: what changed alone. `older`: every voice there is joins the queue; the five-minute job listens to them (lib/leads/voice/hear.ts). */
+export async function saveVoices(change: VoiceChange): Promise<LeadOutcome<VoiceSettings>> {
+  await requireActionOn('/leads/settings', 'leads', 'manage')
+  return quiet<VoiceSettings>('lead_save_voice', { p_change: change }, 'The voice notes’ settings were not saved.')
+}
+
 export async function saveAgentPersona(brandId: string, data: PersonaFields) {
   await requireActionOn('/leads/ai', 'leads', 'manage')
   return call<null>('lead_save_persona', { p_brand: brandId, p_data: data }, 'The AI agent was not saved.')
@@ -731,23 +744,15 @@ export type DraftForInbox = AgentDraft & { id: number }
 /** The Inbox's "AI draft": written from the brand's soul, today's cards and the conversation; kept until used. */
 export async function draftLeadReply(contactId: string): Promise<LeadOutcome<DraftForInbox>> {
   await requireActionOn('/leads', 'leads', 'create')
-  const ctx = await quiet<{
-    persona: Persona
-    knowledge: KnowledgeCard[]
-    contact: LeadContact
-    messages: Array<{ direction: 'in' | 'out'; sender: string; body: string }>
-    today: string
-  }>('lead_ai_context', { p_contact: contactId }, 'The conversation could not be read for a draft.')
+  const ctx = await quiet<ChatContext>('lead_ai_context', { p_contact: contactId }, 'The conversation could not be read for a draft.')
   if (!ctx.ok) return ctx
-  const { persona, knowledge, contact, messages, today } = ctx.data
   // AI Agent v2 (mig 20261023200000): the settings, fixed answers, playbook and General info — when there.
   // v3 § 5: this customer's earlier conversations too.
-  const more = await agentMore(contact.brandId, today, undefined, contactId)
-  const cards = more ? more.cards(knowledge) : knowledge
-  const answer = await askModel(systemPrompt(persona, cards, today), conversationPrompt(contact, turnsOf(messages), more?.factsOff), more?.system)
+  const answer = await writeReply(ctx.data, await agentMore(ctx.data.contact.brandId, ctx.data.today, undefined, contactId))
   if (!answer.ok) return answer
-  const draft = readDraft(answer.text, cards)
-  if (!draft) return { ok: false, reason: 'The AI agent’s answer was not usable — please try again.' }
+  // Whoever reads the draft is told what only they can make out, or what was only heard (voice/for-ai.ts).
+  const mind = unheard(ctx.data.messages) ? 'Listen to the voice note first.' : answer.heard.length ? `Only heard in a voice note, ask first: ${answer.heard.join(', ')}.` : ''
+  const draft = mind ? { ...answer.draft, handoff: true, note: [mind, answer.draft.note].filter(Boolean).join(' ').slice(0, 300) } : answer.draft
   const saved = await quiet<number>('lead_ai_log_draft', {
     p_contact: contactId, p_draft: draft.reply, p_used: draft.used, p_handoff: draft.handoff, p_note: draft.note, p_model: answer.model,
   }, 'The draft was not kept.')
@@ -788,7 +793,7 @@ export async function tryAgent(brandId: string, fields: PersonaFields, turns: Tu
   const answer = await askModel(systemPrompt({ ...persona, ...fields }, cards, today), conversationPrompt(null, clean), more?.system)
   if (!answer.ok) return answer
   const draft = readDraft(answer.text, cards)
-  return draft ? { ok: true, data: draft } : { ok: false, reason: 'The AI agent’s answer was not usable — please try again.' }
+  return draft ? { ok: true, data: draft } : { ok: false, reason: NOT_USABLE }
 }
 
 // ── Campaigns (mig 20261016340000) ──────────────────────────────────────────

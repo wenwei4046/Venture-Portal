@@ -15,6 +15,7 @@ import { phoneStage } from '@/lib/leads/inbox'
 import { FILE_LIMIT, TOO_BIG } from '@/lib/leads/messenger'
 import type { InboxTotals } from '@/lib/leads/inbox-totals'
 import { useOlderChats } from '@/lib/leads/use-older-chats'
+import { useVoiceWords } from '@/lib/leads/use-voice-words'
 import OlderChats from '@/components/leads/OlderChats'
 import { BRAND_BRANCH, branchLabel, passesBranch, type LeadOutlet } from '@/lib/leads/outlets'
 import { stageOf, type LeadStage } from '@/lib/leads/stage'
@@ -247,6 +248,7 @@ export default function LeadApp(p: LeadAppProps) {
   useBackStep('lead-sheet', closeSheet, sheet !== null)
 
   // The list stays live (the desktop Inbox's: the private channel `leads:inbox`, every 15 s, and on coming back).
+  const onWords = useVoiceWords(chatId, reload)
   useEffect(() => {
     const fresh = () => { if (document.visibilityState === 'visible') router.refresh() }
     const timer = window.setInterval(fresh, LIST_REFRESH_MS)
@@ -258,7 +260,7 @@ export default function LeadApp(p: LeadAppProps) {
     let gone = false
     void db.realtime.setAuth().catch(() => undefined).then(() => {
       if (gone) return
-      channel = db.channel('leads:inbox', { config: { private: true } }).on('broadcast', { event: 'message' }, ping).subscribe()
+      channel = db.channel('leads:inbox', { config: { private: true } }).on('broadcast', { event: 'message' }, ping).on('broadcast', { event: 'words' }, onWords).subscribe()
     })
     return () => {
       gone = true
@@ -267,7 +269,7 @@ export default function LeadApp(p: LeadAppProps) {
       document.removeEventListener('visibilitychange', fresh)
       if (channel) void db.removeChannel(channel)
     }
-  }, [router])
+  }, [router, onWords])
   // The open chat follows the list: a new message there reads it again.
   const openLastAt = p.contacts.find(c => c.id === chatId)?.lastAt
   const seenLast = useRef(openLastAt)
@@ -288,9 +290,9 @@ export default function LeadApp(p: LeadAppProps) {
     if (!missing.length) return
     void act.leadMediaLinks(missing).then(r => { if (r.ok) setLinks(l => ({ ...l, ...r.data })) })
   }, [thread, links, act])
-  // A new bubble, or the chat opened: the wall to its foot.
-  const wallCount = wall.length
-  useLayoutEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight }, [wallCount, shownId])
+  // A new bubble, its voice note's words, or the chat opened: the wall to its foot.
+  const wallCount = wall.length, spoken = thread?.messages.at(-1)?.voice?.words
+  useLayoutEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight }, [wallCount, shownId, spoken])
 
   // ── Writes ──
   const draft = shownId ? drafts[shownId] ?? '' : ''

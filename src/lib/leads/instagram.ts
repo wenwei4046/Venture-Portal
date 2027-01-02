@@ -16,7 +16,7 @@ import { answerLeads } from './ai-answer'
 import { leadPageEvents, type PageReply } from './page-events'
 import type { MoreFile } from './more-files'
 import { fillHistory, keepMore } from './meta-sync'
-import { keepMedia } from './media-keep'
+import { keepAndHear } from './voice/hear'
 
 const graph = (path: string) => `https://graph.facebook.com/${GRAPH_VERSION}/${path}`
 
@@ -89,7 +89,7 @@ export async function takeInstagram(
     // Lost here, it is found by /api/lead-sync.
     const kept = await client.rpc('lead_ingest_page_replies', { p_messages: replies })
     if (kept.error) console.warn('lead_ingest_page_replies (Instagram) failed:', kept.error.message)
-    else await keepMedia(client)
+    else await keepAndHear(client)
   })
   if (!messages.length) return { ok: true, data: { messages: 0 } }
   const rows = await Promise.all(messages.map(async m => {
@@ -108,7 +108,7 @@ export async function takeInstagram(
   // …then the AI Agent answers the conversations in its hands (lib/leads/ai-answer.ts).
   if (contacts.length) later(() => sendLeadOutbox(client, contacts, systemToken).then(() => answerLeads(client, contacts, systemToken)))
   // …and a conversation never filled in gets its earlier messages, then its photos are copied, as Messenger's.
-  if (contacts.length) later(() => fillHistory(client, contacts, systemToken).then(() => keepMore(client, more)).then(() => keepMedia(client)))
+  if (contacts.length) later(() => fillHistory(client, contacts, systemToken).then(() => keepMore(client, more)).then(() => keepAndHear(client)))
   return { ok: true, data }
 }
 

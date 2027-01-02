@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
 import RichText from '@/app/(portal)/leads/_components/RichText'
 import { VoiceNote } from '@/components/member/crm/shared/voice-note'
+import VoiceWords from '@/components/leads/VoiceWords'
 import { recTime } from '@/components/member/crm/shared/voice'
 import { VOICE_OURS, VOICE_THEIRS } from '@/app/(portal)/leads/_components/voice-palette'
 import { Ic, type IconName } from './icons'
@@ -264,7 +265,7 @@ function Media({ m, links }: { m: BubbleVM; links: Record<string, string> }) {
     return <a href={link} target="_blank" rel="noopener noreferrer"><img src={link} alt={what} onError={() => setGone(true)} style={{ ...block, maxHeight: 320, objectFit: 'cover' }} /></a>
   }
   if (media.kind === 'video') return <video src={link} controls playsInline preload="metadata" onError={() => setGone(true)} style={{ ...block, maxHeight: 320 }} />
-  if (media.kind === 'audio') return <span style={{ display: 'block', marginBottom: m.text ? 4 : 0 }}><VoiceNote src={link} palette={m.mine ? VOICE_OURS : VOICE_THEIRS} onError={() => setGone(true)} /></span>
+  if (media.kind === 'audio') return <span style={{ display: 'block', marginBottom: m.text ? 4 : 0 }}><VoiceNote src={link} palette={m.mine ? VOICE_OURS : VOICE_THEIRS} onError={() => setGone(true)} /><VoiceWords voice={m.voice} /></span>
   return (
     <a href={link} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', fontSize: 14, color: lv('fg'), textDecoration: 'none' }}>
       <Ic name="file" size={18} />

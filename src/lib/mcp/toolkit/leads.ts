@@ -306,14 +306,14 @@ export const LEADS: readonly PortalTool[] = [
     name: 'lead_conversation',
     title: 'Inbox · One conversation',
     area: 'Lead View',
-    about: 'One Lead View customer by name, phone number or the id another Lead View tool gave: their phone, outlet, ad, how far the lead has got and who answers the chat now, and the conversation itself in office time, the newest message last, with who wrote each (the customer, a person of ours, Business Suite, a template, the AI agent).',
+    about: 'One Lead View customer by name, phone number or the id another Lead View tool gave: their phone, outlet, ad, how far the lead has got and who answers the chat now, and the conversation itself in office time, the newest message last, with who wrote each (the customer, a person of ours, Business Suite, a template, the AI agent). A voice message comes with what was heard in it: (?) stands behind a word or a figure that was not heard for sure, so a price, a size or a phone number in one is not certain.',
     also: 'chat messages show me this enquiry history read inbox what did the customer say timeline',
     pages: ['/leads'],
     may: opens,
     input: { customer: needText('Their name, their phone number, or the id from another Lead View tool.'), messages: wholeNumber('How many of the newest messages: 30, up to 200.', 1, 200, 30) },
     async run(a, ctx) {
-      const [{ loadThread }, { readRuleOf }, { bylineOf, inMessengerOrder, isMediaPlaceholder, mediaKind, noteOf, phoneLabel }, { answeringNow, ruleReply, ruleSource }] = await Promise.all([
-        import('@/lib/leads/server'), import('@/lib/leads/actions'), import('@/lib/leads/inbox'), import('@/lib/leads/rule-of'),
+      const [{ loadThread }, { readRuleOf }, { bylineOf, inMessengerOrder, isMediaPlaceholder, mediaKind, noteOf, phoneLabel }, { answeringNow, ruleReply, ruleSource }, { voiceLine }] = await Promise.all([
+        import('@/lib/leads/server'), import('@/lib/leads/actions'), import('@/lib/leads/inbox'), import('@/lib/leads/rule-of'), import('@/lib/leads/voice/for-ai'),
       ])
       const reading = startRead(readPlaces())
       const id = await leadOf(a.customer, async () => (await reading).places)
@@ -322,7 +322,7 @@ export const LEADS: readonly PortalTool[] = [
       if (!thread) throw new ToolProblem('That conversation is gone, or it is not open to this account.')
       const c = thread.contact, words = (m: LeadMessage) => {
         const what = m.mediaPath || m.mediaUrl || m.mediaMime ? { image: 'Photo', video: 'Video', audio: 'Voice message', file: 'File' }[mediaKind(m.mediaMime, m.body)] : null
-        return [what && !isMediaPlaceholder(m.body) ? `[${what}]` : '', cut(m.body.trim(), 400)].filter(Boolean).join(' ')
+        return [what && !isMediaPlaceholder(m.body) ? `[${what}]` : '', cut(m.body.trim(), 400), m.voice ? cut(voiceLine(m.voice).replace(/^\[Voice note(, hard to hear)?\] /, (_, hard) => (hard ? 'hard to hear: ' : '')), 1200) : ''].filter(Boolean).join(' ')
       }
       const messages = inMessengerOrder(thread.messages), reached = stageDays(c)
       return said({

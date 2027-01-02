@@ -54,6 +54,7 @@ describe('a job says that it ran', () => {
     await run.step('chats', Promise.resolve([]), () => ({ code: '57014' }))
     await run.step('comments', Promise.resolve([]))
     run.say('photos', 'skipped')
+    await run.step('voices', Promise.resolve(2))
     await run.done()
     expect({ ...told(), began: sample.began, ms: sample.ms }).toEqual(sample)
   })
@@ -100,7 +101,7 @@ describe('a job says that it ran', () => {
     await run.step('photos', Promise.resolve(0), () => 'not-copied')
     await run.step('photos', Promise.resolve(0))
     await run.done()
-    expect(told().steps).toEqual({ chats: 'PGRST003', comments: 'not-reached', photos: 'not-copied' })
+    expect(told().steps).toEqual({ chats: 'PGRST003', comments: 'not-reached', photos: 'not-copied', voices: 'not-reached' })
   })
 
   it('that there was nothing to do says less than that it went, or that it did not; and which steps try each thing once goes with it', async () => {

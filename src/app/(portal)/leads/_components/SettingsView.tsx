@@ -14,6 +14,7 @@ import type { LeadBrand } from '@/lib/leads/types'
 import type { WaLine } from '@/lib/leads/whatsapp-server'
 import { ROLES, defaultsFor, initialsOf, pickRows, shortDay, stopped, subLine, type DirectoryPerson, type StaffDirectory, type TeamMember, type TeamRole } from '@/lib/leads/team'
 import AdProduct from './AdProduct'
+import VoicePanel from './VoicePanel'
 import Modal from './ui/Modal'
 import s from './settings.module.css'
 
@@ -26,7 +27,7 @@ import s from './settings.module.css'
  * the Test enquiry, as two more sections under the drawn two.
  */
 
-type View = 'pages' | 'brands' | 'ads' | 'team' | 'test'
+type View = 'pages' | 'brands' | 'ads' | 'team' | 'voice' | 'test'
 const CH_SUB: Record<PageChannel, string> = { messenger: 'Messenger', instagram: 'Instagram', whatsapp: 'WhatsApp' }
 
 export default function SettingsView({ brands, pages, ready, managed, rules, templates, ads, canManage, canTest, team, directory = null, outlets = [], outletsReady = false }: {
@@ -96,6 +97,7 @@ export default function SettingsView({ brands, pages, ready, managed, rules, tem
     { v: 'brands', l: 'Brands', icon: 'store', n: String(brands.length) },
     { v: 'ads', l: 'Ads', icon: 'megaphone', n: noOutlet ? `${noOutlet} !` : ads ? String(ads.length) : '', tip: noOutlet ? `${noOutlet} ${noOutlet === 1 ? 'ad has' : 'ads have'} no outlet. Its leads won’t show up when you filter by outlet.` : undefined },
     { v: 'team', l: 'Team', icon: 'users', n: team ? String(team.length) : '' },
+    ...(canManage ? [{ v: 'voice' as const, l: 'Voice notes', icon: 'mic' as const, n: '' }] : []),
     { v: 'test', l: 'Test enquiry', icon: 'send', n: '', sep: true },
   ]
   const wide = view === 'test'
@@ -181,6 +183,8 @@ export default function SettingsView({ brands, pages, ready, managed, rules, tem
           </>
         ) : view === 'team' ? (
           <TeamPanel members={team} directory={directory} outlets={outlets} brands={brands} canManage={canManage} />
+        ) : view === 'voice' ? (
+          <VoicePanel />
         ) : view === 'ads' ? (
           <AdsSection ads={ads} brands={brands} canManage={canManage} outlets={outlets} rules={rules} templates={templates} />
         ) : (
