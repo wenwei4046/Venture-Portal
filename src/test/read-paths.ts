@@ -299,6 +299,8 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'member_conts_orders', 'crm_sales_orders', 'conts_order_chat_set', 'crm_save_form_in',
   // …the sync's too (mig 20261226070000): an order made from a quotation links itself, asked as the quotation's owner.
   'conts_orders_quotes',
+  // …the sync's too (mig 20270103190000): the phone on each order, kept where no browser reads it.
+  'conts_orders_phones',
   // …and the rows crm_sales_orders is made of (mig 20261226060000), asked straight by Lead Gen OS's reader alone: EXECUTE for the
   // service role and nobody else (lib/leadgen-feed/leads-read.ts, 2026-12-27).
   'conts_sales_rows',

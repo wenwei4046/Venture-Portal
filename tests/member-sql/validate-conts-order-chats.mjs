@@ -1,5 +1,5 @@
 // Local PostgreSQL regression for 20261226060000 (a sales order of The Conts ERP names the chat that brought it) and
-// 20261226070000 (one made from a quotation links itself). The Conts migrations and these run VERBATIM, these twice, over production's own copies of the CRM functions it changes
+// 20261226070000 (one made from a quotation links itself), and 20270103190000 (one keyed in there names the chats with its phone). The Conts migrations and these run VERBATIM, these twice, over production's own copies of the CRM functions it changes
 // (conts-order-chats-production.sql, md5-checked) and stand-ins for who is who.
 // Under test: an order linked makes its customer Won at the ERP's figure, which follows the ERP; taken off, the customer is what
 // they were; who may link what; Won asks for the quotation alone; whose orders Insight and the CRM show whom. No live I/O.
@@ -74,7 +74,7 @@ await db.exec(`
     RETURNS text LANGUAGE sql AS $$ INSERT INTO audit_tables VALUES (p_table, p_mode, p_read) ON CONFLICT (table_name) DO UPDATE SET mode = excluded.mode RETURNING mode $$;
 
   -- The CRM, as far as an order touches it.
-  CREATE TABLE crm_contacts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id text NOT NULL, name text, status text NOT NULL DEFAULT 'new', lost_reason text, lost_note text, previous_status text, assigned_to uuid, team_id uuid,
+  CREATE TABLE crm_contacts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id text NOT NULL, name text, phone text, status text NOT NULL DEFAULT 'new', lost_reason text, lost_note text, previous_status text, assigned_to uuid, team_id uuid,
     won_amount numeric(15,2) CHECK (won_amount IS NULL OR won_amount > 0), created_at timestamptz NOT NULL DEFAULT now());
   CREATE TABLE crm_contact_shares (contact_id uuid, staff_id uuid);
   CREATE TABLE crm_events (id bigserial PRIMARY KEY, kind text NOT NULL, contact_id uuid REFERENCES crm_contacts ON DELETE CASCADE, actor uuid, owner uuid, data jsonb NOT NULL DEFAULT '{}', at timestamptz NOT NULL DEFAULT now(),
@@ -379,6 +379,50 @@ await root(`DELETE FROM conts_order_quotes WHERE doc_no = 'SO-9'`)
 check([await made([['SO-9', ofOng]]), (await chatOf('SO-9')).c, (await looked('SO-9')).note], [0, kim, 'Linked by hand first'], 'linked by a person before the sync looked: theirs stands')
 await as(null, 'anon'); await refused(() => one('SELECT conts_orders_quotes($1, $2, $3)', [id(1), '[]', 'another key']), '42501', 'a wrong key')
 await as(null)
+
+// ── An order keyed straight into the ERP names the chats with its phone ─────
+await db.exec('RESET ROLE')
+const digits = await migration('20261117200000_lead_visits_overview')
+await db.exec(digits.slice(digits.indexOf('CREATE OR REPLACE FUNCTION public.lead_phone_digits'), digits.indexOf('REVOKE ALL ON FUNCTION public.lead_phone_digits')))
+const byPhone = await migration('20270103190000_a_sales_order_finds_its_chat_by_phone')
+const pulseWas = await now('crm_pulse')
+await db.exec(byPhone)
+const twice = await bodies()
+await db.exec(byPhone)
+check(await bodies(), twice, 'run again, it changes nothing')
+const pulseLine = t => `(SELECT concat_ws('.', count(*), sum(xmin::text::bigint)) FROM public.${t}),`
+check((await now('crm_pulse')).replace(/\s+/g, ' '), pulseWas.replace(pulseLine('conts_order_chats'), `${pulseLine('conts_order_chats')} ${pulseLine('conts_order_phones')}`).replace(/\s+/g, ' '), 'the pulse watches one table more')
+check(await q(`SELECT has_function_privilege('anon', 'conts_orders_phones(uuid, jsonb, text)', 'EXECUTE') AS server, has_function_privilege('authenticated', 'conts_orders_phones(uuid, jsonb, text)', 'EXECUTE') AS person,
+  has_function_privilege('anon', 'crm_sales_orders()', 'EXECUTE') AS open, has_table_privilege('authenticated', 'conts_order_phones', 'SELECT') OR has_table_privilege('anon', 'conts_order_phones', 'SELECT') AS read,
+  (SELECT relrowsecurity FROM pg_class WHERE oid = 'conts_order_phones'::regclass) AS rls`), [{ server: true, person: false, open: false, read: false, rls: true }], 'the sync writes them, nobody reads them')
+await as(null)
+ERP = [...ERP, order('SO-20', 'e-hec', 12800, { customer: 'LEE MEI MEI' }), order('SO-21', 'e-hec', 50), order('SO-22', 'e-hec', 60)]
+await sync()
+const phones = async pairs => {
+  const back = who, KEY = 'the key both sides hold'
+  await as(null, 'anon')
+  const { run } = await one('SELECT conts_orders_start($1)', [KEY])
+  const n = await one('SELECT conts_orders_phones($1, $2, $3)', [run, J(pairs.map(([doc, phone]) => ({ doc, phone }))), KEY])
+  await one('SELECT conts_orders_stop($1, $2, $3)', [run, 'done', KEY])
+  await as(back)
+  return n
+}
+const withPhone = async (name, staff, phone, over) => { const c = await customer(name, staff, over); await root('UPDATE crm_contacts SET phone = $2 WHERE id = $1', [c, phone]); return c }
+const rose = await withPhone('Rose', HEC, '018-222 3344', { status: 'won' }), sister = await withPhone('Of Wei', WEI, '+60182223344')
+await withPhone('Of DC', HEC, '60182223344', { account: DREAM }); await withPhone('No number', HEC, null); await withPhone('Keyed anyhow', HEC, '0000000000')
+check(await phones([['SO-20', '+60182223344'], ['SO-21', '0000000000'], ['SO-22', ''], ['SO-99', '+60182223344']]), 1, 'one number; not one digit over and over, not none, not an order that is not here')
+check(await phones([['SO-20', '60 18-222 3344']]), 0, 'the same number, written another way: nothing changed')
+const same = async doc => (await crm()).find(o => o.doc === doc)?.samePhone
+await as(HEC); check([await same('SO-20'), await same('SO-21'), await same('SO-22')], [[rose], [], []], 'her salesperson is told whose phone it is: not a colleague’s customer, not another company’s')
+check(J(await crm()).includes('2223344'), false, 'and never the number')
+await as(BOSS); check((await same('SO-20')).sort(), [rose, sister].sort(), 'whoever works everybody’s, both')
+check((await chatOf('SO-20')), null, 'nothing linked itself')
+await as(HEC); await link('SO-20', rose)
+check([await same('SO-20'), (await of(rose)).amount], [[], 12800], 'linked by a person: no longer asked about')
+await link('SO-20', null); check(await same('SO-20'), [rose], 'taken off: asked again')
+await as(null); check(await phones([['SO-20', '']]), 1, 'the phone taken off the order…')
+await as(HEC); check(await same('SO-20'), [], '…is forgotten')
+await as(null, 'anon'); await refused(() => one('SELECT conts_orders_phones($1, $2, $3)', [id(1), '[]', 'another key']), '42501', 'a wrong key')
 
 // A customer deleted takes their link along; the order stays.
 await as(null)

@@ -10,7 +10,7 @@ import type { CrmOrder } from "@/lib/member/crm-orders";
 import type { SalesActions } from "../sales/actions";
 import { money } from "../sales/vm/common";
 import { useBackCloses } from "./back";
-import { freeOrders, linkedTo, soWaiting } from "./link-so";
+import { freeOrders, isSamePhone, linkedTo, phoneOrders, soWaiting } from "./link-so";
 import { oneAtATime } from "./once";
 import { typePx } from "./type";
 import { Frame } from "./won-later";
@@ -58,7 +58,7 @@ export function LinkSoHost({ data, act, staffId, readOnly = false, chat = false,
   useEffect(() => { setLater([]); setFresh([]); before.current = null; }, [staffId]);
   useEffect(() => {
     if (!data || !staffId) return;
-    const was = before.current, now = soWaiting(data, staffId).map(c => c.id);
+    const was = before.current, now = soWaiting(data, staffId).filter(c => c.status === "won").map(c => c.id);
     if (was) { const won = now.filter(id => was.open.has(id)); if (won.length) { setFresh(f => [...new Set([...f, ...won])]); setLater(l => l.filter(id => !won.includes(id))); } }
     before.current = { staffId, open: new Set(data.customers.filter(c => c.status !== "won").map(c => c.id)) };
   }, [data, staffId]);
@@ -86,17 +86,19 @@ export function LinkSoHost({ data, act, staffId, readOnly = false, chat = false,
 
 /** The pop-up: one's Won customers with no order linked, each a tap from its sheet. */
 function Waiting({ list, data, pick, later }: { list: CrmCustomer[]; data: CrmData; pick: (id: string) => void; later: () => void }) {
-  const one = list.length === 1;
+  const one = list.length === 1, won = list.every(c => c.status === "won" && !linkedTo(data, c.id).length);
   return (
-    <Frame title="Link the sales order" name={`${one ? "This customer is" : `${list.length} customers are`} Won with no SO linked. The amount shows once it is.`} close={later}>
+    <Frame title="Link the sales order" name={won ? `${one ? "This customer is" : `${list.length} customers are`} Won with no SO linked. The amount shows once it is.` : `${one ? "This customer has" : `${list.length} customers have`} a sales order to link.`} close={later}>
       <div data-so-waiting="" style={{ display: "flex", flexDirection: "column", overflowY: "auto", maxHeight: "46vh", margin: "4px 0" }}>
         {list.map((c, i) => {
           const n = freeOrders(data, c).filter(o => o.seller === c.assignedTo || o.holders.some(h => h.id === c.assignedTo)).length;
+          const same = phoneOrders(data, c);
           return (
             <div key={c.id} style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 0", borderTop: i ? "1px solid var(--crm-rule)" : 0 }}>
               <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "2px" }}>
                 <strong style={{ fontSize: typePx(16), color: "var(--crm-ink)", overflowWrap: "anywhere" }}>{c.name}</strong>
-                <span style={small}>{n ? `${n} SO to choose from` : "No SO from the ERP yet"}</span>
+                {same.map(o => <span key={o.doc} data-so-same-phone={o.doc} style={{ ...small, color: "var(--crm-ink-soft)", overflowWrap: "anywhere" }}>Same phone number: {o.doc} · {o.customer || "No name"} · {money(o.total)}</span>)}
+                {!same.length && <span style={small}>{n ? `${n} SO to choose from` : "No SO from the ERP yet"}</span>}
               </span>
               <button type="button" aria-label={`Link to SO: ${c.name}`} onClick={() => pick(c.id)}
                 style={{ ...btn, minHeight: "44px", padding: "0 16px", borderRadius: "22px", fontSize: typePx(14), border: 0, background: "var(--crm-rust)", color: "var(--crm-on)" }}>Link to SO</button>
@@ -110,7 +112,8 @@ function Waiting({ list, data, pick, later }: { list: CrmCustomer[]; data: CrmDa
 }
 
 function LinkSheet({ a, c, data, busy, setBusy, close }: { a: Ask; c: CrmCustomer; data: CrmData; busy: boolean; setBusy: (b: boolean) => void; close: () => void }) {
-  const [query, setQuery] = useState(""), [doc, setDoc] = useState<string | null>(null);
+  // One order with their phone is picked already; the press that links it is the salesperson's.
+  const [query, setQuery] = useState(""), [doc, setDoc] = useState<string | null>(() => { const same = phoneOrders(data, c); return same.length === 1 ? same[0].doc : null; });
   const has = linkedTo(data, c.id), all = freeOrders(data, c), rows = query.trim() ? freeOrders(data, c, query) : all;
   // An order somebody else linked meanwhile is no longer here to link.
   const picked = all.some(o => o.doc === doc) ? doc : null;
@@ -128,6 +131,7 @@ function LinkSheet({ a, c, data, busy, setBusy, close }: { a: Ask; c: CrmCustome
     <span style={{ display: "flex", justifyContent: "space-between", gap: "10px", fontSize: typePx(15), fontWeight: 650, color: "var(--crm-ink)" }}><span>{o.doc}</span><span style={{ whiteSpace: "nowrap" }}>{money(o.total)}</span></span>
     <span style={{ fontSize: typePx(14), color: "var(--crm-ink-soft)", overflowWrap: "anywhere" }}>{o.customer || "No name"}</span>
     <span style={small}>{o.stopped ? `${o.stopped} · ` : ""}{line(o)}</span>
+    {isSamePhone(o, c.id) && <strong style={{ ...small, fontWeight: 650, color: "var(--crm-brown)" }}>Same phone number</strong>}
   </>);
   const box: CSSProperties = { font: "inherit", textAlign: "left", display: "flex", flexDirection: "column", gap: "2px", padding: "11px 14px", borderRadius: "14px", flex: "none" };
   return (

@@ -38,6 +38,20 @@ describe('reading The Conts ERP’s orders', () => {
     expect(await syncContsOrders(broken.client, 'k', { ask: pages() })).toMatchObject({ changed: 2 })
     expect(broken.calls()).not.toContain('conts_orders_stop')
   })
+  it('hands over the customers’ phones apart from the orders, and brings the orders in whatever becomes of that', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const pages = () => erp([{ orders: [order('SO-1', { phone: '+60182223344' }), order('SO-2', { phone: null }), order('SO-3')], next: null }])
+    const db = base({ conts_orders_phones: 1 }), broken = base({ conts_orders_phones: new Error('no such function') }), before = base()
+    await syncContsOrders(db.client, 'k', { ask: pages() })
+    expect(db.sent('conts_orders_phones')).toEqual([{ p_run: 'r1', p_rows: [{ doc: 'SO-1', phone: '+60182223344' }, { doc: 'SO-2', phone: '' }], p_key: 'k' }])
+    expect(JSON.stringify(db.sent('conts_orders_ingest'))).not.toContain('60182223344')
+    expect(db.calls().indexOf('conts_orders_phones')).toBeGreaterThan(db.calls().indexOf('conts_orders_ingest'))
+    expect(await syncContsOrders(broken.client, 'k', { ask: pages() })).toMatchObject({ changed: 1 })
+    expect(broken.calls()).not.toContain('conts_orders_stop')
+    // An ERP that does not send phones yet: nothing is asked, so nothing is forgotten.
+    await syncContsOrders(before.client, 'k', { ask: erp() })
+    expect(before.calls()).not.toContain('conts_orders_phones')
+  })
   it('leaves a sync that is running alone', async () => {
     const ask = erp()
     expect(await syncContsOrders(base({ conts_orders_start: null }).client, 'k', { ask })).toBeNull()

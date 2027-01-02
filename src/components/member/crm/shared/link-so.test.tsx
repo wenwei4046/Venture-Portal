@@ -29,6 +29,12 @@ describe("which orders, and who is waiting for one", () => {
     const d = data([c("a"), c("b", { assignedTo: "x" }), c("d", { accountId: BRAND_WHATSAPP.dc }), c("e"), c("f", { status: "follow_up" })], [o("A", { contact: "e" })]);
     expect(soWaiting(d, "me").map(x => x.id)).toEqual(["a"]);
   });
+  it("the order with the customer's phone comes first, and asks even before they are Won or for a second order; never another's", () => {
+    const d = data([c("a", { status: "follow_up" }), c("b", { assignedTo: "x", status: "follow_up" }), c("e", { wonAmount: 5 }), c("f", { status: "follow_up" })],
+      [o("NAME", { customer: "Customer a" }), o("PHONE", { customer: "LEE MEI MEI", samePhone: ["a", "b", "e"] }), o("E1", { contact: "e" }), o("GONE", { stopped: "Cancelled", samePhone: ["f"] })]);
+    expect(freeOrders(d, d.customers[0]).map(x => x.doc)).toEqual(["PHONE", "NAME"]);
+    expect(soWaiting(d, "me").map(x => x.id)).toEqual(["a", "e"]);
+  });
   it("linked, the customer is Won at the order's total; taken off, the amount goes", () => {
     const on = withLink(data([c("a", { status: "follow_up" })], [o("A")]), "A", "a", null);
     expect(on.customers[0]).toMatchObject({ status: "won", wonAmount: 22300 });
@@ -61,6 +67,34 @@ describe("the pop-up", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
     v.rerender(host(data([c("a", { wonAmount: 1 })], [o("A", { contact: "a" })])));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("the same phone number", () => {
+  const d = (over = {}) => data([c("a", { name: "Rose", ...over })], [o("TC-1", { customer: "LEE MEI MEI", samePhone: ["a"] }), o("TC-2")]);
+  it("is said in the pop-up, and links only once the salesperson presses it", async () => {
+    const a = acts(); render(host(d(), a)); await settle();
+    expect(document.querySelector("[data-so-same-phone]")!.textContent).toBe("Same phone number: TC-1 · LEE MEI MEI · RM 22,300");
+    fireEvent.click(button("Link to SO: Rose"));
+    expect(screen.getAllByRole("radio").map(r => r.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+    expect(screen.getAllByText("Same phone number").length).toBe(1);
+    expect(a.linkSo).not.toHaveBeenCalled();
+    fireEvent.click(button("Link TC-1"));
+    await waitFor(() => expect(a.linkSo).toHaveBeenCalledWith("TC-1", "a"));
+  });
+  it("of somebody not Won: said as it is, not over a chat, and Later rests it", async () => {
+    const v = render(host(d({ status: "follow_up" }))); await settle();
+    expect(screen.getByText("This customer has a sales order to link.")).toBeTruthy();
+    fireEvent.click(button("Later"));
+    v.rerender(host(d({ status: "follow_up" })));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    v.rerender(host(d({ status: "follow_up" }), acts(), { chat: true }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  it("two orders with it: neither is picked for them", () => {
+    const two = data([c("a")], [o("TC-1", { samePhone: ["a"] }), o("TC-2", { samePhone: ["a"] })]), a = acts();
+    render(host(two, a)); rAct(() => askLinkSo({ customerId: "a", act: a, readOnly: false }));
+    expect(button("Pick the sales order").disabled).toBe(true);
   });
 });
 
