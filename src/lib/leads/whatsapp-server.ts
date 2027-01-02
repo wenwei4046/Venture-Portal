@@ -4,8 +4,8 @@ import {
   GRAPH_VERSION, fetchWhatsAppTemplatesFull, mediaMessage, reactionMessage, sendWhatsApp, templateMessage, textMessage, uploadWhatsAppMedia, windowOpen,
 } from '@/lib/whatsapp/send'
 import { adAccountName } from './ad-account'
-import { keepMedia } from './media-keep'
 import { FILE_LIMIT, type Delivered } from './messenger'
+import { keepAndHear } from './voice/hear'
 import { leadWhatsAppRows, sendableTemplates, waMediaKind, type LeadWaTemplate, type WhatsAppLines } from './whatsapp'
 
 /** Lead View's WhatsApp with Meta and the database (lib/leads/whatsapp.ts has the rules; mig 20261214200000). */
@@ -29,7 +29,7 @@ export async function whatsAppLines(client: SupabaseClient): Promise<WhatsAppLin
   return { numbers: d?.numbers ?? [], accounts: d?.accounts ?? [] }
 }
 
-/** Takes Lead View's half of a delivery: the messages, then what became of ours, then (later) the files' copies. */
+/** Takes Lead View's half of a delivery: the messages, then what became of ours, then (later) the files' copies and what the voice notes say. */
 export async function takeLeadWhatsApp(
   client: SupabaseClient, body: unknown, systemToken: string | undefined, later: (job: () => Promise<unknown>) => void,
 ): Promise<{ ok: true; messages: number } | { ok: false; error: string }> {
@@ -47,7 +47,7 @@ export async function takeLeadWhatsApp(
     const { error } = await client.rpc('lead_ingest_whatsapp_reactions', { p_reactions: reactions })
     if (error) console.warn('lead_ingest_whatsapp_reactions failed:', error.message)
   }
-  if (messages.some(m => m.mediaId)) later(() => keepMedia(client))
+  if (messages.some(m => m.mediaId)) later(() => keepAndHear(client))
   return { ok: true, messages: taken }
 }
 

@@ -159,6 +159,13 @@ describe('one conversation', () => {
     expect(JSON.stringify(out)).not.toMatch(/fbcdn|psid/)
   })
 
+  it('a voice message comes with what was heard, its figures and doubtful words with (?) (2027-01-02)', async () => {
+    const note = (id: number, direction: string, voice: unknown) => ({ id, direction, sender: direction === 'in' ? 'customer' : 'page', byName: '', body: '[Voice message]', mediaPath: `chat/x/${id}.mp4`, mediaMime: 'video/mp4', delivery: 'sent', at: `2026-12-24T01:0${id}:00Z`, voice })
+    answers = { ...ANSWERS, lead_thread: { ...ANSWERS.lead_thread, messages: [note(1, 'in', { label: 'ok', words: 'a ⟦grey⟧ one, 3,000' }), note(2, 'out', { label: 'unclear', words: '⟦hm⟧' }), note(3, 'in', null)] } }
+    const out = await ask('lead_conversation', { customer: '+60 12-338 4721' })
+    expect(out.messages.map((m: { words: string }) => m.words)).toEqual(['[Voice message] a grey(?) one, 3,000(?)', '[Voice message] hard to hear: hm(?)', '[Voice message]'])
+  })
+
   it('is asked back when two people share the name', async () => {
     await expect(ask('lead_conversation', { customer: 'tan ah kow' })).rejects.toThrow(`2 enquiries match tan ah kow. Give the id of one: Tan Ah Kow 012-338 4721 at 2990s Petaling Jaya, last wrote 2026-12-24 (id ${AH_KOW.id}); Tan Ah Kow at Carress · no outlet`)
   })

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 const askModel = vi.fn()
@@ -16,12 +16,13 @@ const context = {
   contact: { brandId: 'b1', name: 'Ray', channel: 'messenger', sourceAd: '', phone: null, interest: '', budget: '', showroom: '', preferredTime: '' },
 }
 
-function fakeClient(ctx: { error?: { message: string } } = {}) {
+function fakeClient(ctx: { error?: { message: string }; messages?: unknown[][] } = {}) {
   const calls: Array<[string, Record<string, unknown>]> = []
   const rpc = vi.fn(async (fn: string, args: Record<string, unknown>) => {
     calls.push([fn, args])
     if (fn === 'lead_ai_claim') return { data: ['c1'], error: null }
-    if (fn === 'lead_ai_context') return ctx.error ? { data: null, error: ctx.error } : { data: context, error: null }
+    // `messages`: how the chat stands each time it is read; the last of them from then on.
+    if (fn === 'lead_ai_context') return ctx.error ? { data: null, error: ctx.error } : { data: ctx.messages ? { ...context, messages: ctx.messages.length > 1 ? ctx.messages.shift() : ctx.messages[0] } : context, error: null }
     return { data: 1, error: null }
   })
   return { client: { rpc } as never, calls }
@@ -71,6 +72,51 @@ describe('answerLeads', () => {
   })
 })
 
+describe('a voice note the AI has to answer', () => {
+  // Made up, as every sentence here.
+  const voice = (label: string, words = '') => ({ direction: 'in', sender: 'customer', body: '[Voice message]', voice: { label, words } })
+  const says = (...replies: string[]) => { for (const reply of replies) askModel.mockResolvedValueOnce({ ok: true, model: 'm', text: JSON.stringify({ reply, usedCardIds: [], handoff: false, note: '' }) }) }
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+  const run = async (client: never) => { const done = answerLeads(client, ['c1'], 'tok'); await vi.advanceTimersByTimeAsync(20_000); return done }
+
+  it('is waited for while it is being written down, then read with its doubts', async () => {
+    says('Two seaters we have.')
+    const { client, calls } = fakeClient({ messages: [[voice('busy')], [voice('busy')], [voice('ok', 'I want a ⟦two⟧ seater for 7 feet')]] })
+    expect(await run(client)).toBe(1)
+    expect(calls.filter(c => c[0] === 'lead_ai_context').length).toBe(3)
+    expect(askModel.mock.calls[0][1]).toContain('[Customer] [Voice note] I want a two(?) seater for 7(?) feet')
+  })
+  it('goes to a person when nobody writes it down in time, and nothing is made up', async () => {
+    const { client, calls } = fakeClient({ messages: [[voice('wait')]] })
+    expect(await run(client)).toBe(0)
+    expect(askModel).not.toHaveBeenCalled()
+    expect(calls.find(c => c[0] === 'lead_ai_stop')?.[1]).toMatchObject({ p_why: 'a voice note is not written down', p_keep: false })
+  })
+  it('one that failed is not waited for; an old one we have answered since holds nothing up', async () => {
+    const failed = fakeClient({ messages: [[voice('failed')]] })
+    await run(failed.client)
+    expect(failed.calls.filter(c => c[0] === 'lead_ai_context').length).toBe(1)
+    says('Hello!')
+    const old = fakeClient({ messages: [[voice('failed'), { direction: 'out', sender: 'cs', body: 'Heard you' }, { direction: 'in', sender: 'customer', body: 'ok' }]] })
+    expect(await run(old.client)).toBe(1)
+  })
+  it('a reply that states what was only heard is written again, asking', async () => {
+    says('RM3,000 is enough for a sofa.', 'Your budget is RM3,000, is that right?')
+    const { client, calls } = fakeClient({ messages: [[voice('ok', 'my budget is 3,000')]] })
+    expect(await run(client)).toBe(1)
+    expect(askModel.mock.calls[1][1]).toContain('only heard in a voice note')
+    expect(calls.find(c => c[0] === 'lead_ai_answered')?.[1]).toMatchObject({ p_body: 'Your budget is RM3,000, is that right?' })
+  })
+  it('and a person takes over when it is stated again', async () => {
+    says('RM3,000 is enough.', 'With RM3,000 you are fine.')
+    const { client, calls } = fakeClient({ messages: [[voice('ok', 'my budget is 3,000')]] })
+    expect(await run(client)).toBe(0)
+    expect(calls.some(c => c[0] === 'lead_ai_answered')).toBe(false)
+    expect(calls.find(c => c[0] === 'lead_ai_stop')?.[1]).toMatchObject({ p_why: 'a figure was only heard in a voice note', p_keep: false })
+  })
+})
+
 describe('lastingFailure', () => {
   it('names only failures the next message would meet again', () => {
     expect(lastingFailure('not connected')).toBe('the AI is not connected (no API key)')
@@ -85,5 +131,6 @@ describe('systemPrompt alone', () => {
     expect(alone).toContain('when your goal is reached')
     expect(systemPrompt(persona, [], '2026-11-02')).toContain('A person reads every draft')
     expect(systemPrompt(persona, [], '2026-11-02')).not.toContain('when your goal is reached')
+    for (const prompt of [alone, systemPrompt(persona, [], '2026-11-02')]) expect(prompt).toContain('A line that begins with [Voice note]')
   })
 })

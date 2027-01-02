@@ -71,6 +71,17 @@ it('draws a voice note kept as an mp4 as a voice note, and a video as a video', 
   expect(screen.getAllByRole('button', { name: 'Play' })).toHaveLength(1)
 })
 
+// 2027-01-02, the user: "Inbox 语音下面看得到字", both sides'. The words here are made up.
+it('writes what a voice note says under it, the customer’s and ours, a doubtful word marked', () => {
+  const { config, contacts, labels, outlets, threads } = leadSample('2026-11-27'), open = contacts[0]
+  const note = (id: number, direction: 'in' | 'out', words: string) => ({ ...threads[open.id].messages[0], id, direction, sender: direction === 'in' ? 'customer' as const : 'page' as const, body: '[Voice message]', mediaPath: null, mediaMime: 'video/mp4', mediaUrl: `https://video.xx.fbcdn.net/${id}.mp4`, voice: { label: 'ok', words } })
+  const { container } = render(
+    <InboxView config={config} contacts={contacts} initialThread={{ ...threads[open.id], messages: [note(901, 'in', 'a ⟦two⟧ seater'), note(902, 'out', 'come on Saturday')] }} canReply canEdit csName="Kai Yee" aiBrands={[]}
+      aiConnected={false} info={null} labels={labels} outlets={outlets} />)
+  expect([...container.querySelectorAll('audio')].map(a => a.closest('span')!.parentElement!.textContent)).toEqual([expect.stringContaining('a two? seater'), expect.stringContaining('come on Saturday')])
+  expect(screen.getByTitle('Not heard for sure').textContent).toBe('two?')
+})
+
 // 2027-01-02, the owner: "Customer Service 可以直接约、改、取消" — what the customer is told waits in the reply box; nobody is written to by a booking.
 it('books a visit beside the chat, puts what to tell them in the reply box, and takes it away with the visit', async () => {
   const { config, contacts, labels, outlets, threads } = leadSample('2026-11-27'), open = contacts[0], thread = { ...threads[open.id], booking: null }

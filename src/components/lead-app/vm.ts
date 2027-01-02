@@ -258,6 +258,8 @@ export interface BubbleVM {
   at: string
   by: string
   media: MediaVM | null
+  /** What its voice note says, under it. */
+  voice?: LeadMessage['voice']
   buttons: string[]
   quote: { who: string; text: string } | null
   reaction: string | null
@@ -300,6 +302,7 @@ export function wallOf(messages: LeadMessage[], contact: LeadContact | null, now
       at: timeOf(m.at),
       by: sentBy(m),
       media: kind ? { kind, path: m.mediaPath ?? null, url: m.mediaUrl ?? null, name: mediaFileName(m) } : null,
+      ...(kind === 'audio' && m.voice ? { voice: m.voice } : {}),
       buttons: m.buttons?.filter(Boolean) ?? [],
       quote: m.replyToMid ? { who: quoted ? (quoted.direction === 'in' ? 'Customer' : 'You') : 'A message', text: quoted ? previewText(quoted.body) : '' } : null,
       reaction: m.reaction ?? null,
