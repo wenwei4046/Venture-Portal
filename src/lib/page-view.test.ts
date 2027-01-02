@@ -7,7 +7,7 @@ const { rpc, createClient } = vi.hoisted(() => {
 
 vi.mock('@/lib/supabase/client', () => ({ createClient }))
 
-import { logPageView } from './page-view'
+import { logPageCrash, logPageView } from './page-view'
 
 describe('logPageView', () => {
   beforeEach(() => {
@@ -23,6 +23,13 @@ describe('logPageView', () => {
       p_resource_id: '/fund-in',
       p_action: 'view',
     })
+  })
+
+  it('with how long the page before it took, where that was seen; and that a page broke, as a row of its own kind', () => {
+    logPageView('/fund-in', { path: `/${'x'.repeat(400)}`, ms: 1234, first: true })
+    expect(rpc).toHaveBeenLastCalledWith('log_data_access', { p_resource_type: 'page', p_resource_id: '/fund-in', p_action: 'view', p_metadata: { before: { path: `/${'x'.repeat(299)}`, ms: 1234, first: true } } })
+    logPageCrash('/fund-in', 'TypeError')
+    expect(rpc).toHaveBeenLastCalledWith('log_data_access', { p_resource_type: 'page', p_resource_id: '/fund-in', p_action: 'crash', p_metadata: { error: 'TypeError' } })
   })
 
   it('caps the path at the column width', () => {

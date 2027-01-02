@@ -28,10 +28,10 @@ const WELL: readonly string[] = ['ok', 'skipped', 'mended']
 // ── A report ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Many times what the longest takes. */
-const MOST = 8_000
+const MOST = 20_000
 const KEY = /^[a-z][a-z0-9-]{0,39}$/
 /** An error's own name, and never its words: they carry the database's, and customers'. */
-const CODE = /^[\w-]{1,40}$/
+export const CODE = /^[\w-]{1,40}$/
 
 interface Report {
   job: string
@@ -46,10 +46,14 @@ interface Report {
   once: string[]
   /** What the steps are called, where the portal's list cannot say it: our Pages, our numbers. */
   names: Record<string, string>
+  /** What was measured of some of them, in a few words, to be shown beside. */
+  notes: Record<string, string>
   /** Those of the failed ones a phone is told of, and why: in the words it is told in. */
   ring: Record<string, string>
   /** Those that failed by silence alone, and how many hours of it are too many. */
   quiet: Record<string, number>
+  /** What it leaves out is not gone from the job: nothing is known of it (a page nobody opened), and it is as it was. */
+  same: boolean
   /** Every job there is, and its pace in minutes. */
   every: Record<string, number>
 }
@@ -64,19 +68,19 @@ function named<T>(v: unknown, most: number, good: (one: unknown) => one is T): v
 const ofSteps = <T>(v: unknown, steps: Record<string, string>, good: (one: unknown) => one is T): v is Record<string, T> =>
   v !== null && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([key, one]) => Object.hasOwn(steps, key) && good(one))
 /** They are shown, and told to a phone. */
-const someWords = (v: unknown): v is string => typeof v === 'string' && /^[^\p{Cc}\p{Cf}<>]{1,80}$/u.test(v)
+export const someWords = (v: unknown): v is string => typeof v === 'string' && /^[^\p{Cc}\p{Cf}<>]{1,80}$/u.test(v)
 
 function readReport(text: string, now: number): Report | null {
   if (text.length > MOST) return null
   try {
-    const { job, began, ms, steps, once = [], every, names = {}, ring = {}, quiet = {} } = JSON.parse(text) as Record<string, unknown>
+    const { job, began, ms, steps, once = [], every, names = {}, notes = {}, ring = {}, quiet = {}, same = false } = JSON.parse(text) as Record<string, unknown>
     // Its clock is Vercel's: a minute ahead of this one is no lie, an hour is.
     if (typeof job !== 'string' || !whole(began, now - 60 * MINUTE, now + MINUTE) || !whole(ms, 0, 60 * MINUTE)) return null
-    if (!named(steps, 60, (one): one is string => typeof one === 'string' && CODE.test(one))) return null
+    if (typeof same !== 'boolean' || !named(steps, 200, (one): one is string => typeof one === 'string' && CODE.test(one))) return null
     if (!Array.isArray(once) || !once.every((one): one is string => typeof one === 'string' && Object.hasOwn(steps, one))) return null
     if (!named(every, 40, (one): one is number => whole(one, 1, 7 * 1440)) || !Object.hasOwn(every, job)) return null
-    if (!ofSteps(names, steps, someWords) || !ofSteps(ring, steps, someWords) || !ofSteps(quiet, steps, (one): one is number => whole(one, 1, 7 * 24))) return null
-    return { job, began, ms, steps, once, every, names, ring, quiet }
+    if (!ofSteps(names, steps, someWords) || !ofSteps(notes, steps, someWords) || !ofSteps(ring, steps, someWords) || !ofSteps(quiet, steps, (one): one is number => whole(one, 1, 7 * 24))) return null
+    return { job, began, ms, steps, once, every, names, notes, ring, quiet, same }
   } catch {
     return null
   }
@@ -241,12 +245,14 @@ export async function takeReport(request: Request, env: Env, now: number): Promi
       else if (f.times >= (once ? 1 : enough(every))) open(step, f.since, now, null, f.times, how)
     }
   }
-  // A step the job no longer has.
-  for (const t of mine) if (t.step !== null && !Object.hasOwn(said.steps, t.step)) drop(t.id)
+  // A step the job no longer has; or one it says nothing of this time. That is as it was, and after a week of it nobody knows any more.
+  const gone = (step: string) => !said.same || !before[step] || said.began - before[step].last > 7 * DAY
+  for (const [step, so] of Object.entries(before)) if (!Object.hasOwn(said.steps, step) && !gone(step)) failing[step] = so
+  for (const t of mine) if (t.step !== null && !Object.hasOwn(said.steps, t.step) && gone(t.step)) drop(t.id)
 
   const links = Object.entries(said.names).map(([key, name]): Link => {
     const how = said.steps[key]!
-    return { key, name, how, well: how === 'ok' || how === 'mended' ? said.began : (linked.find((l) => l.key === key)?.well ?? null) }
+    return { key, name, how, note: said.notes[key] ?? null, well: how === 'ok' || how === 'mended' ? said.began : (linked.find((l) => l.key === key)?.well ?? null) }
   })
   writes.push(db.prepare('UPDATE jobs SET came = ?, began = ?, ms = ?, wrong = ?, failing = ?, links = ? WHERE job = ?')
     .bind(now, said.began, said.ms, Object.values(said.steps).filter((how) => !WELL.includes(how)).length, JSON.stringify(failing), JSON.stringify(links), said.job))
@@ -274,11 +280,12 @@ export interface Trouble {
   /** A phone is told of it. */
   rang: boolean
 }
-/** A step the report named itself, how it was at the last run, and when it was last seen well. */
+/** A step the report named itself, how it was at the last run and what was measured of it, and when it was last seen well. */
 export interface Link {
   key: string
   name: string
   how: string
+  note: string | null
   well: number | null
 }
 export interface JobNow {

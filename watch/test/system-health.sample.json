@@ -125,6 +125,78 @@
       "prompt": "Venture 停机：网页\n\n开始：1 Jan 2027 10:47（马来西亚时间）\n现在：10:51 好了，停了 4 分钟\n\n证据（看守每分钟问一次，只记时间、状态码和错误码）：\n- 网页：10:47 HTTP 500 FUNCTION_INVOCATION_FAILED；停之前最后一次正常 10:46（132 ms）；10:51 恢复\n- 登入、资料库：没有停\n- 新 build：停之前 1 分钟刚上线（dpl_new）\n- 网页 = GET /api/health/live\n\n原因：可能是新的 build 坏了（没有证实）\n\n请做：\n1. 先读 CLAUDE.md 和 .claude/rules/portal-wide/watch.md。自己查证原因，不要照上面的猜测直接改。\n2. 查 Vercel 的 runtime errors，和停之前最后一个 production deployment 改了什么。\n3. 是 code 的问题：开 worktree 修，加 regression test，开 PR。\n4. 要 restart、rollback、改 production 资料库或 env 之前，先停下来问我。\n\n最后用华文告诉我：真正的原因、修了什么、还要我按什么。"
     }
   ],
+  "load": {
+    "now": {
+      "at": 1798773420000,
+      "used": 70,
+      "most": 90,
+      "busy": 1,
+      "pool": 30,
+      "slowMs": 12,
+      "high": true
+    },
+    "strains": [
+      {
+        "id": 29979551,
+        "from": 1798772820000,
+        "to": null,
+        "why": [
+          "full"
+        ],
+        "worst": {
+          "used": 70,
+          "most": 90,
+          "busy": 1,
+          "pool": 30,
+          "slowMs": 12
+        },
+        "prompt": "Venture 的资料库很忙\n\n开始：1 Jan 2027 11:07（马来西亚时间）\n还没有好。先查现在怎样。\n\n证据（看守每分钟问一次 health_load()）：连接用到 78%\n\n请做：\n1. 先读 CLAUDE.md、.claude/rules/portal-wide/watch.md 和 speed.md。\n2. 查 pg_stat_activity：postgrest 的连线在跑哪一个 function、跑了多久、有没有在等 lock；再看 pg_stat_statements 和 edge_logs，那几分钟谁问得最多。\n3. xact_rollback 一直涨，就是 function 自己 raise 40001，PostgREST 无限重跑（8 Dec 2026）。\n4. 只查，不改。要停掉一条连线、改 production 资料库或 env 之前，先停下来问我。\n\n最后用华文告诉我：真正的原因、会不会再来、建议怎样做。"
+      },
+      {
+        "id": 29979535,
+        "from": 1798771860000,
+        "to": 1798772220000,
+        "why": [
+          "full",
+          "slow"
+        ],
+        "worst": {
+          "used": 35,
+          "most": 90,
+          "busy": 27,
+          "pool": 30,
+          "slowMs": 4200
+        },
+        "prompt": "Venture 的资料库很忙\n\n开始：1 Jan 2027 10:51（马来西亚时间）\n10:57 好了，忙了 6 分钟\n\n证据（看守每分钟问一次 health_load()）：连接用到 90%，最久的读取 4.2 秒\n\n请做：\n1. 先读 CLAUDE.md、.claude/rules/portal-wide/watch.md 和 speed.md。\n2. 查 pg_stat_activity：postgrest 的连线在跑哪一个 function、跑了多久、有没有在等 lock；再看 pg_stat_statements 和 edge_logs，那几分钟谁问得最多。\n3. xact_rollback 一直涨，就是 function 自己 raise 40001，PostgREST 无限重跑（8 Dec 2026）。\n4. 只查，不改。要停掉一条连线、改 production 资料库或 env 之前，先停下来问我。\n\n最后用华文告诉我：真正的原因、会不会再来、建议怎样做。"
+      }
+    ]
+  },
+  "faults": [
+    {
+      "id": 4,
+      "kind": "page",
+      "name": "Payments · /payments/[id]",
+      "code": "TypeError",
+      "from": 1798768980000,
+      "last": 1798769700000,
+      "to": null,
+      "times": 3,
+      "digest": "2718281828",
+      "build": "d6799699c"
+    },
+    {
+      "id": 1,
+      "kind": "route",
+      "name": "/t/[code]/f/[key]",
+      "code": "timeout",
+      "from": 1798591380000,
+      "last": 1798592880000,
+      "to": 1798592880000,
+      "times": 3,
+      "digest": null,
+      "build": null
+    }
+  ],
   "jobs": [
     {
       "job": "chats",
@@ -155,60 +227,70 @@
           "key": "lead-page-1000001",
           "name": "Carres · Messenger",
           "how": "no-access",
+          "note": null,
           "well": 1798768800000
         },
         {
           "key": "lead-ig-1000002",
           "name": "@carres · Instagram",
           "how": "skipped",
+          "note": null,
           "well": 1798768800000
         },
         {
           "key": "crm-form-1000003",
           "name": "The Conts · Facebook forms",
           "how": "mended",
+          "note": null,
           "well": 1798772400000
         },
         {
           "key": "crm-wa-1000004",
           "name": "The Conts · WhatsApp",
           "how": "ok",
+          "note": null,
           "well": 1798772400000
         },
         {
           "key": "from-messenger",
           "name": "Messenger · what comes in",
           "how": "ok",
+          "note": null,
           "well": 1798772400000
         },
         {
           "key": "from-whatsapp",
           "name": "WhatsApp · what comes in",
           "how": "ok",
+          "note": null,
           "well": 1798772400000
         },
         {
           "key": "orders-houzs",
           "name": "Houzs orders",
           "how": "ok",
+          "note": null,
           "well": 1798772400000
         },
         {
           "key": "orders-2990",
           "name": "2990 orders",
           "how": "quiet",
+          "note": null,
           "well": 1798768800000
         },
         {
           "key": "erp-lists",
           "name": "Products, prices, Sales Attending",
           "how": "ok",
+          "note": null,
           "well": 1798772400000
         },
         {
           "key": "pos",
           "name": "Product stories",
           "how": "ok",
+          "note": null,
           "well": 1798772400000
         }
       ],
@@ -250,6 +332,41 @@
       "late": null
     },
     {
+      "job": "pages",
+      "every": 60,
+      "came": 1798772460700,
+      "began": 1798772460000,
+      "ms": 700,
+      "wrong": 1,
+      "failing": [
+        "hr-costing-payroll-period"
+      ],
+      "links": [
+        {
+          "key": "every-page",
+          "name": "Every page",
+          "how": "ok",
+          "note": "usually 0.8 s · 1 in 10 over 2.1 s · opened 1,704 times in 24 hours",
+          "well": 1798772460000
+        },
+        {
+          "key": "hr-costing-payroll-period",
+          "name": "Payroll · /hr-costing/payroll/[period]",
+          "how": "slow",
+          "note": "usually 4.2 s · 1 in 10 over 9.8 s · opened 31 times in 24 hours",
+          "well": null
+        },
+        {
+          "key": "payments",
+          "name": "Payments · /payments",
+          "how": "ok",
+          "note": null,
+          "well": 1798772460000
+        }
+      ],
+      "late": null
+    },
+    {
       "job": "push",
       "every": 5,
       "came": 1798772940400,
@@ -273,6 +390,17 @@
     }
   ],
   "troubles": [
+    {
+      "id": 6,
+      "job": "pages",
+      "step": "hr-costing-payroll-period",
+      "from": 1798768860000,
+      "to": null,
+      "times": 2,
+      "code": "slow",
+      "name": "Payroll · /hr-costing/payroll/[period]",
+      "rang": false
+    },
     {
       "id": 5,
       "job": "connections",

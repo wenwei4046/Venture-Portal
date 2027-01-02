@@ -8,6 +8,7 @@ import { keepCustomerMedia } from '@/lib/member/crm-media-keep'
 import { parseDelivery, signatureValid, verifyHandshake } from '@/lib/whatsapp/webhook'
 import { splitDelivery } from '@/lib/leads/whatsapp'
 import { takeLeadWhatsApp, whatsAppLines } from '@/lib/leads/whatsapp-server'
+import { heard } from '@/lib/system-health/faults'
 
 /**
  * /api/whatsapp/v1/webhook — the WhatsApp Cloud API's Callback URL.
@@ -61,7 +62,9 @@ export async function GET(request: Request) {
   return new Response(outcome.challenge, { status: 200, headers: { 'Content-Type': 'text/plain' } })
 }
 
-export async function POST(request: Request) {
+export const POST = heard('/api/whatsapp/v1/webhook', receive)
+
+async function receive(request: Request): Promise<Response> {
   const appSecret = process.env.META_APP_SECRET
   if (!appSecret) return NextResponse.json({ error: 'whatsapp webhook not configured' }, { status: 503 })
 

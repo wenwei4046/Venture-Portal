@@ -22,7 +22,8 @@ const AT = (JSON.parse(SAMPLE) as { now: number }).now
 const said = readSaid(SAMPLE, AT) as Said
 const WELL: Said = {
   ...said, problems: said.problems.slice(1), places: said.places.map(p => ({ ...p, now: 'up' })),
-  jobs: said.jobs.map(j => ({ ...j, wrong: j.wrong === null ? null : 0 })), troubles: said.troubles.filter(t => t.to !== null),
+  jobs: said.jobs.map(j => ({ ...j, wrong: j.wrong === null ? null : 0, links: j.links.map(l => (l.how === 'slow' ? { ...l, how: 'ok' } : l)) })), troubles: said.troubles.filter(t => t.to !== null),
+  load: { now: { ...said.load!.now!, high: false }, strains: said.load!.strains.filter(s => s.to !== null) }, faults: said.faults.filter(f => f.to !== null),
 }
 const MIN = 60_000
 const PAGE = 'https://watch.example/status'
@@ -62,7 +63,7 @@ describe('when all is well', () => {
     expect(card('Phones that ring')).toBe('Phones that ring1If Venture stops')
     expect(screen.getByText('Nothing to fix')).toHaveAttribute('data-good', 'true')
     tab(/Status/)
-    expect(rows('Status')).toEqual(['PortalUp132 ms11:17', 'Sign-inUp132 ms11:17', 'DatabaseUp132 ms11:10', 'The watchChecking—11:17'])
+    expect(rows('Status')).toEqual(['PortalUp132 ms11:17', 'Sign-inUp132 ms11:17', 'DatabaseUp132 ms11:10', 'Database loadAt ease70 of 90 in use11:17', 'The watchChecking—11:17'])
   })
 
   // 不可以显示旧的绿色: a page left open asks nothing, so its green must go by itself.
@@ -75,7 +76,7 @@ describe('when all is well', () => {
     expect(screen.getByText('Nothing to fix at 11:17')).not.toHaveAttribute('data-good')
     expect(screen.getByText('As of 11:18')).toHaveAttribute('data-old', 'true')
     tab(/Status/)
-    expect(rows('Status')).toEqual(['PortalUnknown—11:17', 'Sign-inUnknown—11:17', 'DatabaseUnknown—11:10', 'The watchUnknown—11:17'])
+    expect(rows('Status')).toEqual(['PortalUnknown—11:17', 'Sign-inUnknown—11:17', 'DatabaseUnknown—11:10', 'Database loadUnknown—11:17', 'The watchUnknown—11:17'])
     later(60 * MIN)
     expect(m.refresh).not.toHaveBeenCalled()
   })
@@ -136,8 +137,9 @@ describe('when something is down', () => {
     const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
     show({ at, state: 'said', said })
     expect(card('Venture now')).toBe('Venture nowDownDatabase')
-    // Beside it, a Page that is cut off, orders that do not come, and a job of the portal's own that failed before it.
-    expect(screen.getByRole('tab', { name: /Problems/ })).toHaveTextContent('4')
+    // Beside it, a Page that is cut off, orders that do not come, a page that does not open and one that is slow, the database too busy
+    // before it stopped, and a job of the portal's own that failed.
+    expect(screen.getByRole('tab', { name: /Problems/ })).toHaveTextContent('7')
     const it = within(screen.getByRole('article', { name: 'Database is down' }))
     for (const words of ['Down 7 minutes', '11:11', 'Every connection to the database is taken (PGRST003)', 'Everybody. No page works, and orders and customers’ messages do not come in.']) expect(it.getByText(words)).toBeInTheDocument()
     expect(it.getByRole('link', { name: /Restart project/ })).toHaveAttribute('href', expect.stringMatching(/^https:\/\/supabase\.com\//))
@@ -182,7 +184,7 @@ describe('without an answer, it never looks well', () => {
     none('silent')
     expect(screen.getByRole('article', { name: 'No answer from the watch' })).toHaveTextContent('Last answer 11:18')
     tab(/Status/)
-    expect(rows('Status')).toEqual(['PortalUnknown——', 'Sign-inUnknown——', 'DatabaseUnknown——', 'The watchNo answer——'])
+    expect(rows('Status')).toEqual(['PortalUnknown——', 'Sign-inUnknown——', 'DatabaseUnknown——', 'Database loadUnknown——', 'The watchNo answer——'])
     tab(/History/)
     expect(rows('Stopped')).toEqual([])
     expect(screen.getAllByText('No reading').length).toBeGreaterThan(1)
@@ -204,7 +206,7 @@ describe('without an answer, it never looks well', () => {
     expect(card('Venture now')).toBe('Venture nowUnknownLast known 11:09')
     expect(screen.getByRole('article', { name: 'The watch has stopped checking' })).toHaveTextContent('Stopped 9 minutesSince11:09')
     tab(/Status/)
-    expect(rows('Status').map(r => r?.replace(/—.*$/, ''))).toEqual(['PortalUnknown', 'Sign-inUnknown', 'DatabaseUnknown', 'The watchStopped'])
+    expect(rows('Status').map(r => r?.replace(/—.*$/, ''))).toEqual(['PortalUnknown', 'Sign-inUnknown', 'DatabaseUnknown', 'Database loadUnknown', 'The watchStopped'])
     // It was asked just now, and that it has stopped is as new as that.
     expect(screen.getByText('As of 11:18')).not.toHaveAttribute('data-old')
     later(3 * MIN + 10_000)
@@ -245,7 +247,7 @@ describe('the portal’s own jobs', () => {
 
   it('Problems says which one nothing is heard of and which keeps failing, and copies a prompt of its own', async () => {
     const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
-    show(well({ jobs: WELL.jobs.map(j => (j.job === 'push' ? { ...j, late: AT - 30 * MIN } : j)), troubles: said.troubles.filter(t => t.job !== 'connections') }))
+    show(well({ jobs: WELL.jobs.map(j => (j.job === 'push' ? { ...j, late: AT - 30 * MIN } : j)), troubles: said.troubles.filter(t => !['connections', 'pages'].includes(t.job)) }))
     expect(card('Venture now')).toContain('Up')
     expect(screen.getAllByRole('article').map(a => a.getAttribute('aria-label'))).toEqual(['Phone notifications: no report', 'Messenger and Instagram chats: failing'])
     const it = within(screen.getByRole('article', { name: 'Messenger and Instagram chats: failing' }))
@@ -295,7 +297,7 @@ describe('what Venture is connected to', () => {
 
   it('Problems says which is cut off, and where to press: with a prompt only where the code may be at fault', async () => {
     const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
-    show(well({ troubles: said.troubles }))
+    show(well({ troubles: said.troubles.filter(t => t.job !== 'pages') }))
     expect(screen.getAllByRole('article').map(a => a.getAttribute('aria-label'))).toEqual(['Carres · Messenger: cut off', '2990 orders: nothing came', 'Messenger and Instagram chats: failing'])
     const it = within(screen.getByRole('article', { name: 'Carres · Messenger: cut off' }))
     for (const words of ['Last check 11:00', 'Customer Service. Nobody can answer its customers from Lead View, and what they write may not come in.']) expect(it.getByText(words)).toBeInTheDocument()
@@ -311,6 +313,53 @@ describe('what Venture is connected to', () => {
     expect(rows('Connections that failed')).toEqual(['10:00The Conts · Facebook formsAt most 1 hourMeta had stopped handing over what comes in. The portal switched that on again by itself.',
       // Looked at once an hour, it was off for as long at least.
       '06:18Product storiesAt least 2 hoursThe POS has not asked for two hours or more. It asks every 30 seconds.'])
+  })
+})
+
+describe('the database’s load, the pages, and what broke', () => {
+  const PAYROLL = 'Payroll · /hr-costing/payroll/[period]'
+  it('Status says how full the database is, and of every page together, what is wrong and the slowest how long people wait', () => {
+    show({ at, state: 'said', said })
+    tab(/Status/)
+    expect(rows('Status')[3]).toBe('Database loadToo busy70 of 90 in use11:17')
+    expect(rows('Pages')).toEqual([
+      'Every pageWellusually 0.8 s · 1 in 10 over 2.1 s · opened 1,704 times in 24 hours', `${PAYROLL}Slowusually 4.2 s · 1 in 10 over 9.8 s · opened 31 times in 24 hours`, 'Payments · /paymentsWell—',
+    ])
+  })
+
+  it('once the reading has had its time none of it is well, and without one there is nothing to show', () => {
+    show(well()).rerender(<SystemHealthView reading={well()} watchPage={PAGE} />)
+    tab(/Status/)
+    expect(rows('Pages')[1]).toContain('Well')
+    later(3 * MIN + 10_000)
+    expect(rows('Pages').every(r => r!.includes('Not known'))).toBe(true)
+  })
+  it.each([['unset', 'No reading'], ['silent', 'No reading']] as const)('%s: %s', (state, words) => {
+    show({ at, state })
+    tab(/Status/)
+    expect(within(screen.getByRole('table', { name: 'Pages' })).getByText(words)).toBeInTheDocument()
+  })
+  it('a watch that was never told of them says so', () => {
+    show(well({ jobs: WELL.jobs.filter(j => j.job !== 'pages') }))
+    tab(/Status/)
+    expect(within(screen.getByRole('table', { name: 'Pages' })).getByText('Not counted yet')).toBeInTheDocument()
+  })
+
+  it('Problems has a card with a prompt for each: a database that is too busy, a page that does not open, one that is slow', async () => {
+    const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+    show(well({ troubles: said.troubles.filter(t => t.job === 'pages'), load: said.load, faults: said.faults }))
+    const titles = ['Payments · /payments/[id]: does not open', 'Database is too busy', `${PAYROLL}: slow`]
+    expect(screen.getAllByRole('article').map(a => a.getAttribute('aria-label'))).toEqual(titles)
+    for (const name of titles) await act(async () => { fireEvent.click(within(screen.getByRole('article', { name })).getByRole('button', { name: 'Copy prompt' })) })
+    expect(copied.mock.calls.map(([text]) => text.split('\n')[0].replace(/：.*$/, ''))).toEqual(['Venture 有一页打不开', 'Venture 的资料库很忙', 'Venture 有一页很慢'])
+  })
+
+  it('History says when each was before, and for how long', () => {
+    show(well({ troubles: [{ ...said.troubles.find(t => t.job === 'pages')!, to: AT - 18 * MIN }] }))
+    tab(/History/)
+    expect(rows('Database too busy')).toEqual(['10:51Database6 minutesIt was answering 27 of the 30 questions the portal can ask at once. Its longest read took 4.2 seconds.'])
+    expect(rows('Broke on the server')).toEqual(['30 Dec 2026, 08:43/t/[code]/f/[key]25 minutesIt failed: At least 3 times: what it asked did not answer in time'])
+    expect(rows('Pages slow, or broke in the browser')).toEqual([expect.stringMatching(/^10:01Payroll · \/hr-costing\/payroll\/\[period\]At least 59 minutesMore than half/)])
   })
 })
 

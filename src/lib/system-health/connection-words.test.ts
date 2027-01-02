@@ -30,7 +30,7 @@ describe('the list of what Venture is connected to', () => {
   })
 
   it('the watch is told of it beside every job of vercel.json, and it is none of those', () => {
-    expect(EVERY).toEqual({ ...PACES, connections: 60 })
+    expect(EVERY).toEqual({ ...PACES, connections: 60, pages: 60 })
     expect(Object.keys(JOBS)).not.toContain(CONNECTIONS)
   })
 
@@ -151,9 +151,13 @@ describe('a connection that is wrong', () => {
     expect(jobHistory([cut('pos', 'quiet', { to: at })])).toEqual([])
   })
 
+  // All there can be, in its order (to-fix.ts).
   it('comes after what is down; what customers cannot reach us through before the watch itself, the rest after it', () => {
     const order = toFix({ at, state: 'said', said: { ...said, watch: { ...said.watch, phones: 0 } } }, null, '').map(f => f.title)
-    expect(order).toEqual(['Database is down', 'Carres · Messenger: cut off', 'No phone would ring', '2990 orders: nothing came', 'Messenger and Instagram chats: failing'])
+    expect(order).toEqual([
+      'Database is down', 'Carres · Messenger: cut off', 'Payments · /payments/[id]: does not open', 'Database is too busy', 'No phone would ring', '2990 orders: nothing came',
+      'Payroll · /hr-costing/payroll/[period]: slow', 'Messenger and Instagram chats: failing',
+    ])
   })
 
   it('the hourly look that says nothing is told by itself, unless the hourly work says nothing either', () => {
@@ -168,7 +172,7 @@ describe('a connection that is wrong', () => {
 })
 
 describe('how each is now', () => {
-  const links = (how: string, key = 'crm-page-1000003'): Link[] => [{ key, name: 'The Conts · Messenger', how }]
+  const links = (how: string, key = 'crm-page-1000003'): Link[] => [{ key, name: 'The Conts · Messenger', how, note: null }]
   const state = (list: Link[], troubles: Trouble[] = [], over: Partial<JobNow> = {}, known = true) => connectionRows({ ...said, jobs: jobs({ links: list, ...over }), troubles }, known, at).find(r => r.key === list[0].key)?.state
   it('well by this hour’s answer alone: without one it is not known, whatever it was', () => {
     expect([state(links('ok')), state(links('mended')), state(links('skipped')), state(links('ok'), [], {}, false)]).toEqual(['well', 'well', 'unknown', 'unknown'])

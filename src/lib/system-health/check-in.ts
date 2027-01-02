@@ -5,7 +5,8 @@ import { JOBS, type JobKey, type JobStep, type StepKey } from './job-list'
 
 /**
  * A job says to the watch outside Venture that it ran, and how each of its steps went (`.claude/rules/portal-wide/system-health.md` ›
- * THE JOBS SAY THAT THEY RAN). The crons of vercel.json, and the hourly look at what Venture is connected to (connections.ts). Nothing else.
+ * THE JOBS SAY THAT THEY RAN): the crons of vercel.json, and the two hourly looks (connections.ts, pages.ts). The same way goes what the
+ * server could not finish (faults.ts). Nothing else.
  *
  * The job comes first: it does what it did, in its order, and answers what it answered. Said at its end, two seconds at the most and a
  * second try within them, and whatever becomes of that is nobody's trouble: nothing thrown, nothing asked of the database.
@@ -36,7 +37,7 @@ export interface Run<J extends JobKey> {
   done(): Promise<void>
 }
 
-/** What the watch takes (watch/src/jobs.ts › Report). The last three are the connections' alone. */
+/** What the watch takes (watch/src/jobs.ts › Report). What is optional the hourly looks have alone (connections.ts, pages.ts). */
 export interface Report {
   job: string
   began: number
@@ -44,21 +45,26 @@ export interface Report {
   steps: Record<string, string>
   once: string[]
   names?: Record<string, string>
+  notes?: Record<string, string>
   ring?: Record<string, string>
   quiet?: Record<string, number>
+  /** What it leaves out is not gone: it is as it was. */
+  same?: true
 }
 
+export const hand = (said: Report): Promise<void> => send('jobs', { ...said, every: EVERY })
+
 /** Said, or not: two seconds, and nothing of it is thrown. */
-export async function hand(said: Report): Promise<void> {
+export async function send(what: 'jobs' | 'faults', said: object): Promise<void> {
   const open = door()
   if (!open) return
   const until = Date.now() + TIMEOUT_MS
   const signal = AbortSignal.timeout(TIMEOUT_MS)
-  const report = JSON.stringify({ ...said, every: EVERY })
+  const report = JSON.stringify(said)
   // Once more where the way there broke: an hourly job is late once one report of its is lost. The watch knows a run by when it began.
   for (const last of [false, true]) {
     try {
-      const res = await fetch(`${open.feed}/jobs`, {
+      const res = await fetch(`${open.feed}/${what}`, {
         method: 'POST',
         headers: { ...open.key, 'Content-Type': 'application/json' },
         body: report,

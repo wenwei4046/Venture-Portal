@@ -44,11 +44,13 @@ export interface Problem {
   /** In Chinese, as the watch's own page copies it. */
   prompt: string
 }
-/** A step that named itself, and how it was at the last run: what Venture is connected to (connection-list.ts). */
+/** A step that named itself, and how it was at the last run: what Venture is connected to (connection-list.ts), and its pages (page-list.ts). */
 export interface Link {
   key: string
   name: string
   how: string
+  /** What was measured of it, in a few words. */
+  note: string | null
 }
 /** One of the portal's own jobs on a clock, as it last said that it ran. What its key means: job-list.ts. */
 export interface JobNow {
@@ -80,6 +82,42 @@ export interface Trouble {
   /** A phone is told of it. */
   rang: boolean
 }
+/** How hard the database worked. */
+export interface Load {
+  /** Connections held, of as many as it takes. */
+  used: number
+  most: number
+  /** Questions being answered, of as many at once as the portal and the apps can have. */
+  busy: number
+  pool: number
+  /** How long the longest of them had taken. */
+  slowMs: number
+}
+/** Too much for too long. `to` null: it goes on. */
+export interface Strain {
+  id: number
+  from: number
+  to: number | null
+  why: ('full' | 'slow')[]
+  worst: Load
+  prompt: string
+}
+/** What the server could not finish, again and again. `to` null: it goes on. */
+export interface Fault {
+  id: number
+  kind: 'page' | 'route' | 'action'
+  /** Its tab, and its pattern. */
+  name: string
+  code: string
+  from: number
+  last: number
+  to: number | null
+  times: number
+  /** The number its page showed, and Vercel's log has it under. */
+  digest: string | null
+  /** The commit that was live the first time. */
+  build: string | null
+}
 export interface Said {
   watch: { quiet: boolean; looked: number | null; phones: number }
   places: { place: Place; now: 'up' | 'missed' | 'down' | 'unknown'; lastUp: number | null; ms: number | null }[]
@@ -90,6 +128,9 @@ export interface Said {
   problems: Problem[]
   jobs: JobNow[]
   troubles: Trouble[]
+  /** Null: the watch does not say. `now` null: it has no look of the last minutes; `high`: that one was too much, and may be a moment's. */
+  load: { now: (Load & { at: number; high: boolean }) | null; strains: Strain[] } | null
+  faults: Fault[]
 }
 
 /** `at`: when it was asked. Without an answer: no key here yet, the key not taken, or nothing that is one. */
@@ -153,7 +194,7 @@ const code = (v: unknown): string => (/^[\w-]{1,40}$/.test(text(v)) ? text(v) : 
 const called = (v: unknown): string => (/^[^\p{Cc}\p{Cf}<>]{1,80}$/u.test(text(v)) ? text(v) : no())
 const linked = (v: unknown): Link => {
   const l = its(v)
-  return { key: text(l.key), name: called(l.name), how: code(l.how) }
+  return { key: text(l.key), name: called(l.name), how: code(l.how), note: or(called)(l.note ?? null) }
 }
 const job = (v: unknown): JobNow => {
   const j = its(v)
@@ -166,6 +207,27 @@ const job = (v: unknown): JobNow => {
 const trouble = (v: unknown): Trouble => {
   const t = its(v)
   return { id: num(t.id), job: text(t.job), step: or(text)(t.step), from: num(t.from), to: or(num)(t.to), times: or(num)(t.times), code: or(code)(t.code), name: or(called)(t.name ?? null), rang: yes(t.rang ?? false) }
+}
+
+const worked = (v: unknown): Load => {
+  const l = its(v)
+  return { used: num(l.used), most: num(l.most), busy: num(l.busy), pool: num(l.pool), slowMs: num(l.slowMs) }
+}
+const strain = (v: unknown): Strain => {
+  const s = its(v)
+  return { id: num(s.id), from: num(s.from), to: or(num)(s.to), why: list(among(['full', 'slow'] as const))(s.why), worst: worked(s.worst), prompt: text(s.prompt) }
+}
+const load = (v: unknown): NonNullable<Said['load']> => {
+  const l = its(v)
+  return { now: l.now === null ? null : { ...worked(l.now), at: num(its(l.now).at), high: yes(its(l.now).high) }, strains: list(strain)(l.strains) }
+}
+
+const fault = (v: unknown): Fault => {
+  const f = its(v)
+  return {
+    id: num(f.id), kind: among(['page', 'route', 'action'] as const)(f.kind), name: called(f.name), code: code(f.code), from: num(f.from), last: num(f.last), to: or(num)(f.to),
+    times: num(f.times), digest: or(code)(f.digest), build: or(code)(f.build),
+  }
 }
 
 /** The watch's answer, or null where it is not one — or is a copy somebody kept on the way, from longer ago than a reading is good for. */
@@ -190,6 +252,8 @@ export function readSaid(body: string, at: number): Said | null {
       // A watch put back to what it was before it knew of the jobs still says how Venture is.
       jobs: list(job)(said.jobs ?? []),
       troubles: list(trouble)(said.troubles ?? []),
+      load: or(load)(said.load ?? null),
+      faults: list(fault)(said.faults ?? []),
     }
   } catch {
     return null

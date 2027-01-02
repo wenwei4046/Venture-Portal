@@ -28,6 +28,7 @@ export interface ActivityLine {
 
 const VERBS: Record<string, string> = {
   view: 'Opened',
+  crash: 'Error on',
   export: 'Exported',
   print: 'Printed',
   download: 'Downloaded',

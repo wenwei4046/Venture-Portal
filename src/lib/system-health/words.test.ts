@@ -7,8 +7,8 @@ import { affects, evidence, knownTo, names, span, stamp } from './words'
 
 const SAMPLE = readFileSync(resolve(process.cwd(), 'watch/test/system-health.sample.json'), 'utf8')
 const at = (JSON.parse(SAMPLE) as { now: number }).now
-/** Without the portal's own jobs: theirs is job-words.test.ts. */
-const said: Said = { ...(readSaid(SAMPLE, at) as Said), jobs: [], troubles: [] }
+/** What is down alone: of the rest each has a test of its own (job-words, connection-words, page-words, load-words, fault-words). */
+const said: Said = { ...(readSaid(SAMPLE, at) as Said), jobs: [], troubles: [], load: null, faults: [] }
 const MIN = 60_000
 const PAGE = 'https://watch.example/status'
 const reading = (over: Partial<Said> = {}): Reading => ({ at, state: 'said', said: { ...said, ...over } })

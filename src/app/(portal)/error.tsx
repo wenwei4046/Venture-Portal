@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect } from 'react'
 import Link from 'next/link'
+import { usePageCrash } from '@/lib/use-page-crash'
 
 interface Props {
   error: Error & { digest?: string }
@@ -9,10 +9,7 @@ interface Props {
 }
 
 export default function PortalError({ error, reset }: Props) {
-  useEffect(() => {
-    // Log to console for dev — in production this would flow to telemetry.
-    console.error('[portal error boundary]', error)
-  }, [error])
+  usePageCrash(error)
 
   return (
     <div className="py-20 max-w-xl">

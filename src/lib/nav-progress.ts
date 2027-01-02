@@ -30,12 +30,14 @@ let skeletons = 0
 // When the last navigation began and a skeleton last came on screen (performance.now()) — what tells a page
 // answered from the router's memory from one the server just rendered (lib/route-freshen.ts).
 let startedAt: number | null = null
+let startedFor: string | null = null
 let skeletonAt: number | null = null
 const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
 
 /** A client navigation has begun. Called from instrumentation-client. */
 export function navigationStarted(to?: NavStart): void {
   startedAt = clock()
+  startedFor = to?.url ?? null
   for (const listener of startListeners) {
     try {
       listener(to)
@@ -59,9 +61,9 @@ export function skeletonShown(): void {
   notifySkeletons()
 }
 
-/** When the last client navigation began, and when a route skeleton last came on screen. */
-export function navigationTimes(): { startedAt: number | null; skeletonAt: number | null } {
-  return { startedAt, skeletonAt }
+/** When the last client navigation began and where it led, and when a route skeleton last came on screen. */
+export function navigationTimes(): { startedAt: number | null; startedFor: string | null; skeletonAt: number | null } {
+  return { startedAt, startedFor, skeletonAt }
 }
 
 export function skeletonHidden(): void {

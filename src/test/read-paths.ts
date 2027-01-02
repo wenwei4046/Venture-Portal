@@ -80,6 +80,9 @@ export const GUARDS: Readonly<Record<string, Gate>> = {
     { wants: ['service_role'], text: 'every read goes through the hourly cron’s adminClient() — no session' },
   'src/lib/system-health/connections.ts#whoSends':
     { wants: ['service_role'], text: 'every read goes through the hourly cron’s adminClient() — no session' },
+  // …and how long the pages took to open (lib/system-health/pages.ts): of each row the page's pattern and its time, nobody's name.
+  'src/lib/system-health/pages.ts#openedSince':
+    { wants: ['service_role'], text: 'every read goes through the hourly cron’s adminClient() — no session' },
 }
 
 /**

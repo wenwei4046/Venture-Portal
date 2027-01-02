@@ -58,7 +58,7 @@ describe('a connection', () => {
     const { jobs, troubles } = await told((report.began - T0) / MIN + 1)
     expect(jobs.find((j) => j.job === 'connections')!.links).toEqual(Object.entries(report.names).map(([key, name]) => {
       const how = (report.steps as Record<string, string>)[key]
-      return { key, name, how, well: how === 'ok' ? report.began : null }
+      return { key, name, how, note: null, well: how === 'ok' ? report.began : null }
     }))
     expect(troubles.filter((t) => t.rang).map((t) => t.step).sort()).toEqual(Object.keys(report.ring).sort())
   })
@@ -78,7 +78,7 @@ describe('a connection', () => {
     await look(0, { [CHATS]: 'no-access' })
     await look(60, {}, {}, { [PAGE]: 'Carres KL · Messenger' })
     const { jobs, troubles } = await told(61)
-    expect(jobs[0]!.links).toEqual([{ key: PAGE, name: 'Carres KL · Messenger', how: 'ok', well: at(60) }])
+    expect(jobs[0]!.links).toEqual([{ key: PAGE, name: 'Carres KL · Messenger', how: 'ok', note: null, well: at(60) }])
     expect(troubles).toMatchObject([{ name: 'The Conts · Messenger', to: at(60, 2000) }])
   })
 

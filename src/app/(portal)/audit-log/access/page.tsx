@@ -120,7 +120,7 @@ export default async function AuditAccessPage({ searchParams }: Props) {
                     {log.action}
                   </td>
                   <td className="font-mono text-[11px] text-graphite max-w-[200px] truncate m-hide" data-label="Details">
-                    {log.metadata && Object.keys(log.metadata as object).length > 0
+                    {log.resource_type !== 'page' && log.metadata && Object.keys(log.metadata as object).length > 0
                       ? JSON.stringify(log.metadata)
                       : '—'}
                   </td>

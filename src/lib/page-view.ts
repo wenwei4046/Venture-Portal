@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client'
+import type { PageTime } from '@/lib/page-time'
 
 /**
  * Record that somebody opened a page — one access_log row per navigation, so a
@@ -19,8 +20,19 @@ import { createClient } from '@/lib/supabase/client'
  *
  * Fire-and-forget and silent on failure: an audit trail that broke navigation
  * would be worse than a gap in it. Without a session the RPC writes nothing.
+ *
+ * `before`: how long the page before this one took to open (2027-01-02, lib/page-time.ts), for System Health.
  */
-export function logPageView(pathname: string): void {
+export function logPageView(pathname: string, before: PageTime | null = null): void {
+  write(pathname, 'view', before && { before: { ...before, path: before.path.slice(0, 300) } })
+}
+
+/** …and that one broke off in the browser; `error`: what it is called, never what it says. */
+export function logPageCrash(pathname: string, error: string): void {
+  write(pathname, 'crash', { error })
+}
+
+function write(pathname: string, action: 'view' | 'crash', metadata: { before: Record<keyof PageTime, string | number | boolean> } | { error: string } | null): void {
   if (typeof pathname !== 'string' || !pathname.startsWith('/')) return
 
   try {
@@ -28,7 +40,8 @@ export function logPageView(pathname: string): void {
       .rpc('log_data_access', {
         p_resource_type: 'page',
         p_resource_id: pathname.slice(0, 300),
-        p_action: 'view',
+        p_action: action,
+        ...(metadata ? { p_metadata: metadata } : {}),
       })
       .then(
         () => undefined,

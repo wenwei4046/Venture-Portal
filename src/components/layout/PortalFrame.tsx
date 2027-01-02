@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import type { User } from '@/types'
 import { dropSelectionsForPath } from '@/lib/selection-store'
+import { takePageTime, timePage } from '@/lib/page-time'
 import { logPageView } from '@/lib/page-view'
 import { isSheetRoute } from '@/lib/sheet-routes'
 import { isFinanceDetailRoute, isFinanceShell, isFinanceView, isPrincipalView } from '@/lib/finance-view'
@@ -131,7 +132,8 @@ export default function PortalFrame({
   useEffect(() => {
     if (!pathname || loggedPath.current === pathname) return
     loggedPath.current = pathname
-    void logPageView(pathname)
+    logPageView(pathname, takePageTime())
+    return timePage(pathname)
   }, [pathname])
 
   // View-as switched in another tab → this shell is drawn in the old view.
