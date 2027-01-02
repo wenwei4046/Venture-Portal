@@ -316,3 +316,19 @@
 .tmPickTag { flex: none; font-size: 12px; color: rgb(var(--lv-fg-4)); }
 .tmPickPlus { flex: none; display: flex; color: rgb(var(--lv-accent)); }
 .tmPickNone { padding: 24px 10px; font-size: 13px; color: rgb(var(--lv-fg-4)); }
+
+/* Settings › Voice notes (2027-01-02, mig 20270109100000) */
+.voRow { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 10px; border-bottom: 1px solid rgb(var(--lv-line-2)); }
+.voHead { max-width: 100%; display: flex; align-items: baseline; gap: 8px; }
+.voName { min-width: 0; font-size: 14px; font-weight: 500; color: rgb(var(--lv-fg)); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.voName:hover { color: rgb(var(--lv-accent)); }
+.voBubble { max-width: 100%; box-sizing: border-box; padding: 4px 12px 4px 4px; border: 1px solid rgb(var(--lv-line)); border-radius: 14px; background: rgb(var(--lv-surface)); }
+.voBubble[data-ours] { background: rgb(var(--lv-sel)); border-color: rgb(var(--lv-sel-edge)); }
+.voField { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: rgb(var(--lv-fg-2)); }
+.voMoney { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 1px solid rgb(var(--lv-line)); border-radius: 8px; font-size: 13px; color: rgb(var(--lv-fg-3)); }
+.voMoney:focus-within { border-color: rgb(var(--lv-focus-line)); }
+.voMoney[data-bad] { border-color: rgb(var(--lv-accent)); }
+.voMoney input { width: 64px; padding: 0; border: none; outline: none; background: transparent; font-family: inherit; font-size: 14px; font-variant-numeric: tabular-nums; text-align: right; color: rgb(var(--lv-fg)); }
+.voSpent { display: flex; align-items: center; gap: 10px; padding: 6px 0 4px; font-size: 12px; font-variant-numeric: tabular-nums; color: rgb(var(--lv-fg-3)); }
+.voBar { flex: 1; height: 4px; border-radius: 99px; overflow: hidden; background: rgb(var(--lv-page)); }
+.voBar > span { display: block; height: 100%; border-radius: 99px; background: rgb(var(--lv-pos)); }

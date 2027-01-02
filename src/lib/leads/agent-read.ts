@@ -4,6 +4,7 @@ import type { KnowledgeCard } from './ai'
 import { agentCards, answersPrompt, settingsOf, settingsPrompt, type AgentMore } from './agent'
 import { memoryCards, memoryOf, orderedPrompt, type AgentMemory } from './agent-memory'
 import { forBrand, isLive, type LeadInfo } from './info'
+import { saidIn, type VoiceWords } from './voice/for-ai'
 
 type Read<T> = { ok: true; data: T } | { ok: false }
 
@@ -15,7 +16,7 @@ async function read<T>(client: SupabaseClient, fn: string, args: Record<string, 
 /** What Try it hands in from the page as it stands (saved or not). */
 export type AgentOverride = Pick<AgentMore, 'settings' | 'answers' | 'playbook'> & Partial<Pick<AgentMemory, 'memory'>>
 
-type Earlier = Array<{ brand: string; channel: string; lastAt: string; messages: Array<{ in: boolean; body: string }> }>
+type Earlier = Array<{ brand: string; channel: string; lastAt: string; messages: Array<{ in: boolean; body: string; voice?: VoiceWords | null }> }>
 
 /**
  * What a brand's agent reads the old way — the Inbox's AI draft, the AI answering by itself, and the Test chat where the
@@ -42,7 +43,7 @@ export async function agentMore(client: SupabaseClient, brandId: string, today: 
     ? info.data.cards.filter(c => isLive(c, today) && forBrand(c, brandId) && /promo/i.test(info.data.cats.find(k => k.id === c.catId)?.label ?? ''))
     : []
   const earlierText = earlier.ok && earlier.data.length
-    ? earlier.data.map(e => `<earlier brand="${e.brand}" channel="${e.channel}" last="${e.lastAt.slice(0, 10)}">\n${e.messages.map(x => `[${x.in ? 'Customer' : 'Us'}] ${x.body}`).join('\n')}\n</earlier>`).join('\n')
+    ? earlier.data.map(e => `<earlier brand="${e.brand}" channel="${e.channel}" last="${e.lastAt.slice(0, 10)}">\n${e.messages.map(x => `[${x.in ? 'Customer' : 'Us'}] ${saidIn({ direction: x.in ? 'in' : 'out', ...x })}`).join('\n')}\n</earlier>`).join('\n')
     : ''
   const memCards = memoryCards(mem.memory).filter(c => {
     const line = mem.memory.find(x => `mem-${x.id}` === c.id)

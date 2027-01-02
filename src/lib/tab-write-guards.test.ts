@@ -35,6 +35,8 @@ const NOT_GUARDED: Readonly<Record<string, string>> = {
   lead_exam: 'a read: the exam’s questions, one exam or one reply, for Lead View · Manage alone',
   lead_exam_question: 'asks the page in its own body (PERFORM tab_write_guard(ARRAY[\'/leads/ai\'], …), mig 20270103070000), made with it in one file',
   lead_exam_run: 'asks the page in its own body (as lead_exam_question does): begun, its marks kept, one changed by a person',
+  lead_voice: 'a read: the voice notes’ limits, what was spent and the latest with their words, for Lead View · Manage alone',
+  lead_save_voice: 'asks the page in its own body (PERFORM tab_write_guard(ARRAY[\'/leads/settings\'], …), mig 20270109100000), made with it in one file',
   lead_set_ad_products: 'asks the page in its own body (PERFORM tab_write_guard(ARRAY[\'/leads/settings\'], …), mig 20270102234000), made with it in one file',
   lead_comment_to_chat: 'asks the page in its own body (as lead_reply_sent does) — what follows a reply that went: its chat becomes the Messenger chat it reached',
   lead_reply_target:'a read: the reply just saved, for Meta to send — its write (lead_reply) and its answer (lead_reply_sent) ask the page',

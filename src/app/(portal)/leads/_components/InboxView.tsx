@@ -31,7 +31,9 @@ import { VOICE_OURS, VOICE_THEIRS } from './voice-palette'
 import { confirmText, withTelling, writesChinese, type Telling } from '@/lib/bookings/model'
 import { countOf, rowsToCount, type InboxGroup, type InboxTotals, type OlderFilter } from '@/lib/leads/inbox-totals'
 import { useOlderChats } from '@/lib/leads/use-older-chats'
+import { useVoiceWords } from '@/lib/leads/use-voice-words'
 import OlderChats from '@/components/leads/OlderChats'
+import VoiceWords from '@/components/leads/VoiceWords'
 import { outletCounts, passesOutlet, type LeadOutlet, type OutletFilter } from '@/lib/leads/outlets'
 import { REPLIERS, adGroupMenu, adGroupOf, replierOf, type Replier } from '@/lib/leads/inbox-filters'
 import { previewReplies, previewScope, previewSees, stopped, type TeamMember } from '@/lib/leads/team'
@@ -273,6 +275,7 @@ export default function InboxView({
   // 20261102260000 — a moment after the last of a burst), every 15 s as a fallback while this tab is in view, and at
   // once when it comes back.
   const router = useRouter()
+  const onWords = useVoiceWords(selected, load)
   useEffect(() => {
     const fresh = () => { if (document.visibilityState === 'visible') router.refresh() }
     const timer = window.setInterval(fresh, LIST_REFRESH_MS)
@@ -285,7 +288,7 @@ export default function InboxView({
     // A private channel joins with the session's own token: Realtime asks realtime.messages' policy who may listen.
     void db.realtime.setAuth().catch(() => undefined).then(() => {
       if (gone) return
-      channel = db.channel('leads:inbox', { config: { private: true } }).on('broadcast', { event: 'message' }, ping).subscribe()
+      channel = db.channel('leads:inbox', { config: { private: true } }).on('broadcast', { event: 'message' }, ping).on('broadcast', { event: 'words' }, onWords).subscribe()
     })
     return () => {
       gone = true
@@ -294,7 +297,7 @@ export default function InboxView({
       document.removeEventListener('visibilitychange', fresh)
       if (channel) void db.removeChannel(channel)
     }
-  }, [router])
+  }, [router, onWords])
   // On WhatsApp also what the customer did without writing: read it, received it, reacted; or a message Meta refused later.
   const open = contacts.find(c => c.id === selected)
   const lastAt = open && (open.channel === 'whatsapp' ? [open.lastAt, open.updatedAt, open.deliveredAt, open.readAt].join('|') : open.lastAt)
@@ -658,8 +661,9 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
     if (!missing.length) return
     void leadMediaLinks(missing).then(r => { if (r.ok) setLinks(l => ({ ...l, ...r.data })) })
   }, [paths, links])
-  // Auto-scroll to the newest message whenever the messages change (README §4.5).
-  useEffect(() => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight }, [count])
+  // Auto-scroll to the newest message whenever the messages change (README §4.5), or its voice note has its words.
+  const spoken = thread?.messages.at(-1)?.voice?.words
+  useEffect(() => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight }, [count, spoken])
   // The reply box grows with its words, as the pill does.
   useEffect(() => {
     const box = replyBox.current
@@ -1134,7 +1138,7 @@ function MessageMedia({ m, link }: { m: LeadMessage; link: string | undefined })
   // The CRM's voice note (handoff v3 § 1): one plays at a time (one-audio), Lead View's bubble and colours.
   if (kind === 'audio') {
     const out = m.direction !== 'in'
-    return <div className={s.voice}><VoiceNote src={link} palette={out ? VOICE_OURS : VOICE_THEIRS} onError={() => setGone(true)} /></div>
+    return <div className={s.voice}><VoiceNote src={link} palette={out ? VOICE_OURS : VOICE_THEIRS} onError={() => setGone(true)} /><VoiceWords voice={m.voice} /></div>
   }
   return <a className={s.mediaFile} href={link} target="_blank" rel="noopener noreferrer"><LeadIcon name="paperclip" size={14} />{mediaFileName(m)}</a>
 }
