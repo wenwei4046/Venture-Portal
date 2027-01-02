@@ -3204,6 +3204,9 @@ await db.exec(`
   await q(`insert into public.permission_template_tabs values ($1, 'lead.leads', 'view'), ($1, 'lead.leads', 'edit'), ($3, 'lead.leads', 'view'), ($3, 'lead.leads', 'edit'), ($3, 'lead.settings', 'view'), ($3, 'lead.settings', 'edit'), ($2, 'lead.ai', 'view')`, [id(901), id(902), id(903)])
   await db.exec(sql)
   await db.exec(sql)
+  const keeps = (await readFile(new URL('../../supabase/migrations/20270106100100_lead_bookings_no_show_keeps_its_place.sql', import.meta.url), 'utf8')).replace(/\r\n/g, '\n')
+  await db.exec(keeps)
+  await db.exec(keeps)
   check(await q(`select template_id t, string_agg(action, ',' order by action) a from public.permission_template_tabs where tab_id = 'lead.calendar' group by 1 order by 1`), [{ t: id(901), a: 'create,view' }, { t: id(903), a: 'create,edit,view' }], 'whoever has Leads has the Calendar and books; whoever has Settings sets its hours; nobody else')
   check((await q(`select version from public.permission_templates where id = any($1) order by id`, [[id(901), id(902), id(903)]])).map(t => t.version), [5, 7, 2], '…an editor left open on that title saves over nothing, once')
   check((await q(`select string_agg(tab_id || '.' || action || '=' || cell, ' ' order by action) c from public.permission_tab_cells where tab_id = 'lead.calendar'`))[0].c, 'lead.calendar.create=leads.edit lead.calendar.edit=leads.manage lead.calendar.view=leads.view', 'its boxes')
@@ -3300,6 +3303,18 @@ await db.exec(`
   await set({ minutes: 90 })
   await nobook(at(1, '14:00'), { name: 'Ninety' }, /is full/, 'the five of two o’clock fill the hour and a half from two')
   await set({})
+
+  // An hour of five, and one of them did not come: no sixth is let in, so taking it back leaves five.
+  {
+    const hour = []
+    for (let i = 0; i < 5; i++) hour.push((await book(at(5, '18:00'), { name: 'Hour ' + i })).id)
+    await q(`update public.lead_bookings set state = 'no_show' where id = $1`, [hour[0]])
+    await nobook(at(5, '18:00'), { name: 'A sixth' }, /is full/, 'a no-show keeps its place')
+    check([(await places()).find(p => p.id === 'PJ').taken[`${day(5)}T18:00`], (await say(hour[0], 'booked')).state], [5, 'booked'], '…and is taken back into it')
+    await say(hour[1], 'cancelled')
+    check((await book(at(5, '18:00'), { name: 'In its place' })).state, 'booked', 'a cancelled one gives it away')
+    await refuses('select public.lead_booking_say($1, $2)', [hour[1], 'booked'], /is full/, 'and is not taken back once it is gone')
+  }
 
   // ── What became of it ──
   await refuses('select public.lead_booking_say($1, $2)', [key, 'came'], /That day has not begun/, 'nobody came tomorrow')

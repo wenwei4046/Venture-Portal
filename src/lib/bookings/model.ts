@@ -135,8 +135,8 @@ export const stepped = (view: CalendarView, day: string, by: 1 | -1): string =>
 
 /** To come, or not yet said to have come. */
 export const isLive = (b: Pick<Booking, 'state'>): boolean => b.state === 'booked' || b.state === 'confirmed' || b.state === 'moved'
-/** Takes one of an hour's places. */
-export const holds = (b: Pick<Booking, 'state'>): boolean => b.state !== 'cancelled' && b.state !== 'no_show'
+/** Takes one of an hour's places: whoever did not come too, or taking that back would make a sixth of five. */
+export const holds = (b: Pick<Booking, 'state'>): boolean => b.state !== 'cancelled'
 export const isOver = (b: Pick<Booking, 'start' | 'minutes'>, now: number): boolean => Date.parse(b.start) + b.minutes * 60_000 <= now
 /** The visit a chat has ahead of it: no second one is booked beside it. */
 export const isComing = (b: Booking | null | undefined, now: number): b is Booking => !!b && isLive(b) && !isOver(b, now)
