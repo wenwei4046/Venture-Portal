@@ -422,7 +422,10 @@ call. The rules of the page: `../hr/rooms.md`.
 argument, no table — it asks nothing because it gives nothing away but the time.
 The watch outside Venture calls it every minute with the publishable key
 (`watch.md`); in `INVOKER_READS` with no table,
-`tests/member-sql/validate-health-ping.mjs`.
+`tests/member-sql/validate-health-ping.mjs`. **`health_load(p_key)` (2027-01-02, mig
+`20270103140000`)** is anon's alone, by name, and DEFINER, for it counts other
+sessions: it asks its caller for a key of its own first (the watch's; the function holds
+the SHA-256) and answers six numbers. `validate-health-load.mjs`.
 
 **…AND THE SHOWROOMS' LINK PUTS A RECORDING (2027-01-01, mig
 `20270102180000`).** Three more by name, for the showrooms' visit link (its

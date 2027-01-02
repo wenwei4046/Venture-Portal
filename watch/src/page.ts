@@ -1,6 +1,7 @@
 import { causesOf, causeWords } from './cause'
 import type { Env } from './env'
 import { html, Html } from './html'
+import { loadPrompt, loadWords, readLoad, worstWords, type Strain } from './load'
 import { codeOf, unseal } from './phone'
 import { NAME, PLACES, names, type Place } from './places'
 import { beside, isSeen, partsDown, placesOf, stillDown, type Problem } from './problem'
@@ -107,6 +108,15 @@ function details(problem: Problem, all: Problem[], sends: SendRow[], env: Env, n
 <textarea id="${id}" readonly hidden aria-label="Prompt">${promptOf(problem, causes, now, looked, also)}</textarea>`
 }
 
+/** A time the database had too much to do: a warning, with nothing to press but Copy prompt. */
+function strainDetails(s: Strain, now: number): Html {
+  const id = `load-${s.id}`
+  return html`
+<dl><dt>开始</dt><dd>${day(s.started_at)} ${clock(s.started_at)}</dd><dt>证据</dt><dd>${worstWords(s)}</dd><dt>通知</dt><dd>${s.told_at === null ? '没有送到' : `${stamp(s.told_at, now)} 送到`}</dd></dl>
+<div class="acts"><button type="button" data-copy="${id}">Copy prompt</button></div>
+<textarea id="${id}" readonly hidden aria-label="Prompt">${loadPrompt(s, now)}</textarea>`
+}
+
 function phoneRow(phone: PhoneRow, test: Tested | undefined, now: number): Html {
   const tested = !test || test.ok === null ? '' : test.ok ? ` · 测试 ${stamp(test.made_at, now)} 送到${test.seen_at === null ? '' : `，${stamp(test.seen_at, now)} 收到`}` : ` · 测试没有送到（${test.status ? `HTTP ${test.status}` : '连不上'}）`
   return html`<div class="card row">
@@ -118,13 +128,14 @@ function phoneRow(phone: PhoneRow, test: Tested | undefined, now: number): Html 
 /** `join`: what the phone that opened the page carries (phone.ts › Asking). */
 export async function statusPage(env: Env, now: number, join: string | null = null): Promise<Response> {
   const db = env.DB
-  const [standings, checked, open, past, { results: phones }, asking] = await Promise.all([
+  const [standings, checked, open, past, { results: phones }, asking, load] = await Promise.all([
     readStandings(db),
     readLastLook(db),
     readProblems(db, 'open'),
     readProblems(db, 'closed', PAST),
     db.prepare('SELECT * FROM phones ORDER BY id').all<PhoneRow>(),
     join === null ? null : unseal(join, env, now),
+    readLoad(db, now),
   ])
   const all = [...open, ...past]
   const [told, tests] = await db.batch([
@@ -138,7 +149,9 @@ export async function statusPage(env: Env, now: number, join: string | null = nu
   const quiet = isQuiet(checked, now)
   const stopped = PLACES.filter((p) => standings.get(p)?.down)
   // A watch that has gone quiet knows nothing of how Venture is now, and does not say it is well.
-  const title = checked === null ? '看守还没开始' : quiet ? '看守自己停了' : stopped.length ? `${names(stopped)}停了` : '都正常'
+  const strained = quiet ? [] : load.strains.filter((s) => s.ended_at === null)
+  const eased = load.strains.filter((s) => s.ended_at !== null)
+  const title = checked === null ? '看守还没开始' : quiet ? '看守自己停了' : stopped.length ? `${names(stopped)}停了` : strained.length ? '资料库很忙' : '都正常'
 
   const body = html`
 <p class="eyebrow">VENTURE · 看守</p>
@@ -152,13 +165,19 @@ export async function statusPage(env: Env, now: number, join: string | null = nu
     return html`<div class="card"><b>${NAME[place]}</b><span class="chip ${chip}">${said}</span><br><small>${quiet || s.down || s.lastOkMs === null ? '' : `${s.lastOkMs} ms`}</small></div>`
   })}</section>
 
-${open.length ? html`<h3>现在</h3>` : ''}
+${quiet || !load.last ? '' : html`<p><small>资料库：${loadWords(load.last)}</small></p>`}
+
+${open.length || strained.length ? html`<h3>现在</h3>` : ''}
+${strained.map((s) => html`<article class="card"><div class="row"><h2>资料库很忙</h2><span class="chip wait">忙了 ${span(now - s.started_at)}</span></div>${strainDetails(s, now)}</article>`)}
 ${open.map((p) => html`<article class="card"><div class="row"><h2>${names(stillDown(p))}</h2><span class="chip bad">停了 ${span(now - Math.min(...partsDown(p).map((x) => x.startedAt)))}</span></div>${details(p, all, sends, env, now, checked ?? now)}</article>`)}
 
 <h3>手机</h3>
 ${phones.some((p) => p.gone_at === null) ? '' : html`<p><span class="chip bad">没有手机会收到通知</span></p>`}
 ${join === null || joined ? '' : asking ? html`<div class="card row"><div><b>${asking.name}</b> 要加入<br><span class="code">${codeOf(asking.key)}</span></div><div class="acts tight">${button('phone', { join, do: 'accept' }, '是我的', true)}</div></div>` : html`<p><span class="chip wait">过期了，在手机上再按一次</span></p>`}
 ${phones.map((p) => phoneRow(p, tested.find((t) => t.phone_id === p.id), now))}
+
+${eased.length ? html`<h3>资料库忙过</h3>` : ''}
+${eased.map((s) => html`<details class="card"><summary>${stamp(s.started_at, now)} · ${span(s.ended_at! - s.started_at)} · ${worstWords(s)}</summary>${strainDetails(s, now)}</details>`)}
 
 ${past.length ? html`<h3>之前</h3>` : ''}
 ${past.map((p) => html`<details class="card"><summary>${stamp(p.startedAt, now)} · ${names(placesOf(p))} · ${span((p.endedAt ?? p.startedAt) - p.startedAt)}</summary>${details(p, all, sends, env, now, checked ?? now)}</details>`)}

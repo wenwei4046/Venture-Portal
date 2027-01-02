@@ -14,6 +14,8 @@ export interface Env {
   ACCESS_TEAM_DOMAIN?: string
   ACCESS_AUD?: string
   OWNER_EMAIL?: string
+  /** Opens health_load() and nothing else (load.ts). Not set: how hard the database works is not asked. */
+  WATCH_LOAD_KEY?: string
   /** /feed's: its own application of Access, and the two service tokens that may read it — each one's id, never its secret. */
   FEED_AUD?: string
   /** Claude's hourly reading. */
