@@ -28,7 +28,7 @@ const HEADS: readonly { v: Sort; name: string }[] = [{ v: 'name', name: 'Product
 const STANDS: readonly Is[] = ['none', 'draft', 'live']
 const byName = (a: ProductRow, b: ProductRow) => a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' })
 
-export default function Shop({ brand, shop, look, onLook, can, band, deliveries, onOpen, onPoint, onSeries, onPut, onNewSeries, onAddTo, onNew, onWarranty, photo, menu }: {
+export default function Shop({ brand, shop, look, onLook, can, band, deliveries, onOpen, onPoint, onSeries, onPut, onNewSeries, onAddTo, onNew, onWarranty, onFabrics, onBulk, photo, menu }: {
   brand: Brand
   /** With the series just begun in this window among its own. */
   shop: ShopData
@@ -52,6 +52,9 @@ export default function Shop({ brand, shop, look, onLook, can, band, deliveries,
   onNew: (() => void) | null
   /** What each kind is covered for. */
   onWarranty: () => void
+  onFabrics: () => void
+  /** Many of them filled in at once; null: whoever may only read. */
+  onBulk: (() => void) | null
   /** What can be done with a product's photo in its POS, and whether one is on its way; null: nothing. */
   photo: { busy: (key: string) => boolean; lines: (r: ProductRow) => DropItem[] } | null
   /** What can be done to a product, on a right click. */
@@ -153,6 +156,8 @@ export default function Shop({ brand, shop, look, onLook, can, band, deliveries,
           })}
         </div>
         <div className={s.aside}>
+          {onBulk ? <button type="button" className={`${f.btn} ${s.toCover}`} title="Fill in many products at once" aria-haspopup="dialog" onClick={onBulk}><Icon name="table" />Bulk edit</button> : null}
+          {shop.fabrics.series.length ? <button type="button" className={`${f.btn} ${s.toCover}`} title="What each fabric can do" aria-haspopup="dialog" onClick={onFabrics}><Icon name="tint" />Fabrics</button> : null}
           {covers ? <button type="button" className={`${f.btn} ${s.toCover}`} title="Default warranty" aria-haspopup="dialog" onClick={onWarranty}><Icon name="shield" />Warranty</button> : null}
           <div className={s.facts} role="group" aria-label="Status">
             {STANDS.map(is => (

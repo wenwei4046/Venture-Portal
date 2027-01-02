@@ -3,6 +3,7 @@
 // meanwhile: a field left alone is theirs, one changed here is ours, and a story goes item by item, field by field. Words are
 // kept as they are typed, spaces and all. Pure.
 
+import { fabricWords, NOTHING, sameSaid, type FabricBook } from './fabrics'
 import { homeWith } from './deliveries'
 import {
   arrange, faceOf, homeFacts, kindName, shortSeries, storyOf, toldOf, type Home, type HomeFacts, type ProductDoc, type Section, type Series, type Shot, type Shown, type SpecRow, type StoryItem,
@@ -228,6 +229,18 @@ export const rebaseSeries = (mine: SeriesFields, was: SeriesFields, theirs: Seri
 export const seriesClashes = (mine: SeriesFields, was: SeriesFields, theirs: SeriesFields): Clash<SeriesFields>[] =>
   SAYS.filter(([k]) => mine[k] !== was[k] && theirs[k] !== was[k] && mine[k] !== theirs[k])
     .map(([k, field]) => ({ field, words: cut(k === 'name' ? shortSeries(theirs[k]) : theirs[k]), take: () => ({ [k]: theirs[k] }) }))
+
+// ── What a fabric can do ─────────────────────────────────────────────────────
+
+const seriesIn = (...all: FabricBook[]) => [...new Set(all.flatMap(x => Object.keys(x)))]
+const said = (x: FabricBook, k: string) => x[k] ?? NOTHING
+/** Only the series that changed. */
+export const fabricPatch = (was: FabricBook, now: FabricBook): FabricBook => Object.fromEntries(seriesIn(was, now).filter(k => !sameSaid(said(now, k), said(was, k))).map(k => [k, said(now, k)]))
+export const rebaseFabrics = (mine: FabricBook, was: FabricBook, theirs: FabricBook): FabricBook =>
+  Object.fromEntries(seriesIn(mine, was, theirs).map(k => [k, sameSaid(said(mine, k), said(was, k)) ? said(theirs, k) : said(mine, k)]))
+export const fabricClashes = (mine: FabricBook, was: FabricBook, theirs: FabricBook): Clash<FabricBook>[] =>
+  seriesIn(mine, theirs).filter(k => !sameSaid(said(mine, k), said(was, k)) && !sameSaid(said(theirs, k), said(was, k)) && !sameSaid(said(mine, k), said(theirs, k)))
+    .map(k => ({ field: `${k} fabric`, words: cut(fabricWords(said(theirs, k))), take: () => ({ [k]: said(theirs, k) }) }))
 
 // ── What each kind is covered for ───────────────────────────────────────────
 

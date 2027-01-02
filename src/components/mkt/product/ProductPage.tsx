@@ -18,6 +18,7 @@ import { Icon } from '../frame/icons'
 import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
 import Brands from './Brands'
+import BulkEdit from './BulkEdit'
 import { STORY_FACES } from './fonts'
 import NameWindow from './NameWindow'
 import OneProduct from './OneProduct'
@@ -32,6 +33,7 @@ import { UNSAVED } from './useKept'
 import { usePosPhoto } from './usePosPhoto'
 import { useProductAt, type ProductAt } from './useProductAt'
 import { calm } from './view'
+import FabricWindow from './FabricWindow'
 import WarrantyWindow from './WarrantyWindow'
 
 // Product (Marketing View v2, 2026-12-27 — note 15): whose products, then all of them — 2990's as they stand in its POS, on or
@@ -257,6 +259,8 @@ export default function ProductPage({ shops, first, can }: {
   // ── Drawn ──
   const [adding, setAdding] = useState(false)
   /** What each kind is covered for: open, at one of them or at none. */
+  const [fabrics, setFabrics] = useState(false)
+  const [bulk, setBulk] = useState(false)
   const [covering, setCovering] = useState<string | null>(null)
   const plain = (e: MouseEvent<HTMLElement>, to: () => void) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); to() }
   const up = (says: string, to: ProductAt) => ({ href: productHref(to.brand), label: says, says, go: (e: MouseEvent<HTMLElement>) => plain(e, () => back(to)) })
@@ -290,7 +294,7 @@ export default function ProductPage({ shops, first, can }: {
           <Deliveries products={shop.rows} can={can} say={say} onOpen={open} onFoot={setFoot} />
         ) : model ? (
           <Opened
-            key={`${brand.id}:${model.key}`} brand={brand} co={shop.co} row={model} first={first} rows={shop.rows} series={shop.series} names={shop.names} warranty={shop.warranty} can={can} say={say} onWarranty={setCovering}
+            key={`${brand.id}:${model.key}`} brand={brand} co={shop.co} row={model} first={first} rows={shop.rows} series={shop.series} names={shop.names} warranty={shop.warranty} book={shop.fabrics.of} onFabrics={() => setFabrics(true)} can={can} say={say} onWarranty={setCovering}
             onOpen={r => turn({ brand: brand.id, model: wordFor(shop.rows, r) })} onRow={onRow} onName={(kind, word, on) => void setName(kind, word, on)}
             onAbout={(to, field) => { openSeries(to, field); toList() }} onList={toList} onDelete={() => void remove(model)}
             onLost={() => { say('It could not be opened. Please try again.'); toList() }}
@@ -298,7 +302,7 @@ export default function ProductPage({ shops, first, can }: {
         ) : (
           <Shop
             brand={brand} shop={list} look={look} onLook={onLook} can={can} onOpen={open} onPoint={r => warmDoc(brand.id, r.key)} onSeries={to => openSeries(to)}
-            onPut={(keys, to) => void put(keys, to)} onNewSeries={beginSeries} onAddTo={() => setAdding(true)} onNew={can && !shop.feed ? () => setNaming('new') : null} onWarranty={() => setCovering('')} menu={menu}
+            onPut={(keys, to) => void put(keys, to)} onNewSeries={beginSeries} onAddTo={() => setAdding(true)} onNew={can && !shop.feed ? () => setNaming('new') : null} onWarranty={() => setCovering('')} onFabrics={() => setFabrics(true)} onBulk={can && shop.rows.length ? () => setBulk(true) : null} menu={menu}
             photo={can && shop.feed ? { busy: photo.busy, lines: r => photo.lines(r, r.face) } : null}
             deliveries={id === '2990' ? toPhotos : null}
             band={series ? (
@@ -314,6 +318,8 @@ export default function ProductPage({ shops, first, can }: {
       {adding && brand && series && !model ? (
         <PutWindow brand={brand} rows={shop.rows} series={series} all={list.series} onAdd={keys => { setAdding(false); void put(keys, series.id) }} onClose={() => setAdding(false)} />
       ) : null}
+      {bulk && brand && !model ? <BulkEdit brand={brand} rows={shop.rows} kind={look.kind} say={say} onRow={r => setRows(brand.id, [r])} onClose={() => setBulk(false)} /> : null}
+      {fabrics && brand ? <FabricWindow brand={brand} fabrics={shop.fabrics} can={can} say={say} onSaved={w => change(brand.id, () => ({ fabrics: w }))} onClose={() => setFabrics(false)} /> : null}
       {covering !== null && brand ? (
         <WarrantyWindow brand={brand} warranty={shop.warranty} rows={shop.rows} at={covering} can={can} say={say} onSaved={w => change(brand.id, () => ({ warranty: w }))} onClose={() => setCovering(null)} />
       ) : null}

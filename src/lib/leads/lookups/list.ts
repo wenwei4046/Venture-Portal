@@ -46,16 +46,16 @@ export const TOOLS: readonly Tool[] = [
     fields: {
       words: { label: 'Name or code', eg: 'If one was said', type: 'string', description: 'A product name or code the customer said, or "firm" or "soft" of a mattress, else "". Never a colour or a size.' }, kind: { label: 'Kind', type: 'string', enum: any(Object.keys(KINDS)), description: 'What kind of product.' },
       seats: { label: 'Seats', eg: 'e.g. 3', type: 'integer', description: 'A sofa for how many people, a chaise counting as one seat. 0 when not said.' }, shape: { label: 'Shape', type: 'string', enum: any(['straight', 'L-shape', 'corner', 'recliner']), description: 'The shape of a sofa.' },
-      size: { label: 'Bed size', type: 'string', enum: any(Object.keys(SIZE_OF)), description: 'The size of a mattress or a bed frame.' }, covered: { label: 'Covered in', eg: 'leather, grey …', type: 'string', description: 'What a sofa or a bed frame should be covered in, in English: "leather", "half leather", "fabric", a fabric series, or a colour as "grey". "" when not said.' },
+      size: { label: 'Bed size', type: 'string', enum: any(Object.keys(SIZE_OF)), description: 'The size of a mattress or a bed frame.' }, covered: { label: 'Covered in', eg: 'leather, grey …', type: 'string', description: 'What a sofa or a bed frame should be covered in, in English: "leather", "half leather", "fabric", a fabric series, a colour as "grey", or what it should stand, as "waterproof" or "pet friendly". "" when not said.' },
       budget: { label: 'Budget, RM', eg: 'e.g. 4000', type: 'integer', description: 'The most the customer wants to pay, in RM. 0 when not said.' },
     },
   },
   {
     id: 'get_product', name: 'One product', does: 'Everything there is to say of one product: sizes, fabrics, what each costs, its warranty, and what Marketing published of it.',
-    about: 'One product, whole: its sizes, the fabrics and leathers it comes in, what each sofa or size costs in each of them, the extras, its warranty, guarantee and trial, and what Marketing has published of its materials and comfort. Use it before saying any price, size, fabric, material or warranty. Say the layout, size and fabric the customer named to get just those.',
+    about: 'One product, whole: its sizes, the fabrics and leathers it comes in, what each sofa or size costs in each of them, the extras, its warranty, guarantee and trial, and what Marketing has published of its measurements, its materials, its comfort and where it is made. Use it before saying any price, size, fabric, material, origin or warranty. Say the layout, size and fabric the customer named to get just those.',
     fields: {
       product: PRODUCT, layout: { label: 'Sofa layout', eg: '3-seater, L-shape, 2A + L', type: 'string', description: 'A sofa’s layout: "3-seater", "L-shape", "corner", "recliner", or its pieces as "2A + L"; "pieces" for what each single piece costs; "" for all of them.' },
-      size: { label: 'Size', eg: '28, or queen', type: 'string', description: 'A sofa’s seat size in inches as "28", or a bed size as "queen"; "" for all.' }, fabric: { label: 'Fabric', eg: 'Series, colour, leather', type: 'string', description: 'A fabric series or colour the customer named, or "leather", "half leather", "full leather", "fabric"; "" for all.' },
+      size: { label: 'Size', eg: '28, or queen', type: 'string', description: 'A sofa’s seat size in inches as "28", or a bed size as "queen"; "" for all.' }, fabric: { label: 'Fabric', eg: 'Series, colour, leather', type: 'string', description: 'A fabric series or colour the customer named, or "leather", "half leather", "full leather", "fabric", or what it should stand, as "waterproof" or "pet friendly"; "" for all.' },
     },
   },
   {

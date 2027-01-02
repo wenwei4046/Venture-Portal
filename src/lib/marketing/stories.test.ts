@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { sampleProduct, sampleShop, SERIES_IDS, type Row } from '@/test/mkt-sample-products'
 import {
-  aiCard, arrange, askOf, BRANDS, brandOf, factsOf, faceOf, filled, homesOf, homeWords, isOf, kindName, kindsOf, knownOf, laid, leadOf, lookOf, meantBy, otherPrice, photoWords, priceFigure, priceWords, productFromRow, productHref,
-  rowOf, rowsSeen, seriesPrice, shopFromRow, shortSeries, shownNow, specsOf, tabletWords, tileOf, titleSize, toldIn, toldOf, twoOf, waits, wordFor, type ProductDoc, type Series, type Shown,
+  aiCard, arrange, askOf, asksOf, BRANDS, brandOf, comesAs, factsOf, faceOf, filled, homesOf, homeWords, isAsked, isOf, kindName, kindsOf, knownOf, laid, leadOf, lookOf, meantBy, notAsked, otherPrice, photoWords, priceFigure, priceWords, productFromRow, productHref,
+  rowOf, rowsSeen, seriesPrice, shopFromRow, shortSeries, shownNow, specsOf, tabletWords, tileOf, titleSize, toldIn, toldOf, twoOf, waits, withAsked, wordFor, type ProductDoc, type Series, type Shown,
 } from './stories'
 
 // Marketing's products (note 15): the handoff's own, as the database answers them.
@@ -17,6 +17,18 @@ const series = (no: number) => shop.series.find(s => s.no === no) as Series
 const item = (id: string, more: Row = {}): Row => ({ id, name: id, h: '', t: `${id} says`, f: '', two: false, b1: '', b2: '', m: null, p1: null, ...more })
 const photo = (id: string, more: Row = {}): Row => ({ id, path: `product/${id}/a.jpg`, preview: `product/${id}/small.jpg`, name: 'a.jpg', mime: 'image/jpeg', size: 1, ...more })
 const home = (id: string, ok: boolean, more: Row = {}): Row => ({ ...photo(id), area: 'Kajang', lay: 'L-shape', say: 'We love it', ok, ...more })
+
+describe('what a sofa comes as', () => {
+  it('is said as a customer says it, from the pieces the POS has on', () => {
+    expect(comesAs(['1A(LHF)', '1A(RHF)', '1NA', '1S', '2A(LHF)', '2A(RHF)', '2NA', '2S', 'CNR', 'L(LHF)', 'L(RHF)', '1A(P)(LHF)', '1A(R)(RHF)', '1NA(R)', '3S', '1S(P)'])).toBe('1-seater, 2-seater, 3-seater, L-shape, Corner')
+    expect([comesAs(['2A(LHF)', '1A(RHF)']), comesAs(['2A(LHF)', 'L(RHF)']), comesAs(['Console', 'STOOL'])]).toEqual(['3-seater', 'L-shape', ''])
+  })
+  it('and is the count while nothing is known of its pieces', () => {
+    const o = { sizes: [], modules: 20, divan: [], total: [], thick: null, legs: [], fabrics: null }
+    expect(factsOf({ kind: 'SOFA', options: o })).toEqual([{ id: 'modules', name: 'Modules', v: '20' }])
+    expect(factsOf({ kind: 'SOFA', options: { ...o, pieces: ['2S'] } })).toEqual([{ id: 'modules', name: 'Modular', v: '2-seater' }])
+  })
+})
 
 describe('whose products', () => {
   it('knows a brand by its address and by its code', () => {
@@ -75,8 +87,15 @@ describe('how far it is', () => {
     expect(toldOf(doc('Annsa', { items: [item('about', { t: '  ' })] }))).toBe(false)
   })
   it('begins with the rows its kind is asked', () => {
-    expect(doc('Annsa').rows.map(r => r.name)).toEqual(['Size', 'Material', 'Frame', 'Foam', 'Legs', 'Storage', 'Care', 'Warranty'])
-    expect(doc('B1201F', {}, 'carres').rows.map(r => r.id)).toEqual(['feel', 'springs', 'foam', 'cover', 'edge-support', 'care', 'warranty'])
+    expect(doc('Annsa').rows.map(r => r.name)).toEqual(['Size', 'Seat feel', 'Seat height and depth', 'Material', 'Frame', 'Foam', 'Legs', 'Storage', 'Made in', 'Care', 'Warranty'])
+    // Every kind is asked where it is from, and one begun before that is offered what it lacks, in its place.
+    for (const k of ['SOFA', 'MATTRESS', 'BEDFRAME', 'DINING', 'ACCESSORY', 'FABRIC_ACCESSORY']) expect([k, asksOf(k).map(r => r.name).includes('Made in')]).toEqual([k, true])
+    const old = [{ id: 'size', name: 'Size', v: '' }, { id: 'care', name: 'Care', v: 'Wipe it' }, { id: 'x1', name: 'made in ', v: 'Johor' }]
+    expect(notAsked({ kind: 'SOFA', rows: old }).map(r => r.name)).toEqual(['Seat feel', 'Seat height and depth', 'Material', 'Frame', 'Foam', 'Legs', 'Storage', 'Warranty'])
+    expect(withAsked('SOFA', old, { id: 'foam', name: 'Foam', v: '' }).map(r => r.id)).toEqual(['size', 'foam', 'care', 'x1'])
+    expect(withAsked('SOFA', old, { id: 'made-in', name: 'Made in', v: '' })).toEqual(old)
+    expect([isAsked('SOFA', { name: 'Foam' }), isAsked('SOFA', { name: 'Headrest' })]).toEqual([true, false])
+    expect(doc('B1201F', {}, 'carres').rows.map(r => r.id)).toEqual(['feel', 'suitable-for', 'springs', 'foam', 'cover', 'edge-support', 'trial', 'made-in', 'care', 'warranty'])
     expect(doc('Annsa', { rows: [] }).rows).toEqual([])
   })
   it('an item says something once it has a name and its short text', () => {
@@ -286,8 +305,8 @@ describe('what an AI reads', () => {
     const known = knownOf(doc('2392'), series(2), HOME)
     expect(known.parts.map(p => p.name)).toEqual(['Product', 'Series', 'Price', 'Options', 'Spec', 'Story', 'Photos', 'Homes'])
     // As the handoff counts it (15f).
-    expect([known.on, known.all]).toEqual([13, 24])
-    expect(known.missing).toEqual(['Series: Tone', 'Series: Features', 'Spec: Size', 'Spec: Material', 'Spec: Frame', 'Spec: Foam', 'Spec: Legs', 'Spec: Storage', 'Spec: Care', 'Spec: Warranty', 'Homes: Customer’s home'])
+    expect([known.on, known.all]).toEqual([13, 27])
+    expect(known.missing).toEqual(['Series: Tone', 'Series: Features', 'Spec: Size', 'Spec: Seat feel', 'Spec: Seat height and depth', 'Spec: Material', 'Spec: Frame', 'Spec: Foam', 'Spec: Legs', 'Spec: Storage', 'Spec: Made in', 'Spec: Care', 'Spec: Warranty', 'Homes: Customer’s home'])
     const none = knownOf(doc('B1201F', {}, 'carres'), null, CARRES)
     expect(none.missing.slice(0, 1)).toEqual(['Series'])
     expect(none.parts.find(p => p.name === 'Price')?.list).toEqual([{ name: 'Not shown', off: true }])

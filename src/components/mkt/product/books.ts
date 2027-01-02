@@ -1,10 +1,12 @@
+import type { FabricBook, Fabrics } from '@/lib/marketing/fabrics'
 import { shortSeries, type BrandId, type ProductDoc, type Series, type Warranties } from '@/lib/marketing/stories'
-import { saveMktProduct, saveMktSeries, saveMktWarranty } from '@/lib/marketing/story-actions'
+import { saveMktFabrics, saveMktProduct, saveMktSeries, saveMktWarranty } from '@/lib/marketing/story-actions'
 import {
+  fabricClashes, fabricPatch, rebaseFabrics,
   productClashes, productFields, productPatch, rebaseProduct, rebaseSeries, rebaseWarranty, seriesClashes, seriesFields, seriesPatch, warrantyClashes, warrantyPatch, withoutPhotos,
   type ProductFields, type ProductPatch, type SeriesFields, type SeriesPatch, type WarrantyFields,
 } from '@/lib/marketing/story-edit'
-import { keepDoc, keepSeries, keepWarranty } from './store'
+import { keepDoc, keepFabrics, keepSeries, keepWarranty } from './store'
 import type { Book } from './useKept'
 
 // A product, a series and a brand's warranties as useKept.ts keeps them: how each is read, compared and sent.
@@ -52,6 +54,18 @@ const warranty = (b: BrandId): Book<Warranties, WarrantyFields, WarrantyFields> 
   save: async (w, patch) => { const r = await saveMktWarranty(b, w.rev, patch); return r.ok ? { ok: true, doc: r.warranty } : r },
   keep: w => keepWarranty(b, w),
 })
+const fabrics = (b: BrandId): Book<Fabrics, FabricBook, FabricBook> => ({
+  id: () => `fabrics:${b}`,
+  rev: w => w.rev,
+  name: () => 'Fabrics',
+  fields: w => w.of,
+  patch: (w, now) => fabricPatch(w.of, now),
+  rebase: rebaseFabrics,
+  clashes: fabricClashes,
+  save: async (w, patch) => { const r = await saveMktFabrics(b, w.rev, patch); return r.ok ? { ok: true, doc: r.fabrics } : r },
+  keep: w => keepFabrics(b, w),
+})
+export const FABRIC_BOOK: Record<BrandId, Book<Fabrics, FabricBook, FabricBook>> = { 2990: fabrics('2990'), carres: fabrics('carres') }
 export const PRODUCT_BOOK: Record<BrandId, Book<ProductDoc, ProductFields, ProductPatch>> = { 2990: products('2990'), carres: products('carres') }
 export const SERIES_BOOK: Record<BrandId, Book<Series, SeriesFields, SeriesPatch>> = { 2990: series('2990'), carres: series('carres') }
 export const WARRANTY_BOOK: Record<BrandId, Book<Warranties, WarrantyFields, WarrantyFields>> = { 2990: warranty('2990'), carres: warranty('carres') }

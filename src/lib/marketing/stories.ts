@@ -3,6 +3,7 @@
 // card an AI reads. A product of 2990 is a model of its POS; one of Carres is typed here. Only what customers may see is on the
 // card: no cost, no margin, no fact hidden from them, no home nobody pressed *Use* on. Pure.
 
+import { clothsFromRow, fabricsFromRow, type Cloth, type Fabrics } from './fabrics'
 import dayjs from 'dayjs'
 import { rowsOf } from './board'
 import { calledName } from './called'
@@ -65,7 +66,8 @@ export interface Home extends Shot { area: string; lay: string; say: string; ok:
 /** A story written here and set aside: who wrote on it last, and when. */
 export interface Aside { id: string; at: string; by: string }
 /** What SKU Master knows, as it says it. */
-export interface Options { sizes: string[]; modules: number | null; divan: string[]; total: string[]; thick: number | null; legs: string[]; fabrics: number | null }
+/** `pieces`: a sofa's, by their codes in the POS. `sets`: the sofas it is sold as there at one price (its combos), each by its pieces. `cloths`: the fabric series it comes in. */
+export interface Options { sizes: string[]; pieces?: string[]; sets?: string[][]; cloths?: Cloth[]; modules: number | null; divan: string[]; total: string[]; thick: number | null; legs: string[]; fabrics: number | null }
 /** One of those facts in words. */
 export interface Fact { id: string; name: string; v: string }
 /** What the POS's tablets go by: the series it was last published in — picked here, or the one the POS has it in (`by`) —, and whether it
@@ -145,20 +147,43 @@ export interface NameGroup { name: string; items: string[] }
 export interface Warranties { rev: number; of: Record<string, string>; by: string; at: string }
 /** A brand's page: which of Marketing's companies it is (its files in the Library), its series, its products, the names an item
  * of a story is offered and the warranty, by kind. */
-export interface Shop { co: string; feed: boolean; series: Series[]; names: Record<string, NameGroup[]>; warranty: Warranties; rows: ProductRow[] }
+export interface Shop { co: string; feed: boolean; series: Series[]; names: Record<string, NameGroup[]>; warranty: Warranties; fabrics: Fabrics; rows: ProductRow[] }
 
 // ── What each kind is asked in its spec, until somebody writes it otherwise ──
 
-const REST = ['Size', 'Material', 'Colour', 'Care', 'Warranty']
+// The same names on every product of a kind (Loo, 2 January 2027: where a product is from, how large it is, how it sits), so that one is
+// never missed, two can be held side by side, and Lead View's AI knows what each line is about. What is written in them is free.
+const REST = ['Size', 'Material', 'Colour', 'Made in', 'Care', 'Warranty']
 const ASKS: Record<string, readonly string[]> = {
-  SOFA: ['Size', 'Material', 'Frame', 'Foam', 'Legs', 'Storage', 'Care', 'Warranty'],
-  MATTRESS: ['Feel', 'Springs', 'Foam', 'Cover', 'Edge support', 'Care', 'Warranty'],
-  BEDFRAME: ['Headboard', 'Material', 'Frame', 'Storage', 'Care', 'Warranty'],
-  FABRIC_ACCESSORY: ['Size', 'Fits which sofa', 'Material', 'Care', 'Warranty'],
+  SOFA: ['Size', 'Seat feel', 'Seat height and depth', 'Material', 'Frame', 'Foam', 'Legs', 'Storage', 'Made in', 'Care', 'Warranty'],
+  MATTRESS: ['Feel', 'Suitable for', 'Springs', 'Foam', 'Cover', 'Edge support', 'Trial', 'Made in', 'Care', 'Warranty'],
+  BEDFRAME: ['Overall size', 'Headboard', 'Material', 'Frame', 'Storage', 'Max mattress thickness', 'Made in', 'Care', 'Warranty'],
+  FABRIC_ACCESSORY: ['Size', 'Fits which sofa', 'Material', 'Made in', 'Care', 'Warranty'],
+}
+/** How a measure is written, so that each figure is read with its unit. */
+const HINTS: Record<string, string> = {
+  size: 'W … cm × D … cm × H … cm', 'overall-size': 'Queen: W … cm × L … cm × H … cm', 'seat-height-and-depth': 'Height … cm, depth … cm', 'max-mattress-thickness': '… cm',
 }
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 /** Its rows, empty: each with the id its name gives it, so that two people who begin at once begin the same ones. */
 export const asksOf = (kind: string): SpecRow[] => (ASKS[kind] ?? REST).map(name => ({ id: slug(name), name, v: '' }))
+/** One of its kind's own rows: its name stays as every other product has it. */
+export const isAsked = (kind: string, r: Pick<SpecRow, 'name'>) => (ASKS[kind] ?? REST).includes(r.name)
+// What is filled in last, and by few: folded away until asked for (the same day: "UI 能够简化吗？要清楚明了").
+const LATER: Record<string, readonly string[]> = {
+  SOFA: ['Seat height and depth', 'Frame', 'Foam', 'Legs', 'Care'], MATTRESS: ['Foam', 'Cover', 'Edge support', 'Care'], BEDFRAME: ['Frame', 'Max mattress thickness', 'Care'], FABRIC_ACCESSORY: ['Care'],
+}
+export const isLater = (kind: string, name: string) => (LATER[kind] ?? []).includes(name)
+/** Its kind's rows that it does not have: begun before there was one, or taken off. */
+export const notAsked = (d: { kind: string; rows: readonly SpecRow[] }): SpecRow[] => asksOf(d.kind).filter(a => !d.rows.some(r => r.id === a.id || sameWords(r.name, a.name)))
+/** One of them put back, in its place among the others. */
+export function withAsked(kind: string, rows: readonly SpecRow[], add: SpecRow): SpecRow[] {
+  if (rows.some(r => r.id === add.id || sameWords(r.name, add.name))) return [...rows]
+  const order = asksOf(kind).map(a => a.name), at = order.indexOf(add.name)
+  const next = at < 0 ? -1 : rows.findIndex(r => order.indexOf(r.name) > at)
+  return next < 0 ? [...rows, add] : [...rows.slice(0, next), add, ...rows.slice(next)]
+}
+export const hintOf = (kind: string, r: Pick<SpecRow, 'name'>): string | undefined => (kind === 'SOFA' && r.name === 'Size' ? `3-seater: ${HINTS.size}` : isAsked(kind, r) ? HINTS[slug(r.name)] : undefined)
 /** What a story's item is offered where its brand's list has none for the kind. */
 export const PLAIN_NAMES: readonly NameGroup[] = [{ name: 'Introduction', items: ['About', 'Featured', 'Background'] }, { name: 'Material', items: ['Material'] }]
 /** Two positions come with their names when the item's own says which. */
@@ -177,17 +202,51 @@ const real = (l: readonly string[]) => l.filter(v => v.trim() && !/^default$/i.t
 /** Inches, however their sign was typed: `17“`, `4"`, 30. */
 const inches = (l: readonly string[]) => [...new Set(real(l).map(v => parseFloat(v)).filter(n => Number.isFinite(n)))].sort((a, b) => a - b)
 const inch = (n: number) => `${n}″`
+/** The seats a sofa comes with, and the sizes of a bed, as they are said. */
+export const seatInches = (o: Pick<Options, 'sizes'>) => inches(o.sizes)
+export const bedSizesOf = (o: Pick<Options, 'sizes'>) => [...SIZES.filter(([k]) => o.sizes.includes(k)).map(x => x[1]), ...real(o.sizes).filter(v => !SIZES.some(([k]) => k === v))]
 const range = (l: readonly number[]) => (l.length > 2 ? `${inch(l[0])} to ${inch(l[l.length - 1])}` : l.map(inch).join(', '))
+
+/** What a sofa's pieces make, as a customer says it: "1-seater, 2-seater, 3-seater, L-shape, Corner". Up to three seats: more is a matter of adding pieces.
+ * '' where none of them is known. */
+export function comesAs(pieces: readonly string[]): string {
+  // Power and recliner seat as many as the plain one; an arm of another width too.
+  const plain = pieces.map(p => p.toUpperCase().replace(/\((?:P|R)\)/g, '').replace(/\s/g, ''))
+  const ends = (side: string) => plain.flatMap(p => { const m = /^(\d)[AB]\((LHF|RHF)\)$/.exec(p); return m?.[2] === side ? [Number(m[1])] : [] }), left = ends('LHF'), right = ends('RHF')
+  const seats = new Set([...plain.flatMap(p => (/^\d(?:\.5)?S$/.test(p) ? [parseFloat(p)] : [])), ...left.flatMap(l => right.map(r => l + r)).filter(n => n <= 3)])
+  return [...[...seats].sort((a, b) => a - b).map(n => `${n}-seater`), ...(plain.some(p => /^L\(/.test(p)) ? ['L-shape'] : []), ...(plain.includes('CNR') ? ['Corner'] : [])].join(', ')
+}
+
+/** One sofa by its pieces, as its size is told apart: "3-seater", "L-shape", "L-shape for 4" where it is larger than the usual one, "6 ft + 7 ft".
+ * Power and recliner are as large as plain. Several whole sofas in one set are as many layouts. */
+function layoutsOfSet(pieces: readonly string[]): string[] {
+  const plain = pieces.map(p => p.toUpperCase().replace(/\((?:P|R|LHF|RHF)\)/g, '').replace(/\s/g, ''))
+  const wholes = plain.filter(p => /^\d(?:\.\d)?S$/.test(p))
+  if (wholes.length) return wholes.map(p => `${parseFloat(p)}-seater`)
+  const long = plain.flatMap(p => { const m = /^(\d+(?:\.\d+)?)FT$/.exec(p); return m ? [`${m[1]} ft`] : p === 'CURVE' ? ['curve'] : [] })
+  if (long.length) { const w = long.sort().join(' + '); return [w.charAt(0).toUpperCase() + w.slice(1)] }
+  const chaise = plain.filter(p => p === 'L').length, corner = plain.includes('CNR')
+  const seats = plain.reduce((n, p) => n + Number(/^(\d)(?:A|B|NA)$/.exec(p)?.[1] ?? 0), 0) + chaise + (corner ? 1 : 0)
+  if (!seats) return []
+  const name = corner ? (seats > 4 ? `Corner for ${seats}` : 'Corner') : chaise ? (seats > 3 ? `L-shape for ${seats}` : 'L-shape') : `${seats}-seater`
+  return [plain.includes('CONSOLE') ? `${name} with console` : name]
+}
+/** The layouts it is sold as at one price, small to large, straight ones first. */
+export function soldAs(o: Pick<Options, 'sets'>): string[] {
+  const at = (l: string) => (/^Corner/.test(l) ? 200 : /^L-shape/.test(l) ? 100 : 0) + (parseFloat(l.replace(/^\D+/, '')) || 0) + (/console/.test(l) ? 0.1 : 0)
+  return [...new Set((o.sets ?? []).flatMap(layoutsOfSet))].sort((a, b) => at(a) - at(b))
+}
 
 /** Its facts, in the order they are read; one SKU Master has nothing of is not there. */
 export function factsOf(d: { kind: string; options: Options }): Fact[] {
-  const { sizes, modules, divan, total, thick, legs, fabrics } = d.options
+  const { sizes, pieces, modules, divan, total, thick, legs, fabrics } = d.options
   const size = d.kind === 'SOFA' ? inches(sizes).map(inch).join(', ')
-    : [...SIZES.filter(([k]) => sizes.includes(k)).map(x => x[1]), ...real(sizes).filter(v => !SIZES.some(([k]) => k === v))].join(', ')
+    : bedSizesOf(d.options).join(', ')
+  const comes = comesAs(pieces ?? []) || soldAs(d.options).join(', ')
   const bare = real(legs).filter(v => !/\d/.test(v)).map(v => v.charAt(0).toUpperCase() + v.slice(1).toLowerCase())
   const leg = [...bare.filter(v => v === 'No leg'), ...inches(legs).map(inch), ...bare.filter(v => v !== 'No leg')].join(', ')
   return ([
-    ['sizes', d.kind === 'SOFA' ? 'Seat size' : 'Size', size], ['modules', 'Modules', modules ? String(modules) : ''], ['thick', 'Thickness', thick ? `${thick} cm` : ''],
+    ['sizes', d.kind === 'SOFA' ? 'Seat size' : 'Size', size], comes ? ['modules', 'Modular', comes] : ['modules', 'Modules', modules ? String(modules) : ''], ['thick', 'Thickness', thick ? `${thick} cm` : ''],
     ['divan', 'Divan height', range(inches(divan))], ['total', 'Total height', range(inches(total))], ['legs', 'Leg height', leg],
     ['fabrics', 'Fabric', fabrics ? `${fabrics} colour${fabrics === 1 ? '' : 's'}` : ''],
   ] as const).filter(x => x[2]).map(([id, name, v]) => ({ id, name, v }))
@@ -247,7 +306,7 @@ export function productFromRow(v: unknown): ProductDoc | null {
   const line = lineOf(v)
   const doc = {
     ...line,
-    options: { sizes: strings(o.sizes), modules: num(o.modules), divan: strings(o.divan), total: strings(o.total), thick: num(o.thick), legs: strings(o.legs), fabrics: num(o.fabrics) },
+    options: { sizes: strings(o.sizes), pieces: strings(o.pieces), sets: (Array.isArray(o.sets) ? o.sets : []).map(strings).filter(x => x.length), cloths: clothsFromRow(o.cloths), modules: num(o.modules), divan: strings(o.divan), total: strings(o.total), thick: num(o.thick), legs: strings(o.legs), fabrics: num(o.fabrics) },
     items: rowsOf(v.items).map(itemOf), secs: Array.isArray(v.secs) ? rowsOf(v.secs).map(secOf) : null,
     rows: Array.isArray(v.rows) ? rowsOf(v.rows).map(r => ({ id: str(r.id), name: str(r.name), v: str(r.v) })) : asksOf(line.kind),
     off: strings(v.off), photos: rowsOf(v.photos).map(shotOf), hero: str(v.hero) || null,
@@ -267,12 +326,12 @@ export const warrantiesFromRow = (v: unknown): Warranties => {
   const w = isObj(v) ? v : {}
   return { rev: num(w.rev) ?? 0, of: Object.fromEntries(Object.entries(isObj(w.of) ? w.of : {}).filter((x): x is [string, string] => typeof x[1] === 'string')), by: calledName(str(w.by)), at: str(w.at) }
 }
-export const EMPTY_SHOP: Shop = { co: '', feed: false, series: [], names: {}, warranty: warrantiesFromRow(null), rows: [] }
+export const EMPTY_SHOP: Shop = { co: '', feed: false, series: [], names: {}, warranty: warrantiesFromRow(null), fabrics: fabricsFromRow(null), rows: [] }
 export function shopFromRow(v: unknown): Shop {
   if (!isObj(v)) return EMPTY_SHOP
   return {
     co: isObj(v.co) ? str(v.co.id) : '', feed: v.feed === true, series: rowsOf(v.series).map(seriesFromRow), rows: rowsOf(v.rows).map(rowFromRow),
-    names: Object.fromEntries(Object.entries(isObj(v.names) ? v.names : {}).map(([k, g]) => [k, groupsFromRow(g)])), warranty: warrantiesFromRow(v.warranty),
+    names: Object.fromEntries(Object.entries(isObj(v.names) ? v.names : {}).map(([k, g]) => [k, groupsFromRow(g)])), warranty: warrantiesFromRow(v.warranty), fabrics: fabricsFromRow(v.fabrics),
   }
 }
 

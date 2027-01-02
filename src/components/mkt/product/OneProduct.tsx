@@ -26,6 +26,7 @@ import { Mark, Pic, PicButton, seriesList, SeriesPick } from './parts'
 import { sendPhotos, shotsOf } from './photo'
 import PhotosTab from './PhotosTab'
 import SalesView from './SalesView'
+import type { FabricBook } from '@/lib/marketing/fabrics'
 import SpecTab from './SpecTab'
 import StoryTab from './StoryTab'
 import StoryView from './StoryView'
@@ -54,7 +55,7 @@ const SOON = `${TOLD} The tablets show it once the POS reads from here.`
 const AGAIN = 20_000
 const TIMES = 30
 
-export default function OneProduct({ brand, co, doc: read, rows, series: all, names, can, say, onAgain, onOpen, onRow, onName, onWarranty, onAbout, onList, onDelete }: {
+export default function OneProduct({ brand, co, doc: read, rows, series: all, names, book, can, say, onAgain, onOpen, onRow, onName, onWarranty, onFabrics, onAbout, onList, onDelete }: {
   brand: Brand
   /** Which of Marketing's companies it is: whose files the Library opens on. */
   co: string
@@ -75,6 +76,9 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
   onName: (kind: string, name: string, on: boolean) => void
   /** What its kind is covered for, where that is written. */
   onWarranty: (kind: string) => void
+  /** What each fabric can do, and where it is written. */
+  book: FabricBook
+  onFabrics: () => void
   /** The series it is in, opened at what is still to be said of it. */
   onAbout: (id: string, field: 'text' | 'tone' | 'feat') => void
   onList: () => void
@@ -239,13 +243,14 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
   }
 
   // ── Where a part of the card is written ──
+  const [show, setShow] = useState('')
   const lead = (g: Goal, e: SyntheticEvent<HTMLElement>) => {
     const to = (tab: Tab, at = '') => go({ tab, at, side: 2, look: false, reading: false, adding: false, sec: '', pic: '' })
     if (g.to === 'series') { if (all.length) choose(e, seriesList(all, d.series, id => put(() => ({ series: id })))); else onList() }
     else if (g.to === 'about') { if (d.series) onAbout(d.series, g.field) }
     else if (g.to === 'start') addItem(g.name)
     else if (g.to === 'item') { to('story', g.id); want.current = { find: `[data-item="${g.id}"]`, focus: '[data-first]' } }
-    else if (g.to === 'row') { to('spec', 'spec'); want.current = { find: `[data-row="${g.id}"]`, focus: 'textarea' } }
+    else if (g.to === 'row') { setShow(g.id); to('spec', 'spec'); want.current = { find: `[data-row="${g.id}"]`, focus: 'textarea, [data-dim]' } }
     else to(g.to, g.to === 'photos' ? '' : g.to)
   }
 
@@ -340,7 +345,7 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
             {tabs.map(t => <button key={t.v} type="button" aria-pressed={v.tab === t.v} onClick={() => toTab(t.v)}>{t.name}{t.n ? <small>{t.n}</small> : null}</button>)}
           </div>
           {v.tab === 'story' ? <StoryTab d={d} can={can} v={v} go={go} put={put} cut={cut} names={names[d.kind] ?? []} onName={(name, on) => onName(d.kind, name, on)} onAdd={addItem} onFiles={toItem} onLibrary={x => setPicking({ item: x.id, side: x.two && v.side === 1 ? 'p1' : 'm' })} busy={!!busy} />
-            : v.tab === 'spec' ? <SpecTab d={d} can={can} put={put} cut={cut} onWarranty={() => onWarranty(d.kind)} />
+            : v.tab === 'spec' ? <SpecTab d={d} can={can} put={put} cut={cut} book={book} show={show} onWarranty={() => onWarranty(d.kind)} onFabrics={onFabrics} />
               : v.tab === 'photos' ? <PhotosTab d={d} can={can} put={put} cut={cut} onFiles={toPhotos} onLibrary={() => setPicking('photos')} busy={!!busy} />
                 : <HomesTab d={d} used={doc.homes.flatMap(h => h.from ?? []).join(' ')} can={can} put={put} cut={cut} tell={edit.tell} onFiles={toHomes} onLibrary={() => setPicking('homes')} busy={!!busy} onAgain={onAgain} />}
         </div>
