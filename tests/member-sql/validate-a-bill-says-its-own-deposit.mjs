@@ -3,7 +3,9 @@
 // every other bill waits for the scheme's share of its total, exactly as before. The migration runs VERBATIM, twice, on production's own
 // four functions (a-bill-says-its-own-deposit-production.sql, md5-checked). Then 20261226101000 on top, VERBATIM, twice (the same day —
 // "once got sales order, then consider sales"): an order of The Conts ERP is a sale of the Revenue app's from the day it is signed, at its
-// total now; Comm Cal's list, and every bill of Fair's, are as they were. No live I/O.
+// total now; Comm Cal's list, and every bill of Fair's, are as they were. Then 20270108140000 on top, VERBATIM, twice (2027-01-02 — the
+// user, of a solo fair over seven days: its week 1, its week 2): in both books a bill of such a fair is in the week it was sold in.
+// No live I/O.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
@@ -150,6 +152,49 @@ const moved = await sales(IR_SCHEME)
 check([moved['C-PAID-OUT'].revenue, moved['C-PAID-OUT'].full_revenue, moved['C-ALL-IN'].revenue], ['1500.00', '1500', '1000.00'], 'its total now, though its month’s bill stays as it was counted')
 check([moved['C-IN'], moved['C-PART'], Object.keys(moved).length], [undefined, undefined, Object.keys(conts).length - 2], 'cancelled or on hold since: no sale')
 
-console.log(`a bill says its own deposit: ${checks} checks passed`)
-console.log({ [FACTS]: swapped })
+// ── 20270108140000: a bill of a fair of more than seven days is in the week it was sold in ─────────────
+await db.exec('CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role')
+const BOOK = 'member_order_book_for_staff', WHOLE = 'member_principal_department_order_book'
+const booksMd5 = async () => Object.fromEntries((await bodies()).filter(r => [BOOK, WHOLE].includes(r.proname)).map(r => [r.proname, r.md5]))
+check(await booksMd5(), { [BOOK]: 'c2d9e0b33f2c3d18da6fb4475fb06ffc', [WHOLE]: 'fe3fd81c31b0292dba0b3c3ced7e1eb9' }, 'the two books are production’s, 2027-01-02')
+// October 2026: Fridays 2, 9, 16, 23, 30. Five weeks of a standing booth; Friday to Tuesday; seven days; eight; and one with no end.
+const FAIRS = { standing: [id(61), '2026-10-01', '2026-10-29'], five: [id(62), '2026-10-02', '2026-10-06'], seven: [id(63), '2026-10-07', '2026-10-13'], eight: [id(64), '2026-10-07', '2026-10-14'], open: [id(65), '2026-10-07', null] }
+for (const [venue, [fairId, from, to]] of Object.entries(FAIRS)) await q(`INSERT INTO comm_venue_events (id, venue_key, period_month, start_date, end_date) VALUES ($1, $2, '2026-10-01', $3, $4)`, [fairId, venue, from, to])
+// [number, fair, the day of the fair the ERP names, order date, the week it was in, the week it is in]
+const SOLD = [
+  ['W-FIRST-SUNDAY', 'standing', '2026-10-04', '2026-10-09', '2026-10-02', '2026-10-02'], ['W-MONDAY', 'standing', '2026-10-05', '2026-10-05', '2026-10-02', '2026-10-09'],
+  ['W-KEYED-LATER', 'standing', '2026-10-18', '2026-10-20', '2026-10-02', '2026-10-16'], ['W-NO-DAY', 'standing', null, '2026-10-21', '2026-10-02', '2026-10-23'],
+  ['W-NOT-A-DAY', 'standing', '2026-10-32', '2026-10-21', '2026-10-02', '2026-10-23'], ['W-ANOTHER-FAIR’S-DAY', 'standing', '2026-11-05', '2026-10-13', '2026-10-02', '2026-10-16'],
+  ['W-BEFORE-IT-OPENED', 'standing', null, '2026-09-28', '2026-10-02', '2026-10-02'], ['W-LAST-DAYS', 'standing', '2026-10-29', '2026-10-29', '2026-10-02', '2026-10-30'], ['W-AFTER-IT-CLOSED', 'standing', null, '2026-11-04', '2026-10-02', '2026-10-30'],
+  ['W-FIVE-DAYS', 'five', '2026-10-06', '2026-10-06', '2026-10-02', '2026-10-02'], ['W-SEVEN-DAYS', 'seven', '2026-10-13', '2026-10-13', '2026-10-09', '2026-10-09'], ['W-EIGHT-DAYS', 'eight', '2026-10-13', '2026-10-13', '2026-10-09', '2026-10-16'],
+  ['W-NO-END', 'open', '2026-10-20', '2026-10-20', '2026-10-09', '2026-10-09'], ['W-NO-FAIR', null, null, '2026-10-21', '2026-10-23', '2026-10-23'],
+]
+for (const [i, [no, at, fairDay, ordered]] of SOLD.entries()) {
+  await q(`INSERT INTO sales_orders (id, batch_id, source, order_no, order_date, event_date, period_month, brand_code, order_total, balance, staff_id, agent_name, fair_event_id, fair_source, raw) VALUES ($1, $2, 'erp_sync', $3, $4, $4, '2026-10-01', 'AKEMI', 1000, 0, $5, 'X', $6, 'erp', $7)`,
+    [id(200 + i), id(21), no, ordered, ADA, at && FAIRS[at][0], JSON.stringify(at ? { fair: { projectId: 1, brand: 'AKEMI', status: 'confirmed', fairDate: fairDay } } : {})])
+  await q(`INSERT INTO sales_order_lines (order_id, line_no, product_code, product_name, item_group, brand_code, line_amount, cost_amount) VALUES ($1, 1, 'M', 'Mattress', 'MATTRESS', 'AKEMI', 1000, 500)`, [id(200 + i)])
+}
+const books = async () => [await one('SELECT member_order_book_for_staff($1, $2, $3, $4)', [ADA, FAIR_SCHEME, '2026-09-01', '2026-12-01']), await one('SELECT member_principal_department_order_book($1, $2, $3)', [FAIR, '2026-09', '2026-11'])].map(({ asOf, ...b }) => b)
+const weeks = all => all.map(b => Object.fromEntries(b.orders.filter(o => o.number.startsWith('W-')).map(o => [o.number, o.week])))
+const noWeek = all => all.map(b => ({ ...b, orders: b.orders.map(({ week, ...o }) => o) }))
+const expected = col => { const w = Object.fromEntries(SOLD.map(r => [r[0], r[col]])); return [w, w] }
+const booksBefore = await books()
+check(weeks(booksBefore), expected(4), 'before: every bill in the week its fair opened in')
+const byWeek = await text('../../supabase/migrations/20270108140000_bills_by_the_week_sold.sql')
+await db.exec(byWeek)
+const made = await booksMd5()
+await db.exec(byWeek)
+check([await booksMd5(), Object.values(made).every(m => byWeek.includes(`'${m}'`))], [made, true], 'run again, it changes nothing; and each is what the migration says it makes')
+const booksAfter = await books()
+check(weeks(booksAfter), expected(5), 'after: of a fair over seven days, the week it was sold in — in both books')
+check(noWeek(booksAfter), noWeek(booksBefore), 'and nothing else of either book moves')
+check(booksAfter.map(b => b.orders.filter(o => !o.number.startsWith('W-'))), booksBefore.map(b => b.orders.filter(o => !o.number.startsWith('W-'))), 'a bill with no fair is in the week it was written in, as it was')
+check(await q(`SELECT r, has_function_privilege(r, 'public.comm_bill_week(date, date, text, date)', 'EXECUTE') AS may FROM unnest(ARRAY['anon', 'authenticated', 'service_role']) r ORDER BY 1`), [{ r: 'anon', may: false }, { r: 'authenticated', may: false }, { r: 'service_role', may: true }], 'the week is asked by the books alone')
+await db.exec((await one(`SELECT pg_get_functiondef('public.${BOOK}(uuid, uuid, date, date)'::regprocedure)`)).replace("'lines',(SELECT", "'lines', (SELECT"))
+await assert.rejects(() => db.exec(byWeek), /member_order_book_for_staff\(uuid, uuid, date, date\) is md5 [0-9a-f]{32}, not the body this migration was written from/, 'a changed body is refused')
+await db.exec('ROLLBACK')
+checks++
+
+console.log(`a bill says its own deposit, and the week it was sold in: ${checks} checks passed`)
+console.log({ [FACTS]: swapped, ...made })
 await db.close()

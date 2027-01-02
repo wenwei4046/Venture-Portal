@@ -37,6 +37,15 @@ const finishes = monthFinishes({ month: "2026-09", snapshot, history, kpi: { ena
 const of = (id: string, board?: string) => finishes.filter(f => f.staffId === id && (!board || f.board === board)).map(f => `${f.title} · ${f.sub} · ${f.place}`);
 
 describe("monthFinishes — a final month's places, from the Arena's own boards", () => {
+  // A standing booth's last days, Mon 28 – Wed 30 September: that week's Friday is October's.
+  it("names a fair's last days the month's next week, in the month they stand in", () => {
+    const last: ArenaHistorySnapshot = { ...history, events: [{ id: "p|AKEMI|2026-10-02", venue: "PENANG", start: "2026-09-28", end: "2026-09-30", periodMonth: "2026-09", week: "2026-10-02", brand: "AKEMI",
+      people: [{ id: "a", name: "A", sales: 70, held: 0, orders: 1, scoring: true }] }] };
+    const fairs = (month: string) => monthFinishes({ month, snapshot, history: last, kpi: { enabled: false, threshold: null } }).filter(f => f.board === "Fair").map(f => `${f.title} · ${f.sub} · ${f.place}`);
+    expect(fairs("2026-09")).toEqual(["Fair · PENANG · Week 5 · Akemi · Sep 2026 · 1"]);
+    expect(fairs("2026-10")).toEqual([]);
+  });
+
   it("names the month in three letters", () => {
     expect(honourMonth("2026-09")).toBe("Sep 2026");
     expect(honourMonth("2027-01")).toBe("Jan 2027");

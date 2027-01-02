@@ -234,6 +234,13 @@ describe("fairTallies", () => {
     expect(rows.find(r => r.id === "me")!.position).toBe(1);
     expect(rows.find(r => r.id === "x")!.position).toBe(2);
   });
+  it("counts a long fair's last days in the month they stand in, beside the weekend's fair (2027-01-02)", () => {
+    const event = (id: string, venue: string, start: string, end: string) =>
+      ({ id, venue, start, end, periodMonth: start.slice(0, 7), week: "2027-01-01", brand: "2990S", people: [{ id: "me", name: "ME", sales: 100, held: 0, orders: 1, scoring: true }] });
+    const turn = { ...history, events: [event("p|2990S|2027-01-01", "PENANG", "2026-12-28", "2026-12-31"), event("m|2990S", "MID VALLEY", "2027-01-01", "2027-01-03")] };
+    const mine = (from: string, through: string) => fairTallies(people, turn, from, through).find(r => r.id === "me")!.fairs.map(f => f.venue);
+    expect([mine("2026-12", "2026-12"), mine("2027-01", "2027-01"), mine("2026-10", "2026-12")]).toEqual([["PENANG"], ["MID VALLEY"], ["PENANG"]]);
+  });
   it("puts the fair view's chase on the next one above", () => {
     expect(boardModel(input({ sub: "fair" })).fair!.hero).toMatchObject({ num: "1", chase: "Most fair wins this period" });
     const vm = boardModel(input({ sub: "fair", selfId: "x", snapshot: snapshot(people.map(p => ({ ...p, self: p.id === "x" }))) }));
