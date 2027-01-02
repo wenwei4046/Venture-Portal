@@ -116,6 +116,8 @@ try {
   await db.exec(`UPDATE comm_cutovers SET first_paid_month = '2027-01-01'`)
   check(Object.keys((await facts('2026-12-01')).kept), [FAIR], 'a month paid by hand is the engine’s though it is closed')
   check(Object.keys((await facts('2027-01-01')).kept).sort(), [FAIR, IR].sort(), 'the first month the portal pays is not by hand')
+  await db.exec(`UPDATE comm_cutovers SET first_paid_month = '2026-12-01'`)
+  check((await facts('2026-12-01')).kept, {}, 'closed in the first month the portal pays: the close stands')
   await db.exec(`DELETE FROM comm_cutovers WHERE true`)
   f = await facts('2026-12-01')
   check([f.firstPaid, f.kept], [null, {}], 'no cutover: the close stands')
