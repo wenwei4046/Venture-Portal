@@ -75,7 +75,7 @@ function notHeard(j: JobNow, job: Job, late: number, at: number, today: number):
     why: ['Possibly it does not run: Vercel does not start it, or cuts it off before it ends.'],
     affects: `If it does not run: ${job.affects}`,
     press: TO_DO,
-    evidence: [{ what: job.name, words: `runs ${pace(j.every)}, and says so each time it has` }],
+    evidence: [{ what: job.name, words: `runs ${pace(j.every)} · ${j.came === null ? 'never reported' : `last report ${stamp(j.came, today)}`}` }],
     prompt: promptOf(job, null, `${Object.values(job.steps).length > 1 ? job.name : Object.values(job.steps)[0]!.zh}，没有报到`, late, at,
       j.came === null ? '从来没有报到过' : `最后一次报到 ${full(j.came)}，可能是没有跑，也可能是跑到一半被切断`),
   }

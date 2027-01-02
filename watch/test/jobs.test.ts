@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { enough, patience } from '../src/jobs'
 import { knock, sign, throughAccess } from './access'
+import report from './job-report.sample.json'
 import { everythingKept, late, makePhone, makeWorld, MIN, T0, WELL, type World } from './world'
 
 // Venture's own work on a clock: each job says, once it has run, how its steps went. What the watch makes of it, and who may say so.
@@ -85,6 +86,14 @@ describe('the door of /feed/jobs', () => {
 })
 
 describe('what is kept of a run', () => {
+  // The same file is what the portal's own test says (src/lib/system-health/check-in.test.ts): neither half changes alone.
+  it('takes the sample both halves are held to', async () => {
+    expect(await hand(report, report.began + report.ms)).toBe(204)
+    const { jobs } = await told((report.began - T0) / MIN + 1)
+    expect(jobs.map((j) => [j.job, j.every])).toEqual(Object.entries(report.every).sort())
+    expect(jobs[0]).toMatchObject({ job: 'chats', began: report.began, ms: 21_000, steps: 2, failing: [{ step: 'chats', times: 1, code: '57014' }] })
+  })
+
   it('when it came, when it began, how long it took and how many steps it did', async () => {
     await ran('hourly', 0, { 'crm-due': 'ok', 'conts-skus': 'skipped', 'ads-due': 'ok' })
     expect(await told(1)).toEqual({

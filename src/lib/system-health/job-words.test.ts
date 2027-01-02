@@ -20,6 +20,7 @@ describe('a job nothing is heard of', () => {
       title: 'Phone notifications: no report', chip: 'Last one 10:38', since: at - 35 * MIN, tone: 'alert',
       affects: 'If it does not run: Everybody with the app. What the portal tells their phones comes late, or never.',
       why: [expect.stringMatching(/^Possibly /)],
+      evidence: [{ what: 'Phone notifications', words: 'runs every 5 minutes · last report 10:38' }],
     })
     expect(fix.prompt).toContain('工作：/api/push-flush，每 5 分钟跑一次\n开始：1 Jan 2027 10:43（马来西亚时间）\n到 1 Jan 2027 11:18 为止还没好。')
     expect(fix.prompt).toContain('最后一次报到 1 Jan 2027 10:38')

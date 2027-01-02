@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // A real server stands in for the watch. What matters most is what a job does NOT notice: a watch that is slow, gone, or says no.
@@ -44,6 +46,17 @@ const load = async () => import('./check-in')
 const told = () => JSON.parse(asked[0].body) as { job: string; began: number; ms: number; steps: Record<string, string>; every: Record<string, number> }
 
 describe('a job says that it ran', () => {
+  // The same file is what the watch's own test takes in (watch/test/jobs.test.ts): neither half changes alone.
+  it('as the sample both halves are held to', async () => {
+    const sample = JSON.parse(readFileSync(resolve(process.cwd(), 'watch/test/job-report.sample.json'), 'utf8')) as ReturnType<typeof told>
+    const { begin } = await load()
+    const run = begin('chats')
+    await run.step('chats', Promise.resolve([]), () => ({ code: '57014' }))
+    await run.step('comments', Promise.resolve([]))
+    await run.done()
+    expect({ ...told(), began: sample.began, ms: sample.ms }).toEqual(sample)
+  })
+
   it('once, at its end: which one, when, how long, how each step went, and every job there is', async () => {
     const before = Date.now()
     const { begin } = await load()
