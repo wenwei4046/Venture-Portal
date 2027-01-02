@@ -133,6 +133,65 @@
       "began": 1798772820000,
       "ms": 31000,
       "wrong": 1,
+      "failing": [
+        "chats"
+      ],
+      "links": [],
+      "late": null
+    },
+    {
+      "job": "connections",
+      "every": 60,
+      "came": 1798772402400,
+      "began": 1798772400000,
+      "ms": 2400,
+      "wrong": 2,
+      "failing": [
+        "lead-page-1000001",
+        "orders-2990"
+      ],
+      "links": [
+        {
+          "key": "lead-page-1000001",
+          "name": "Carres · Messenger",
+          "how": "switched-off"
+        },
+        {
+          "key": "lead-ig-1000002",
+          "name": "@carres · Instagram",
+          "how": "skipped"
+        },
+        {
+          "key": "crm-page-1000003",
+          "name": "The Conts · Messenger",
+          "how": "mended"
+        },
+        {
+          "key": "crm-wa-1000004",
+          "name": "The Conts · WhatsApp",
+          "how": "ok"
+        },
+        {
+          "key": "orders-houzs",
+          "name": "Houzs orders",
+          "how": "ok"
+        },
+        {
+          "key": "orders-2990",
+          "name": "2990 orders",
+          "how": "quiet"
+        },
+        {
+          "key": "erp-lists",
+          "name": "Products, prices, Sales Attending, photos",
+          "how": "ok"
+        },
+        {
+          "key": "pos",
+          "name": "Product stories",
+          "how": "ok"
+        }
+      ],
       "late": null
     },
     {
@@ -142,6 +201,10 @@
       "began": 1798772880000,
       "ms": 1900,
       "wrong": 1,
+      "failing": [
+        "read"
+      ],
+      "links": [],
       "late": null
     },
     {
@@ -151,6 +214,8 @@
       "began": 1798772700000,
       "ms": 300,
       "wrong": 0,
+      "failing": [],
+      "links": [],
       "late": null
     },
     {
@@ -160,6 +225,8 @@
       "began": 1798772400000,
       "ms": 41000,
       "wrong": 0,
+      "failing": [],
+      "links": [],
       "late": null
     },
     {
@@ -169,6 +236,8 @@
       "began": 1798772940000,
       "ms": 400,
       "wrong": 0,
+      "failing": [],
+      "links": [],
       "late": null
     },
     {
@@ -178,10 +247,34 @@
       "began": 1798772760000,
       "ms": 3200,
       "wrong": 0,
+      "failing": [],
+      "links": [],
       "late": null
     }
   ],
   "troubles": [
+    {
+      "id": 5,
+      "job": "connections",
+      "step": "orders-2990",
+      "from": 1798772400000,
+      "to": null,
+      "times": 1,
+      "code": "quiet",
+      "name": "2990 orders",
+      "rang": false
+    },
+    {
+      "id": 3,
+      "job": "connections",
+      "step": "lead-page-1000001",
+      "from": 1798772400000,
+      "to": null,
+      "times": 1,
+      "code": "switched-off",
+      "name": "Carres · Messenger",
+      "rang": true
+    },
     {
       "id": 2,
       "job": "chats",
@@ -189,7 +282,20 @@
       "from": 1798772220000,
       "to": null,
       "times": 3,
-      "code": "no-answer"
+      "code": "no-answer",
+      "name": null,
+      "rang": false
+    },
+    {
+      "id": 4,
+      "job": "connections",
+      "step": "crm-page-1000003",
+      "from": 1798768800000,
+      "to": 1798772400000,
+      "times": 1,
+      "code": "mended",
+      "name": "The Conts · Messenger",
+      "rang": false
     },
     {
       "id": 1,
@@ -198,7 +304,9 @@
       "from": 1798772040000,
       "to": 1798772940000,
       "times": 3,
-      "code": "PGRST003"
+      "code": "PGRST003",
+      "name": null,
+      "rang": false
     }
   ]
 }

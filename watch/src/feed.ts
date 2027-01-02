@@ -47,13 +47,16 @@ export async function feed(env: Env, now: number): Promise<Response> {
       now: load.last && loadWords(load.last),
       strains: load.strains.filter((s) => s.ended_at === null || s.ended_at > now - BACK).map((s) => ({ from: time(s.started_at), to: time(s.ended_at), evidence: worstWords(s) })),
     },
-    // Venture's own work on a clock (jobs.ts), by its keys: src/lib/system-health/job-list.ts says what each is. `step` null: the job does
-    // not come at all. Nobody was rung; `new` is what was not told an hour ago.
+    // Venture's own work on a clock (jobs.ts), by its keys: src/lib/system-health/job-list.ts says what each is, and connection-list.ts of
+    // the job `connections`, whose steps are what Venture is connected to. `step` null: the job does not come at all. A phone was rung for
+    // those with `rang` alone; `new` is what was not told an hour ago.
     jobs: {
       wrong: [
-        ...jobs.flatMap((j) => (j.late ? [{ job: j.job, step: null, from: j.late.since, known: j.late.known, times: null, code: null }] : [])),
+        ...jobs.flatMap((j) => (j.late ? [{ job: j.job, step: null, name: null, from: j.late.since, known: j.late.known, times: null, code: null, rang: false }] : [])),
         ...troubles.filter((t) => t.to === null),
-      ].map((t) => ({ job: t.job, step: t.step, from: time(t.from), times: t.times, code: t.code, new: now - t.known < HOUR })),
+      ].map((t) => ({ job: t.job, step: t.step, name: t.name, from: time(t.from), times: t.times, code: t.code, rang: t.rang, new: now - t.known < HOUR })),
+      // What was wrong and the job put right by itself, this last hour: some of it may be missing between the two times.
+      mended: troubles.filter((t) => t.code === 'mended' && now - t.known < HOUR).map((t) => ({ job: t.job, step: t.step, name: t.name, from: time(t.from), to: time(t.to) })),
     },
     // More than these are not read: then the oldest of the week are missing, and it says so.
     more: closed.length === MOST && problems.length === all.length,

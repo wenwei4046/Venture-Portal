@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { GridEmpty, GridHead, GridRow, GridTable, SectHead } from '@/components/hrv/kit'
+import { connectionHistory } from '@/lib/system-health/connection-words'
 import { jobHistory } from '@/lib/system-health/job-words'
 import type { Reading } from '@/lib/system-health/reading'
 import { day, downNow, knownTo, names, placesOf, span, stamp, versionsByDay, versionsSince, WATCH_BEGAN } from '@/lib/system-health/words'
@@ -11,7 +12,7 @@ import s from './system-health.module.css'
 const STOPS = '190px minmax(140px, 1fr) 160px minmax(220px, 2fr)'
 const VERSIONS = '190px 120px minmax(240px, 1fr)'
 
-/** What stopped before, how long and why, which of the portal's own jobs went wrong, and when new versions went live. */
+/** What stopped before, how long and why, which connections and which of the portal's own jobs went wrong, and when new versions went live. */
 export default function HistoryTab({ reading, today }: { reading: Reading; today: number }) {
   const [open, setOpen] = useState<number | null>(null)
   const { at } = reading
@@ -20,7 +21,10 @@ export default function HistoryTab({ reading, today }: { reading: Reading; today
   const stops = said?.problems.filter(p => p.over || !downNow(p)) ?? []
   const to = said ? knownTo(said, at) : at
   const days = versionsByDay(said?.releases ?? [])
-  const jobs = jobHistory(said?.troubles ?? [])
+  const wrong = [
+    { title: 'Connections that were cut off', list: connectionHistory(said?.troubles ?? []) },
+    { title: 'Jobs that failed', list: jobHistory(said?.troubles ?? []) },
+  ]
   const shown = stops.find(p => p.id === open)
   return (
     <>
@@ -38,21 +42,23 @@ export default function HistoryTab({ reading, today }: { reading: Reading; today
       </GridTable>
       {said?.more ? <p className={s.note}>The latest 50. Older ones are kept by the watch.</p> : null}
 
-      <div className={s.next}>
-        <SectHead title="Jobs that failed" />
-        <GridTable label="Jobs that failed" style={{ minWidth: 720 }}>
-          <GridHead cols={STOPS} cells={['When', 'What', 'How long', 'Why']} />
-          {jobs.length === 0 ? <GridEmpty>{said ? 'None' : 'No reading'}</GridEmpty> : jobs.map((t, i) => (
-            <GridRow key={t.id} cols={STOPS} zebra={i % 2 === 1}>
-              <span role="cell" className={`${s.cell} ${s.figure}`}>{stamp(t.from, today)}</span>
-              <span role="cell" className={`${s.cell} ${s.part}`}>{t.what}</span>
-              <span role="cell" className={s.cell}>{span(t.to - t.from)}</span>
-              <span role="cell" className={s.cell}>{t.why}</span>
-            </GridRow>
-          ))}
-        </GridTable>
-        {jobs.length >= 50 ? <p className={s.note}>The latest 50. Older ones are kept by the watch.</p> : null}
-      </div>
+      {wrong.map(({ title, list }) => (
+        <div key={title} className={s.next}>
+          <SectHead title={title} />
+          <GridTable label={title} style={{ minWidth: 720 }}>
+            <GridHead cols={STOPS} cells={['When', 'What', 'How long', 'Why']} />
+            {list.length === 0 ? <GridEmpty>{said ? 'None' : 'No reading'}</GridEmpty> : list.map((t, i) => (
+              <GridRow key={t.id} cols={STOPS} zebra={i % 2 === 1}>
+                <span role="cell" className={`${s.cell} ${s.figure}`}>{stamp(t.from, today)}</span>
+                <span role="cell" className={`${s.cell} ${s.part}`}>{t.what}</span>
+                <span role="cell" className={s.cell}>{t.code === 'mended' ? `At most ${span(t.to - t.from).toLowerCase()}` : span(t.to - t.from)}</span>
+                <span role="cell" className={s.cell}>{t.why}</span>
+              </GridRow>
+            ))}
+          </GridTable>
+        </div>
+      ))}
+      {(said?.troubles.filter(t => t.to !== null).length ?? 0) >= 50 ? <p className={s.note}>The latest 50 of both. Older ones are kept by the watch.</p> : null}
 
       <div className={s.next}>
         <SectHead title="New versions" count={said ? `SINCE ${day(versionsSince(at)).toUpperCase()}` : undefined} />

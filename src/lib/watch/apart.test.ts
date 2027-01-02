@@ -61,6 +61,18 @@ describe('the portal and the watch stand apart', () => {
     expect(naming(/system-health\/check-in'/)).toEqual(crons.map((c) => `src/app${c.path}/route.ts`).sort())
   }, 30_000)
 
+  // 2027-01-02, the owner's yes to the third: once an hour, what Venture is connected to. It is said by the same way, and nobody else looks.
+  it('what Venture is connected to is looked at by the hourly job alone, and goes the same way', () => {
+    expect(naming(/system-health\/connections'/)).toEqual(['src/app/api/member-queue/route.ts'])
+    const text = read('src/lib/system-health/connections.ts')
+    expect(text).toMatch(/^import 'server-only'$/m)
+    expect(text).not.toMatch(/'use server'|adminClient|door'|WATCH_/)
+    // It reads, and changes one thing anywhere: that Meta hands its messages to our app.
+    expect(text).not.toMatch(/\.(insert|update|upsert|delete|rpc)\(/)
+    expect(text.match(/method: '[A-Z]+'/g)).toEqual(["method: 'POST'"])
+    expect([...text.matchAll(/ask\(`([^`?]*)[^`]*`, \w+, fetchImpl, \{/g)].map((m) => m[1])).toEqual(['${at}/subscribed_apps', '${at}/subscribed_apps'])
+  }, 30_000)
+
   it('the door has one address, and the key to it is read there alone: never by a name a browser’s code would carry', () => {
     const text = read(DOOR)
     expect(text).toMatch(/^import 'server-only'$/m)

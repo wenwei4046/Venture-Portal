@@ -44,6 +44,12 @@ export interface Problem {
   /** In Chinese, as the watch's own page copies it. */
   prompt: string
 }
+/** A step that named itself, and how it was at the last run: what Venture is connected to (connection-list.ts). */
+export interface Link {
+  key: string
+  name: string
+  how: string
+}
 /** One of the portal's own jobs on a clock, as it last said that it ran. What its key means: job-list.ts. */
 export interface JobNow {
   job: string
@@ -54,6 +60,9 @@ export interface JobNow {
   began: number | null
   ms: number | null
   wrong: number | null
+  /** The steps that have not gone well since they last failed. */
+  failing: string[]
+  links: Link[]
   /** Since when it should have come. Null: it came, or still may. */
   late: number | null
 }
@@ -66,6 +75,8 @@ export interface Trouble {
   to: number | null
   times: number | null
   code: string | null
+  /** What the step was called then, where it named itself. */
+  name: string | null
 }
 export interface Said {
   watch: { quiet: boolean; looked: number | null; phones: number }
@@ -136,13 +147,23 @@ const problem = (v: unknown): Problem => {
 
 /** An error's name. It goes into a prompt: words never do. */
 const code = (v: unknown): string => (/^[\w-]{1,40}$/.test(text(v)) ? text(v) : no())
+/** A Page's or a number's. It goes into a prompt too: one line, and no longer than the watch takes it. */
+const called = (v: unknown): string => (/^[^\p{Cc}\p{Cf}<>]{1,80}$/u.test(text(v)) ? text(v) : no())
+const linked = (v: unknown): Link => {
+  const l = its(v)
+  return { key: text(l.key), name: called(l.name), how: code(l.how) }
+}
 const job = (v: unknown): JobNow => {
   const j = its(v)
-  return { job: text(j.job), every: num(j.every), came: or(num)(j.came), began: or(num)(j.began), ms: or(num)(j.ms), wrong: or(num)(j.wrong), late: or(num)(j.late) }
+  return {
+    job: text(j.job), every: num(j.every), came: or(num)(j.came), began: or(num)(j.began), ms: or(num)(j.ms), wrong: or(num)(j.wrong), late: or(num)(j.late),
+    // A watch from before the connections says neither.
+    failing: list(text)(j.failing ?? []), links: list(linked)(j.links ?? []),
+  }
 }
 const trouble = (v: unknown): Trouble => {
   const t = its(v)
-  return { id: num(t.id), job: text(t.job), step: or(text)(t.step), from: num(t.from), to: or(num)(t.to), times: or(num)(t.times), code: or(code)(t.code) }
+  return { id: num(t.id), job: text(t.job), step: or(text)(t.step), from: num(t.from), to: or(num)(t.to), times: or(num)(t.times), code: or(code)(t.code), name: or(called)(t.name ?? null) }
 }
 
 /** The watch's answer, or null where it is not one — or is a copy somebody kept on the way, from longer ago than a reading is good for. */

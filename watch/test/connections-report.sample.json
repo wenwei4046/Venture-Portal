@@ -1,0 +1,56 @@
+{
+  "job": "connections",
+  "began": 1799132400000,
+  "ms": 0,
+  "steps": {
+    "lead-page-100001": "no-access",
+    "lead-ig-200001": "skipped",
+    "lead-page-100002": "ok",
+    "crm-page-102351059576534": "ok",
+    "crm-page-478652958664343": "ok",
+    "crm-wa-1438056256053876": "ok",
+    "crm-wa-1422533724269131": "blocked",
+    "orders-houzs": "ok",
+    "orders-2990": "quiet",
+    "pos": "ok",
+    "erp-lists": "ok"
+  },
+  "once": [
+    "lead-page-100001",
+    "lead-ig-200001",
+    "lead-page-100002",
+    "crm-page-102351059576534",
+    "crm-page-478652958664343",
+    "crm-wa-1438056256053876",
+    "crm-wa-1422533724269131",
+    "orders-houzs",
+    "orders-2990",
+    "pos",
+    "erp-lists"
+  ],
+  "names": {
+    "lead-page-100001": "Carres · Messenger",
+    "lead-ig-200001": "@carres · Instagram",
+    "lead-page-100002": "The Couch Factory · Messenger",
+    "crm-page-102351059576534": "The Conts · Messenger",
+    "crm-page-478652958664343": "Dream Crafter · Messenger",
+    "crm-wa-1438056256053876": "The Conts · WhatsApp",
+    "crm-wa-1422533724269131": "Dream Crafter · WhatsApp",
+    "orders-houzs": "Houzs orders",
+    "orders-2990": "2990 orders",
+    "pos": "Product stories",
+    "erp-lists": "Products, prices, Sales Attending, photos"
+  },
+  "ring": {
+    "lead-page-100001": "Meta 不再让我们看"
+  },
+  "every": {
+    "push": 5,
+    "sheets": 5,
+    "chats": 5,
+    "follow-ups": 5,
+    "conts-orders": 5,
+    "hourly": 60,
+    "connections": 60
+  }
+}

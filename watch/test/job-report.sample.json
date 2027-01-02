@@ -15,6 +15,7 @@
     "chats": 5,
     "follow-ups": 5,
     "conts-orders": 5,
-    "hourly": 60
+    "hourly": 60,
+    "connections": 60
   }
 }

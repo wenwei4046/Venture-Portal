@@ -6,14 +6,15 @@ import { GOOD_FOR, readSaid } from './reading'
 // The very answer the watch's own test holds the watch to (watch/test/system-health.test.ts): neither half changes alone.
 const SAMPLE = readFileSync(resolve(process.cwd(), 'watch/test/system-health.sample.json'), 'utf8')
 type Json = Record<string, unknown>
-const sample = () => JSON.parse(SAMPLE) as Json & { now: number; problems: Json[]; places: Json[] }
+const sample = () => JSON.parse(SAMPLE) as Json & { now: number; problems: Json[]; places: Json[]; jobs: Json[]; troubles: Json[] }
 const at = sample().now
 
 describe('what the watch says, read', () => {
   it('is the sample, every field of it', () => {
     const { now, ...rest } = sample()
     expect(now).toBeGreaterThan(0)
-    expect(readSaid(SAMPLE, at)).toEqual(rest)
+    // But for whether a phone was told: the page does not say it.
+    expect(readSaid(SAMPLE, at)).toEqual({ ...rest, troubles: rest.troubles.map(({ rang: _, ...t }) => t) })
   })
 
   it('leaves behind what the page does not know: a newer watch is still read', () => {

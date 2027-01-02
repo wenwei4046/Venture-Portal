@@ -37,8 +37,8 @@ const often = async (from: number, times: number, steps?: Record<string, string>
 }
 
 interface Said {
-  jobs: { job: string; every: number; came: number | null; began: number | null; ms: number | null; wrong: number | null; late: number | null }[]
-  troubles: { id: number; job: string; step: string | null; from: number; to: number | null; times: number | null; code: string | null }[]
+  jobs: { job: string; every: number; came: number | null; began: number | null; ms: number | null; wrong: number | null; failing: string[]; links: unknown[]; late: number | null }[]
+  troubles: { id: number; job: string; step: string | null; from: number; to: number | null; times: number | null; code: string | null; name: string | null; rang: boolean }[]
 }
 /** What the portal's page is told, so many minutes after T0. */
 async function told(minute: number): Promise<Said> {
@@ -101,9 +101,9 @@ describe('what is kept of a run', () => {
     await ran('hourly', 0, { 'crm-due': 'ok', 'conts-skus': 'skipped', 'ads-due': 'timeout' })
     expect(await told(1)).toEqual({
       jobs: [
-        { job: 'hourly', every: 60, came: at(0, 2000), began: at(0), ms: 2000, wrong: 1, late: null },
+        { job: 'hourly', every: 60, came: at(0, 2000), began: at(0), ms: 2000, wrong: 1, failing: ['ads-due'], links: [], late: null },
         // Named, and not heard of yet.
-        { job: 'push', every: 5, came: null, began: null, ms: null, wrong: null, late: null },
+        { job: 'push', every: 5, came: null, began: null, ms: null, wrong: null, failing: [], links: [], late: null },
       ],
       troubles: [],
     })
@@ -136,7 +136,7 @@ describe('a step that goes wrong', () => {
     expect(await told(11)).toMatchObject({ jobs: [{}, { wrong: 1 }], troubles: [] })
     expect(await counted('push')).toMatchObject({ send: { times: 2, since: at(5), code: 'timeout' } })
     await often(15, 3, { send: '57014' })
-    expect((await told(26)).troubles).toEqual([{ id: 1, job: 'push', step: 'send', from: at(5), to: null, times: 5, code: '57014' }])
+    expect((await told(26)).troubles).toEqual([{ id: 1, job: 'push', step: 'send', from: at(5), to: null, times: 5, code: '57014', name: null, rang: false }])
     await often(30, 1)
     expect(await told(31)).toMatchObject({ jobs: [{}, { wrong: 0 }], troubles: [{ id: 1, from: at(5), to: at(30), times: 5 }] })
     expect(await counted('push')).toEqual({})
@@ -386,11 +386,11 @@ describe('who is told', () => {
 
   it('Claude, once an hour: what is wrong now, and once only that it is new', async () => {
     await often(0, 3, { send: '57014' })
-    expect(await claude(11)).toEqual([{ job: 'push', step: 'send', from: '2027-01-01T10:43:00+08:00', times: 3, code: '57014', new: true }])
+    expect(await claude(11)).toEqual([{ job: 'push', step: 'send', name: null, from: '2027-01-01T10:43:00+08:00', times: 3, code: '57014', rang: false, new: true }])
     await often(15, 12, { send: '57014' })
     expect(await claude(75)).toMatchObject([{ job: 'push', times: 15, new: false }])
     // Every job that does not come.
-    expect(await claude(100)).toMatchObject([{ job: 'hourly', step: null, from: '2027-01-01T11:43:02+08:00', times: null, code: null, new: true }, { job: 'push', step: null, new: true }, { job: 'push', step: 'send', new: false }])
+    expect(await claude(100)).toMatchObject([{ job: 'hourly', step: null, from: '2027-01-01T11:43:02+08:00', times: null, code: null, rang: false, new: true }, { job: 'push', step: null, new: true }, { job: 'push', step: 'send', new: false }])
     await often(105, 1)
     await ran('hourly', 106)
     expect(await claude(107)).toEqual([])
