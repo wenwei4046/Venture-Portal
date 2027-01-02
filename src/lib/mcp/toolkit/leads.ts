@@ -306,7 +306,7 @@ export const LEADS: readonly PortalTool[] = [
     name: 'lead_conversation',
     title: 'Inbox · One conversation',
     area: 'Lead View',
-    about: 'One Lead View customer by name, phone number or the id another Lead View tool gave: their phone, outlet, ad, how far the lead has got and who answers the chat now, and the conversation itself in office time, the newest message last, with who wrote each (the customer, a person of ours, Business Suite, a template, the AI agent). A voice message comes with what was heard in it: (?) stands behind a word or a figure that was not heard for sure, so a price, a size or a phone number in one is not certain.',
+    about: 'One Lead View customer by name, phone number or the id another Lead View tool gave: their phone, outlet, ad, how far the lead has got and who answers the chat now, and the conversation itself in office time, the newest message last, with who wrote each (the customer, a person of ours, Business Suite, a template, the AI agent). A voice message comes with what was heard in it: (?) stands behind a word or a figure that was not heard for sure, so a price, a size or a phone number in one is not certain; (checked) behind what somebody of ours listened to and put right, which is as good as typed.',
     also: 'chat messages show me this enquiry history read inbox what did the customer say timeline',
     pages: ['/leads'],
     may: opens,

@@ -3,7 +3,7 @@
 // edits or dismisses each one. This file is the prompt and the reading of the answer — no I/O, so it is tested
 // as it is (ai.test.ts). The model is called in ai-model.ts, on the server only.
 
-import { VOICE_RULE, saidIn, type VoiceWords } from './voice/for-ai'
+import { VOICE_RULE, saidIn, unmarked, type VoiceWords } from './voice/for-ai'
 
 export type KnowledgeKind = 'promo' | 'product' | 'faq' | 'showroom' | 'policy' | 'note'
 export type AgentTone = 'warm' | 'professional' | 'playful' | 'concise'
@@ -201,7 +201,7 @@ export function readDraft(text: string, cards: Pick<KnowledgeCard, 'id' | 'title
   const ids = Array.isArray(r.usedCardIds) ? r.usedCardIds.filter((x): x is string => typeof x === 'string') : []
   const used = cards.filter(c => ids.includes(c.id)).map(c => ({ id: c.id, title: c.title }))
   return {
-    reply: withParagraphs(r.reply.trim()).slice(0, 2000),
+    reply: withParagraphs(unmarked(r.reply).trim()).slice(0, 2000),
     used,
     handoff: r.handoff === true,
     note: typeof r.note === 'string' ? r.note.trim().slice(0, 300) : '',
