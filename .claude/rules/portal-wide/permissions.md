@@ -117,7 +117,13 @@ DISABLE TRIGGER / ALTER POLICY). UI: Audit Log is a sidebar group — **Changes*
 **Access** (`/audit-log/access`, `audit_log`; old `?resource=` links
 redirect). `lib/audit/changes.ts` (saves, fields, values), `lib/audit/refs.ts`
 (ids → names under the reader's session), mig `20261008190000`,
-`tests/member-sql/validate-app-audit.mjs`.
+`tests/member-sql/validate-app-audit.mjs`. **A table that machines write all day
+is `people` from its first day** (2027-01-02 — Loo: "2. ok"; mig
+`20270103090000_audit_what_people_change`): Lead View's customers and the report's
+branches had been `all`, and 113,145 of their 113,979 lines, some 200 MB of a log of
+318, said that a message had come or a sheet had been looked at. What a machine did
+there is no longer in the Audit Log; what a person did is, whole, as before, through
+Lead View's functions too. `validate-audit-what-people-change.mjs`.
 
 **EACH ACTION TAKES EFFECT (2026-10-08, PR2; user: 每个 action 各自生效).** A
 write asks for the ACTION it is, not the module key: `requireAction('treasury',
