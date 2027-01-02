@@ -128,7 +128,7 @@ DECLARE
   v jsonb;
 BEGIN
   SELECT * INTO r FROM lead_calendar_shops WHERE shop = b.id;
-  v := jsonb_build_object('today', v_today, 'days', least(r.days, 14), 'adds', b.calendar_adds AND r.taking, 'week', r.week, 'minutes', r.minutes, 'places', r.places,
+  v := jsonb_build_object('today', v_today, 'days', 14, 'ahead', least(r.days, 14), 'adds', b.calendar_adds AND r.taking, 'week', r.week, 'minutes', r.minutes, 'places', r.places,
     'specials', (SELECT coalesce(jsonb_agg(jsonb_build_object('from', x ->> 'from', 'to', x ->> 'to', 'mode', x ->> 'mode', 'open', x ->> 'open', 'close', x ->> 'close')), '[]'::jsonb) FROM jsonb_array_elements(r.specials) x WHERE (x ->> 'to')::date >= v_today),
     -- From today on; of a cancelled one the showroom is told on its day. Of the two weeks before, what nobody has said anything of.
     'list', (SELECT coalesce(jsonb_agg(showroom_log_booking_json(k) ORDER BY k.starts_at, k.created_at), '[]'::jsonb) FROM lead_bookings k

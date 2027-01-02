@@ -17,7 +17,7 @@ export default function AddBooking({ code, cal, now, day, onMoved, onBack, onOut
   /** It was refused: what is free is read again. */ onFull: () => void; onSaved: (b: LinkBooking) => void
 }) {
   const [id] = useState(() => crypto.randomUUID())
-  const days = daysOf(cal.today, cal.days + 1).map(d => ({ d, left: timesOn(cal, d, now).some(t => t.left > 0), open: timesOn(cal, d, now).length > 0 }))
+  const days = daysOf(cal.today, cal.ahead + 1).map(d => ({ d, left: timesOn(cal, d, now).some(t => t.left > 0), open: timesOn(cal, d, now).length > 0 }))
   const [a, setA] = useState<Adding>(() => blankAdding(days.some(x => x.d === day && x.left) ? day : ''))
   const [bad, setBad] = useState<{ at: keyof Adding | null; why: string } | null>(null)
   const [busy, setBusy] = useState(false)

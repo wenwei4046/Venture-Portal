@@ -488,7 +488,7 @@ describe('who is booked', () => {
   const NOW = new Date('2026-12-30T14:30:00+08:00')
   const b = (id: string, day: string, time: string, more: Partial<LinkBooking> = {}): LinkBooking => ({
     id, start: `${day}T${time}:00+08:00`, minutes: 60, name: id, phone: '•••• 4721', people: 3, kinds: ['Sofa'], products: 'Trrbu 3-seater', note: '家里有猫', by: 'cs', byName: 'Wei Lam', state: 'booked', source: 'facebook', logged: '', ...more })
-  const cal = (list: LinkBooking[], more: Partial<LinkCalendar> = {}): LinkCalendar => ({ key: 'k1', today: '2026-12-30', days: 14, adds: true, week: [1, 2, 3, 4, 5, 6, 7].map(day => ({ day, on: true, from: '11:00', to: '21:00' })), specials: [], minutes: 60, places: 5, list, ...more })
+  const cal = (list: LinkBooking[], more: Partial<LinkCalendar> = {}): LinkCalendar => ({ key: 'k1', today: '2026-12-30', days: 14, ahead: 14, adds: true, week: [1, 2, 3, 4, 5, 6, 7].map(day => ({ day, on: true, from: '11:00', to: '21:00' })), specials: [], minutes: 60, places: 5, list, ...more })
   const DAY = '2026-12-30', list = [b('Ms Chin', DAY, '11:00', { state: 'came', logged: 'James' }), b('Mdm Lee', DAY, '14:00', { state: 'confirmed' }), b('Mr Tan', DAY, '16:00', { by: 'ai', byName: '', phone: '' }), b('Mr Goh', '2026-12-31', '15:00'), b('Siti', '2026-12-31', '16:00', { by: 'showroom', byName: 'Elvis' })]
   const at: LogHome = { ...home, calendar: true }
   let answer: () => CalendarAnswer | null, asked: string[]
@@ -639,10 +639,12 @@ describe('who is booked', () => {
     expect(screen.getByLabelText('Date')).toHaveValue('2026-12-29')
   })
   it('adds a booking: what they come to see first, and no hour that is full', async () => {
-    answers(() => ({ calendar: cal([...list, ...[1, 2, 3, 4].map(n => b('P' + n, '2026-12-31', '16:00'))]) }))
+    answers(() => ({ calendar: cal([...list, ...[1, 2, 3, 4].map(n => b('P' + n, '2026-12-31', '16:00'))], { ahead: 3 }) }))
     await open()
     expect(screen.queryByRole('button', { name: 'Log a visit' })).toBeNull()
     press('Add booking')
+    // As far as its showroom books, however far the calendar looks.
+    expect(within(screen.getByRole('combobox', { name: 'Day' })).getAllByRole('option').map(o => o.textContent)).toEqual(['Today, 30 Dec', 'Tomorrow, 31 Dec', 'Fri 1 Jan', 'Sat 2 Jan'])
     press('Book')
     expect(screen.getByRole('alert')).toHaveTextContent('Pick at least one.')
     press('Mattress')

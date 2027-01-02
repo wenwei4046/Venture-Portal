@@ -8,7 +8,7 @@ const booking = (more: Partial<LinkBooking> = {}): LinkBooking => ({
   id: 'b', start: '2027-01-09T06:00:00+00:00', minutes: 60, name: 'Mdm Lee', phone: '•••• 4721', people: 3, kinds: ['Sofa', 'Dining'], products: 'Sellat L-shape', note: '家里有猫', by: 'cs', byName: 'Wei Lam', state: 'booked', source: 'facebook', logged: '', ...more,
 })
 const calendar = (list: LinkBooking[], more: Partial<LinkCalendar> = {}): LinkCalendar => ({
-  key: 'k', today: TODAY, days: 14, adds: true, week: [1, 2, 3, 4, 5, 6, 7].map(day => ({ day, on: true, from: '11:00', to: '21:00' })), specials: [], minutes: 60, places: 5, list, ...more,
+  key: 'k', today: TODAY, days: 14, ahead: 14, adds: true, week: [1, 2, 3, 4, 5, 6, 7].map(day => ({ day, on: true, from: '11:00', to: '21:00' })), specials: [], minutes: 60, places: 5, list, ...more,
 })
 const on = (day: string, time: string, more: Partial<LinkBooking> = {}) => booking({ id: `${day}T${time}${more.name ?? ''}`, start: `${day}T${time}:00+08:00`, ...more })
 

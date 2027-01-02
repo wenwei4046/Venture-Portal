@@ -12,7 +12,7 @@ export interface LinkBooking {
 }
 export interface LinkCalendar extends Pick<Showroom, 'week' | 'specials' | 'minutes' | 'places'> {
   /** Sent along with the next question, which is answered "the same" while nothing changed. */ key: string
-  today: string; /** How many days ahead it looks. */ days: number; /** The showroom may add one. */ adds: boolean; list: LinkBooking[]
+  today: string; /** How many days ahead it looks. */ days: number; /** The showroom may add one, and how many days ahead. */ adds: boolean; ahead: number; list: LinkBooking[]
 }
 /** What the minute's question is answered (/v/<code>/calendar). `out`: the name is to be picked again, or the link is closed; `off`: there is no calendar on it any more. */
 export type CalendarAnswer = { same: true } | { calendar: LinkCalendar } | { out: string } | { off: true }
