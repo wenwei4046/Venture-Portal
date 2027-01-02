@@ -1,4 +1,4 @@
-// Local PostgreSQL check of 20270102200000 and 20270102230000 (2027-01-02 — Lead View's AI Agent and photos). Each is run verbatim, twice, over stand-ins
+// Local PostgreSQL check of 20270102200000, 20270102230000 and 20270103090000 (2027-01-02 — Lead View's AI Agent and photos). Each is run verbatim, twice, over stand-ins
 // for what it calls (each tested where it lives). Under test: that a chat's photos are read only by whoever may see the chat, with what came since
 // we last wrote told apart; that a note is made once, of a customer's stored photo in that chat and of nothing else; and that the new rule opens a
 // PUBLISHED product's photos to Lead View, and the homes Marketing put in use, closes them with it, and opens nothing else to anybody. No live I/O.
@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 
-const MIG = new URL('../../supabase/migrations/20270102200000_lead_photos.sql', import.meta.url), HOMES = new URL('../../supabase/migrations/20270102230000_lead_homes_photos.sql', import.meta.url)
+const MIG = new URL('../../supabase/migrations/20270102200000_lead_photos.sql', import.meta.url), HOMES = new URL('../../supabase/migrations/20270102230000_lead_homes_photos.sql', import.meta.url), IN_USE = new URL('../../supabase/migrations/20270103090000_lead_homes_in_use.sql', import.meta.url)
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const B = { home: id(1), carres: id(2) }, C = { one: id(21), other: id(22) }, ME = id(11), J = JSON.stringify
 const db = new PGlite()
@@ -134,6 +134,29 @@ await owner(); await q(`UPDATE public.mkt_product_stories SET homes_on = false W
 await as('leads.view'); check(await opens(), SHOWN, 'a product that does not show its homes shows none here')
 await owner(); await q(`UPDATE public.mkt_product_stories SET homes_on = true, homes = $1 WHERE id = 1`, [J([{ id: 'h', path: 'product/a/home.jpg', ok: false }])])
 await as('leads.view'); check(await opens(), SHOWN, 'taken out of use, it closes at once')
+// Its *Use* alone (mig 20270103090000): a product not published (b), one with no story written (c), one that is gone (d).
+await owner()
+for (const f of ['product/b/home-waits.jpg', 'product/c/home.jpg', 'product/d/home.jpg', 'library/home.jpg']) await q(`INSERT INTO public.file_objects VALUES ('marketing', $1)`, [f])
+await q(`INSERT INTO public.mkt_lib_files VALUES ('${id(93)}', 'library/home.jpg', NULL, NULL)`)
+await q(`UPDATE public.mkt_product_stories SET homes = $1 WHERE id = 1`, [J([{ id: 'h', path: 'product/a/home.jpg', preview: 'product/a/home-small.jpg', ok: true }, { id: 'i', path: 'product/a/home-waits.jpg', ok: false }])])
+await q(`UPDATE public.mkt_product_stories SET homes = $1 WHERE id = 2`, [J([{ id: 'j', path: 'product/b/home.jpg', ok: true }, { id: 'k', path: 'product/b/home-waits.jpg', ok: false }, { id: 'l', lib: id(93), ok: true }])])
+await q(`UPDATE public.mkt_product_stories SET homes = $1 WHERE id = 3`, [J([{ id: 'm', path: 'product/c/home.jpg', ok: true }])])
+await q(`UPDATE public.mkt_product_stories SET homes = $1 WHERE id = 4`, [J([{ id: 'n', path: 'product/d/home.jpg', ok: true }])])
+await as('leads.view'); check(await opens(), WITH_HOMES, 'before it, a product not published keeps its homes closed')
+await owner()
+const inUse = await readFile(IN_USE, 'utf8')
+await db.exec(inUse); await db.exec(inUse)
+await as('leads.view')
+const ALL_HOMES = [...WITH_HOMES, 'library/home.jpg', 'product/b/home.jpg', 'product/c/home.jpg'].sort()
+check(await opens(), ALL_HOMES, 'every home in use opens, its product published or not; the pictures of one not published, a home that waits for its Use and a deleted product’s do not')
+await as('treasury.view'); check(await opens(), [], 'to Lead View alone, as before')
+await as('leads.view', { role: 'anon' }); check(await opens(), [], 'and to nobody who is not signed in')
+await owner(); await q(`UPDATE public.mkt_product_stories SET published = false WHERE id = 1`)
+await as('leads.view'); check(await opens(), ALL_HOMES.filter(f => f.includes('home')), 'a product taken back closes its own pictures and keeps its homes')
+await owner(); await q(`UPDATE public.mkt_product_stories SET homes_on = false WHERE id = 2`)
+await as('leads.view'); check((await opens()).filter(f => f === 'product/b/home.jpg' || f === 'library/home.jpg'), [], 'a product that does not show its homes shows none, published or not')
+await owner(); await q(`UPDATE public.mkt_product_stories SET homes_on = true, homes = $1 WHERE id = 2`, [J([{ id: 'j', path: 'product/b/home.jpg', ok: false }])])
+await as('leads.view'); check((await opens()).includes('product/b/home.jpg'), false, 'taken out of use, it closes at once')
 await owner()
 check((await q(`SELECT has_function_privilege('anon', 'public.lead_product_file(text)', 'EXECUTE') AS anon, has_function_privilege('authenticated', 'public.lead_product_file(text)', 'EXECUTE') AS signed`))[0], { anon: false, signed: true }, 'who may call it is as it was')
 check((await q(`SELECT polname, polcmd, polpermissive FROM pg_policy WHERE polrelid = 'public.file_objects'::regclass ORDER BY polname`)).map(r => Object.values(r)), [['lead_product_photos_read', 'r', true], ['mkt_library_files_read', 'r', true]], 'one rule more, for reading alone; asked after Marketing’s own, as the last name is asked first')
