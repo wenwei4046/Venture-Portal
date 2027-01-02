@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, blankDraft, canSay, confirmText, dayOf, draftOf, draftPayload, draftProblem, figuresOf, monthOf, placesOn, rangeOf, rangeWords, roomFor, roomsFor, slotsOn, stepped, timesOver, weekOf, whenWords, withTelling, writesChinese, type Booking, type Showroom } from './model'
+import { addDays, blankDraft, canSay, confirmText, dayOf, draftOf, draftPayload, draftProblem, figuresOf, holds, monthOf, placesOn, rangeOf, rangeWords, roomFor, roomsFor, slotsOn, stepped, timesOver, weekOf, whenWords, withTelling, writesChinese, type Booking, type Showroom } from './model'
 
 const week = Array.from({ length: 7 }, (_, i) => ({ day: i + 1, on: true, from: '11:00', to: '21:00' }))
 const pj: Showroom = { id: 'PJ', name: '2990s PJ', taking: true, week, specials: [], minutes: 60, places: 5, days: 14, address: '51, Jln Utara', mapUrl: 'https://maps.app.goo.gl/x', outletIds: ['pj'], brandIds: ['home'], taken: { '2027-01-09T14:00': 2, '2027-01-09T15:00': 5 } }
@@ -54,6 +54,9 @@ describe('what the days add up to', () => {
     const f = figuresOf(list, now)
     expect(f).toMatchObject({ booked: 5, came: 1, noShow: 1, unsaid: 1, toCome: 2, by: { ai: { booked: 1, came: 1, noShow: 0 }, cs: { booked: 3, came: 0, noShow: 1 }, showroom: { booked: 1, came: 0, noShow: 0 } } })
     expect(f.came + f.noShow + f.unsaid + f.toCome).toBe(f.booked)
+  })
+  it('gives a place away for a visit that is cancelled, and for no other', () => {
+    expect((['booked', 'confirmed', 'moved', 'came', 'no_show', 'cancelled'] as const).filter(state => !holds({ state }))).toEqual(['cancelled'])
   })
   it('lets nobody have come before the day', () => {
     expect([canSay(booking(), '2027-01-08'), canSay(booking(), '2027-01-09'), canSay(booking({ state: 'cancelled' }), '2027-01-09')]).toEqual([false, true, false])
