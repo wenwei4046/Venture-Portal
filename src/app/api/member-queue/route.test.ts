@@ -15,8 +15,9 @@ const answers = vi.hoisted(() => ({
   adsDue: { data: 1 as number | null, error: null as { code: string } | null },
   overdue: { data: 2 as number | null, error: null as { code: string } | null },
 }))
+const down = vi.hoisted(() => ({ on: false }))
 vi.mock('@/lib/supabase/admin', () => ({
-  adminClient: () => ({
+  adminClient: () => { if (down.on) throw new Error('supabaseKey is required.'); return ({
     rpc: async (name: string) => {
       calls.push(name)
       if (name === 'member_process_all_queues') return { data: { status: 'complete', runId: 'r1', departmentsProcessed: 0, newReservations: 0, failures: 0 }, error: null }
@@ -31,7 +32,7 @@ vi.mock('@/lib/supabase/admin', () => ({
       if (name === 'mkt_overdue_sweep') return answers.overdue
       return { data: 0, error: null }
     },
-  }),
+  }) },
 }))
 vi.mock('@/lib/push/outbox', () => ({ flushPush: vi.fn(async () => { calls.push('flushPush'); return null }) }))
 vi.mock('@/lib/hiring/leftovers', () => ({ sweepHiringLeftovers: vi.fn(async () => ({ expired: 0, listed: 0, deleted: 0 })) }))
@@ -225,7 +226,7 @@ describe('what the watch outside Venture is told of it', () => {
     const res = await sweep()
     expect([res.status, await res.json()]).toEqual([200, { ...before, hiringLeftovers: { expired: null, listed: 0, deleted: 0 } }])
     expect(told[1].body.steps).toEqual({
-      ...all('ok'), terms: '42501', 'driver-photos': 'failed', 'ad-status': 'no-answer', 'crm-files': 'PGRST002', files: 'failed', 'hiring-files': 'failed',
+      ...all('ok'), terms: '42501', 'driver-photos': '42883', 'ad-status': 'no-answer', 'crm-files': 'PGRST002', files: 'failed', 'hiring-files': 'failed',
     })
     expect(JSON.stringify(told)).not.toContain('customer-photo')
   })
@@ -234,7 +235,14 @@ describe('what the watch outside Venture is told of it', () => {
     const { flushPush } = await import('@/lib/push/outbox')
     vi.mocked(flushPush).mockRejectedValueOnce(new Error('no'))
     expect((await sweep()).status).toBe(503)
-    expect(told[0].body.steps).toMatchObject({ seats: 'ok', 'late-stages': 'ok', 'ad-status': 'skipped', 'conts-skus': 'skipped' })
+    expect(told[0].body.steps).toMatchObject({ seats: 'ok', 'late-stages': 'ok', 'ad-status': 'not-reached', 'conts-skus': 'not-reached' })
+  })
+
+  it('with no key to begin with, that it did nothing', async () => {
+    down.on = true
+    expect((await sweep()).status).toBe(503)
+    down.on = false
+    expect(told[0].body.steps).toEqual(all('not-reached'))
   })
 
   it('whatever the watch says to it, the job answers the same', async () => {

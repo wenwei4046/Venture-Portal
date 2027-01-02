@@ -9,6 +9,10 @@ export interface JobStep {
   affects: string
   /** What it does: for the prompt. */
   zh: string
+  /** It tries each thing once: what it fails at is not tried again, so one run with nothing but failures is a problem, until something goes. */
+  once?: true
+  /** Where somebody can put right by hand what it left. */
+  byHand?: string
 }
 export interface Job {
   name: string
@@ -30,7 +34,10 @@ const KEPT = 'Nobody today. Files that should be gone are still kept.'
 export const JOBS = {
   push: {
     name: 'Phone notifications', path: '/api/push-flush', every: 5, affects: PHONES,
-    steps: { send: { name: 'Phone notifications', affects: PHONES, zh: '把等着的通知送去手机' } },
+    steps: {
+      outbox: { name: 'Phone notifications', affects: PHONES, zh: '读出等着要送的手机通知' },
+      send: { name: 'Phone notifications', affects: PHONES, zh: '把通知送去手机' },
+    },
   },
   sheets: {
     name: 'Showroom sheets', path: '/api/report-sync', every: 5, affects: SHEETS,
@@ -46,7 +53,10 @@ export const JOBS = {
   },
   'follow-ups': {
     name: 'Lead follow-ups', path: '/api/lead-follow-up', every: 5, affects: FOLLOW_UPS,
-    steps: { send: { name: 'Lead follow-ups', affects: FOLLOW_UPS, zh: '送 Lead View 的自动 follow-up 给没有回复的顾客' } },
+    steps: {
+      'follow-ups': { name: 'Lead follow-ups', affects: FOLLOW_UPS, zh: '找出今天要 follow-up 的顾客，写进对话' },
+      'follow-ups-sent': { name: 'Lead follow-ups', affects: FOLLOW_UPS, zh: '把 follow-up 送去 Messenger 或 Instagram', once: true, byHand: 'Lead View › Reply rules › Follow-up: how many failed, and what Meta said last' },
+    },
   },
   'conts-orders': {
     name: 'The Conts orders', path: '/api/conts/orders-sync', every: 5, affects: ORDERS,

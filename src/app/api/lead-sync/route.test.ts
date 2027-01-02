@@ -57,5 +57,5 @@ it('each of the three for itself: none of the Pages, none of the comments, photo
 it('broken off, it says so, and that it never came to the photos', async () => {
   m.pages.mockRejectedValueOnce(new Error('lead_brands: no', { cause: { code: 'PGRST002' } }))
   expect(await run()).toEqual([500, { ok: false }])
-  expect(steps).toEqual([expect.objectContaining({ chats: 'PGRST002', photos: 'skipped' })])
+  expect(steps).toEqual([expect.objectContaining({ chats: 'PGRST002', photos: 'not-reached' })])
 })

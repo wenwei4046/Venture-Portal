@@ -98,7 +98,7 @@ async function fetchFromMeta(row: KeepRow, token: string | undefined, fetchImpl:
 }
 
 /** One customer file into crm-media and recorded. True when the message now points at our copy. */
-export async function keepOne(client: SupabaseClient, row: KeepRow, opts: { token?: string; fetchImpl?: typeof fetch; limit?: number; timeoutMs?: number } = {}): Promise<boolean> {
+export async function keepOne(client: SupabaseClient, row: KeepRow, opts: { token?: string; fetchImpl?: typeof fetch; limit?: number; timeoutMs?: number; refused?: (error: unknown) => void } = {}): Promise<boolean> {
   const say = (why: string) => console.warn('[crm-media keep]', row.id, why)
   try {
     const got = await fetchFromMeta(row, opts.token, opts.fetchImpl ?? fetch, opts.limit ?? KEEP_LIMIT, opts.timeoutMs ?? KEEP_TIMEOUT_MS)
@@ -109,10 +109,11 @@ export async function keepOne(client: SupabaseClient, row: KeepRow, opts: { toke
     // Already there (the webhook and the sweep both reached it): record it all the same.
     if (up.error && (up.error as { status?: number }).status !== 409 && !/already exists/i.test(up.error.message)) {
       say(`upload refused (${(up.error as { status?: number }).status ?? 'error'})`)
+      opts.refused?.('not-copied')
       return false
     }
     const done = await client.rpc('crm_keep_in_media', { p_message: row.id, p_path: path, p_mime: got.mime })
-    if (done.error) { say(`not recorded (${done.error.code ?? 'error'})`); return false }
+    if (done.error) { say(`not recorded (${done.error.code ?? 'error'})`); opts.refused?.(done.error); return false }
     return done.data !== false
   } catch (e) {
     say(e instanceof Error && e.name === 'TimeoutError' ? 'timed out' : 'failed')
@@ -135,12 +136,15 @@ export async function keepCustomerMedia(client: SupabaseClient, opts: { external
     }
     const rows = (Array.isArray(listed.data) ? listed.data : []) as KeepRow[]
     let kept = 0
+    // What our own side would not take. One odd file is its own trouble; three, where none was kept, are not (System Health's jobs).
+    const ours: unknown[] = []
     // A time budget (the hourly sweep shares its 60 s): no new file is started past it — what is left waits for the next run.
     const until = opts.budgetMs ? Date.now() + opts.budgetMs : Infinity
     for (const row of rows) {
       if (Date.now() >= until) break
-      if (await keepOne(client, row, { ...opts, timeoutMs: Math.min(KEEP_TIMEOUT_MS, Math.max(1000, until - Date.now())) })) kept++
+      if (await keepOne(client, row, { ...opts, timeoutMs: Math.min(KEEP_TIMEOUT_MS, Math.max(1000, until - Date.now())), refused: error => ours.push(error) })) kept++
     }
+    if (!kept && ours.length >= 3) opts.wrong?.(ours[0])
     return { listed: rows.length, kept }
   } catch (error) {
     console.error('[crm-media keep] failed')

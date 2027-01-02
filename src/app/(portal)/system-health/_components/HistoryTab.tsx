@@ -51,6 +51,7 @@ export default function HistoryTab({ reading, today }: { reading: Reading; today
             </GridRow>
           ))}
         </GridTable>
+        {jobs.length >= 50 ? <p className={s.note}>The latest 50. Older ones are kept by the watch.</p> : null}
       </div>
 
       <div className={s.next}>

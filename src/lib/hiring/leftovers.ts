@@ -29,12 +29,14 @@ export const BIN_PER_RUN = 200
  *
  * The member-queue cron hands in its service-role client — this module imports
  * nothing from admin.ts. It answers counts only (the names are people's files),
- * or null when the list could not be read.
+ * or null when the list could not be read. `wrong` is told what was refused (System Health's jobs).
  */
-export async function sweepHiringLeftovers(db: SupabaseClient): Promise<LeftoverSweep | null> {
+export async function sweepHiringLeftovers(db: SupabaseClient, wrong?: (error: unknown) => void): Promise<LeftoverSweep | null> {
   const bin = await db.rpc('hiring_bank_bin_purge', { p_limit: BIN_PER_RUN }).then(r => r, () => null)
   const expired = bin && !bin.error ? Number(bin.data) || 0 : null
+  if (bin?.error) wrong?.(bin.error)
   const { data, error } = await db.rpc('hiring_leftovers', { p_limit: LEFTOVERS_PER_RUN })
+  if (error) wrong?.(error)
   if (error || !Array.isArray(data)) return null
   const paths = data.filter((p): p is string => typeof p === 'string')
   if (paths.length === 0) return { expired, listed: 0, deleted: 0 }
@@ -42,5 +44,7 @@ export async function sweepHiringLeftovers(db: SupabaseClient): Promise<Leftover
     .from(HIRING_BUCKET)
     .remove(paths)
     .then(r => r, () => null)
-  return { expired, listed: paths.length, deleted: res && !res.error ? (res.data?.length ?? 0) : 0 }
+  const deleted = res && !res.error ? (res.data?.length ?? 0) : 0
+  if (!deleted && paths.length >= 3) wrong?.('not-deleted')
+  return { expired, listed: paths.length, deleted }
 }

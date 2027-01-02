@@ -9,7 +9,7 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/lib/report/sheet-cron', async original => ({ ...(await original<typeof import('@/lib/report/sheet-cron')>()), syncAllSheets: sync }))
 vi.mock('@/lib/system-health/door', () => ({ door: () => ({ feed: 'https://watch.example/feed', key: {} }) }))
 
-import { NO_OUTLET } from '@/lib/report/sheet-cron'
+import { NO_ROWS } from '@/lib/report/gsheet'
 import { GET } from './route'
 
 const SECRET = 'a-cron-secret-of-at-least-thirty-two-characters'
@@ -28,8 +28,9 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
-it('every sheet read is well, and a branch with no outlet to read for is a setting', async () => {
-  expect(await run([{ branch: 'a', ok: true, added: 1, updated: 0, unchanged: 3, failed: 2 }, { branch: 'b', ok: false, reason: NO_OUTLET }])).toBe(200)
+// A new showroom's sheet has its headings alone until somebody comes in.
+it('every sheet read is well; a branch with no outlet to read for, and a sheet with nothing in it yet, are how things are set up', async () => {
+  expect(await run([{ branch: 'a', ok: true, added: 1, updated: 0, unchanged: 3, failed: 2 }, { branch: 'b', ok: false, reason: 'no Lead View outlet' }, { branch: 'c', ok: false, reason: NO_ROWS }])).toBe(200)
   expect(steps).toEqual([{ read: 'ok' }])
 })
 

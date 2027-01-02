@@ -33,10 +33,10 @@ const READ_AT_ONCE = 5
  * every one just listed, then those Lead View may show unread that were not. A chat Meta no longer has is read. A
  * failure only warns; the next run is in five minutes.
  */
-async function keepUnread(client: SupabaseClient, pageId: string, listed: Listed[], token: string, fetchImpl: typeof fetch) {
+async function keepUnread(client: SupabaseClient, pageId: string, listed: Listed[], token: string, fetchImpl: typeof fetch, wrong?: (error: unknown) => void) {
   const keep = (chats: Array<{ psid: string; at: string; unread: number }>) => client.rpc('lead_sync_unread', { p_page: pageId, p_chats: chats })
   const { data, error } = await keep(listed.map(c => ({ psid: c.psid, at: c.at, unread: c.unread ?? 0 })))
-  if (error) { console.error('lead_sync_unread failed:', error.message); return }
+  if (error) { console.error('lead_sync_unread failed:', error.message); wrong?.(error); return }
   const at = new Date().toISOString()
   const said = await Promise.all(((data ?? []) as string[]).slice(0, ASK_UNREAD).map(async psid => {
     const r = await getJson(graph(`${encodeURIComponent(pageId)}/conversations?platform=messenger&user_id=${encodeURIComponent(psid)}&fields=unread_count`), token, fetchImpl)
@@ -44,7 +44,7 @@ async function keepUnread(client: SupabaseClient, pageId: string, listed: Listed
   }))
   if (!said.flat().length) return
   const more = await keep(said.flat())
-  if (more.error) console.error('lead_sync_unread failed:', more.error.message)
+  if (more.error) { console.error('lead_sync_unread failed:', more.error.message); wrong?.(more.error) }
 }
 
 export interface SweepResult { pageId: string; channel: 'messenger' | 'instagram'; listed: number; read: number; added: number; failed: number }
@@ -76,7 +76,7 @@ export async function sweepPage(client: SupabaseClient, pageId: string, systemTo
   const token = await pageToken(pageId, systemToken, fetchImpl)
   const listed = token ? await listConversations(pageId, igId, token, pages, fetchImpl) : null
   if (!token || !listed) return null
-  if (!igId) await keepUnread(client, pageId, listed, token, fetchImpl)
+  if (!igId) await keepUnread(client, pageId, listed, token, fetchImpl, o.wrong)
   const settled = listed.filter(c => Date.parse(c.at) < now - SETTLE_MS && onlyOurs.get(c.id) !== c.at)
   const check = await client.rpc('lead_sync_check', { p_page: pageId, p_chats: settled.map(({ psid, at, unread }) => ({ psid, at, unread })), p_channel: channel })
   if (check.error) throw new Error(`lead_sync_check: ${check.error.message}`, { cause: check.error })
@@ -106,7 +106,8 @@ export async function sweepPage(client: SupabaseClient, pageId: string, systemTo
  * Every brand's Page, its Messenger and its Instagram (Meta hands 50 chats a page there), all at once (2026-12-30): one
  * after the other took 45 of the run's 60 seconds, and left none for the photos.
  *
- * `wrong` is told of a chat the database would not keep, and where not one Page could be gone through: one of them alone is that Page's.
+ * `wrong` is told what the database would not keep, and where Meta gave nothing at all: not one Page, or not one of three chats and more.
+ * One Page alone, or one chat, is that one's trouble.
  */
 export async function sweepPages(client: SupabaseClient, systemToken: string, budgetMs = 30_000, wrong?: (error: unknown) => void): Promise<SweepResult[]> {
   const until = Date.now() + budgetMs
@@ -132,5 +133,6 @@ export async function sweepPages(client: SupabaseClient, systemToken: string, bu
   }))
   const gone = swept.filter(r => r !== null)
   if (why && !gone.length) wrong?.(why)
+  if (gone.every(r => !r.read) && gone.reduce((n, r) => n + r.failed, 0) >= 3) wrong?.('no-answer')
   return gone
 }

@@ -32,7 +32,8 @@ it('nobody due, and some refused while others went, is well; all refused is not'
   await run()
   send.mockResolvedValueOnce({ due: 9, sent: 0, failed: 5 })
   expect(await run()).toEqual([200, { ok: true, due: 9, sent: 0, failed: 5 }])
-  expect(steps).toEqual([{ send: 'ok' }, { send: 'ok' }, { send: 'refused' }])
+  // Each is tried once: a run with nobody due says nothing of the one before it.
+  expect(steps).toEqual([{ 'follow-ups': 'ok', 'follow-ups-sent': 'skipped' }, { 'follow-ups': 'ok', 'follow-ups-sent': 'ok' }, { 'follow-ups': 'ok', 'follow-ups-sent': 'refused' }])
 })
 
 it('what the database refused, by its code', async () => {
@@ -40,5 +41,5 @@ it('what the database refused, by its code', async () => {
   expect(await run()).toEqual([200, { ok: true, due: 2, sent: 0, failed: 0 }])
   send.mockRejectedValueOnce(new Error('lead_follow_up_due: no', { cause: { code: '57014' } }))
   expect(await run()).toEqual([500, { ok: false }])
-  expect(steps).toEqual([{ send: '42883' }, { send: '57014' }])
+  expect(steps).toEqual([{ 'follow-ups': '42883', 'follow-ups-sent': 'skipped' }, { 'follow-ups': '57014', 'follow-ups-sent': 'not-reached' }])
 })

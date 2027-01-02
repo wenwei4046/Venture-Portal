@@ -22,7 +22,7 @@ const AT = (JSON.parse(SAMPLE) as { now: number }).now
 const said = readSaid(SAMPLE, AT) as Said
 const WELL: Said = {
   ...said, problems: said.problems.slice(1), places: said.places.map(p => ({ ...p, now: 'up' })),
-  jobs: said.jobs.map(j => ({ ...j, failing: [] })), troubles: said.troubles.filter(t => t.to !== null),
+  jobs: said.jobs.map(j => ({ ...j, wrong: j.wrong === null ? null : 0 })), troubles: said.troubles.filter(t => t.to !== null),
 }
 const MIN = 60_000
 const PAGE = 'https://watch.example/status'
@@ -221,8 +221,8 @@ describe('the portal’s own jobs', () => {
     expect(rows('Jobs')).toEqual([
       'Phone notificationsevery 5 minutesWell0.4 s11:0911:14',
       'Showroom sheetsevery 5 minutesWell3.2 s11:0611:11',
-      'Lead View messagesevery 5 minutesFailing · 1 of 331 s11:0711:12',
-      'Lead follow-upsevery 5 minutesNo report yet———',
+      'Lead View messagesevery 5 minutesFailing31 s11:0711:12',
+      'Lead follow-upsevery 5 minutesWell0.3 s11:0511:10',
       'The Conts ordersevery 5 minutesFailed last time1.9 s11:0811:13',
       'Hourly workevery hourWell41 s11:0012:00',
     ])
@@ -248,7 +248,7 @@ describe('the portal’s own jobs', () => {
     expect(card('Venture now')).toContain('Up')
     expect(screen.getAllByRole('article').map(a => a.getAttribute('aria-label'))).toEqual(['Phone notifications: no report', 'Messenger and Instagram chats: failing'])
     const it = within(screen.getByRole('article', { name: 'Messenger and Instagram chats: failing' }))
-    for (const words of ['3 times in a row', '10:57', 'Meta did not answer.', 'Customer Service. A message Meta did not hand over by itself stays missing.', 'Copy the prompt and paste it into the terminal']) expect(it.getByText(words)).toBeInTheDocument()
+    for (const words of ['3 times in a row', '10:57', 'Meta gave nothing it could use, for any of them.', 'Customer Service. A message Meta did not hand over by itself stays missing.', 'Copy the prompt and paste it into the terminal']) expect(it.getByText(words)).toBeInTheDocument()
     await act(async () => { fireEvent.click(it.getByRole('button', { name: 'Copy prompt' })) })
     expect(copied).toHaveBeenCalledWith(expect.stringContaining('Venture 的定时工作坏了'))
   })

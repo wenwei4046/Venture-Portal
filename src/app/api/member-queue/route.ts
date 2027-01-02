@@ -98,7 +98,7 @@ export async function GET(request: Request) {
     // Hiring's leftovers (mig 20261011210000; the user: every hour, even when nobody touches Hiring): files no
     // record names, over a day old, a bounded batch through the Storage API — after the Talent Bank's Bin has let go
     // what waited there 30 days (mig 20261013061500). Counts only — the names are people's files.
-    const leftovers = await run.step('hiring-files', sweepHiringLeftovers(db), got => !got || got.expired === null)
+    const leftovers = await run.step('hiring-files', sweepHiringLeftovers(db, run.wrong('hiring-files')), got => !got || got.expired === null)
     if (!leftovers) console.error('Hiring leftover sweep failed')
     else {
       if (leftovers.expired === null) console.error('Talent Bank bin sweep failed')
@@ -106,7 +106,7 @@ export async function GET(request: Request) {
       if (leftovers.listed) console.info('Hiring leftovers deleted', leftovers.deleted, 'of', leftovers.listed)
     }
     // The Data center's Bin (mig 20261013183000): what waited 30 days goes, and its files with it. Counts only.
-    const dataCenterBin = await run.step('data-center', sweepDataCenterBin(db), nothing)
+    const dataCenterBin = await run.step('data-center', sweepDataCenterBin(db, run.wrong('data-center')), nothing)
     if (!dataCenterBin) console.error('Data center bin sweep failed')
     else if (dataCenterBin.expired) console.info('Data center bin let go', dataCenterBin.expired, 'after 30 days; files deleted', dataCenterBin.deleted)
     // …and (2026-10-14) objects nobody recorded a day after they went up — an upload or a copy whose record never came.
@@ -120,17 +120,17 @@ export async function GET(request: Request) {
     const productBin = await run.step('old-products', db.rpc('mkt_product_sweep'))
     if (productBin.error) console.error('Marketing product sweep failed', productBin.error.code ?? 'unknown')
     // …and the photos drivers take (mig 20270102010000): what the ERP took back, what was not used for ninety days, an edit that stands for none. Counts only.
-    const deliveryPhotos = await run.step('driver-photos', sweepDeliveryPhotos(db), nothing)
+    const deliveryPhotos = await run.step('driver-photos', sweepDeliveryPhotos(db, run.wrong('driver-photos')), nothing)
     if (!deliveryPhotos) console.error('Delivery photos not looked after')
     else if (deliveryPhotos.listed) console.info('Delivery photos let go', deliveryPhotos.deleted, 'of', deliveryPhotos.listed)
     // …and the public copies of the photos its published stories show (mig 20261227223000), where a save could not see to it:
     // a photo a tablet shows no more is taken away, one that never arrived is copied again. Counts only.
-    const productPhotos = await run.step('story-photos', syncProductPhotos(db, null), nothing).catch(() => null)
+    const productPhotos = await run.step('story-photos', syncProductPhotos(db, null, run.wrong('story-photos')), nothing).catch(() => null)
     if (!productPhotos) console.error('Marketing product photos not looked after')
     else if (productPhotos.made || productPhotos.gone) console.info('Marketing product photos copied', productPhotos.made, 'taken away', productPhotos.gone)
     // The buckets in R2 (2026-10-23): a row whose file never arrived, a file no row names, a file sent ahead that no
     // Server Action took (2026-10-23) — a day old. Counts only.
-    const files = await run.step('files', sweepFileObjects(db), nothing).catch(() => null)
+    const files = await run.step('files', sweepFileObjects(db, undefined, run.wrong('files')), nothing).catch(() => null)
     if (files && (files.rowsWithoutFile || files.filesWithoutRow || files.stagedLeft)) console.info('R2 leftovers cleared', files)
     // IR SKU Master (mig 20261223110500 — the user, 2026-12-23: "应该是自动"): The Conts ERP's SKUs and selling prices, every
     // hour. Last and best effort: a failure leaves the list as it was. Counts only.

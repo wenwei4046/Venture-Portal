@@ -9,8 +9,8 @@ CREATE TABLE jobs (
   came    INTEGER,                       -- when it last said that it ran; NULL: it has not yet
   began   INTEGER,                       -- when that run began,
   ms      INTEGER,                       -- how long it took,
-  steps   INTEGER,                       -- and how many steps it did
-  failing TEXT NOT NULL DEFAULT '{}'     -- each step that has not gone well since: how often in a row, since when, the last code
+  wrong   INTEGER,                       -- and how many of its steps went wrong
+  failing TEXT NOT NULL DEFAULT '{}'     -- what is counted: each step that has not gone well since: how often in a row, since when, the last code
 ) WITHOUT ROWID;
 
 -- What went wrong for long enough to be a problem. Kept for good, as the outages are.
@@ -25,3 +25,5 @@ CREATE TABLE job_troubles (
   code       TEXT                        -- what the last of them said
 );
 CREATE INDEX job_troubles_open ON job_troubles (id) WHERE ended_at IS NULL;
+-- Two reports at once must not open one thing twice: the run that ends it would end one of them.
+CREATE UNIQUE INDEX job_troubles_one ON job_troubles (job, step) WHERE ended_at IS NULL;

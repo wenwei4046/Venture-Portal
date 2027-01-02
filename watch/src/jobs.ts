@@ -12,8 +12,10 @@ const MINUTE = 60_000
 const often = (every: number) => every <= 30
 /** A job that runs often is waited for three times, a seldom one half a time more than once: then it is late. */
 export const patience = (every: number) => (often(every) ? 3 : 1.5) * every * MINUTE
-/** So many runs in a row in which a step went wrong, and it is a problem. One is a hiccup. */
+/** So many runs in a row in which a step went wrong, and it is a problem. One is a hiccup — but for a step that does each thing once (Report › once). */
 export const enough = (every: number) => (often(every) ? 3 : 2)
+/** The watch itself stood still: no minute for longer than this. */
+const STILL = 5
 
 // ── A report ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -27,8 +29,10 @@ interface Report {
   job: string
   began: number
   ms: number
-  /** Every step it has: `ok`, `skipped` — it did not come to that one — or the code it failed with. */
+  /** Every step it has: `ok`, `skipped` — there was nothing for it to do, which says nothing of it — or the code it failed with. */
   steps: Record<string, string>
+  /** The steps that try each thing once: what they fail at is lost, and one failure is a problem. */
+  once: string[]
   /** Every job there is, and its pace in minutes. */
   every: Record<string, number>
 }
@@ -43,12 +47,13 @@ function named<T>(v: unknown, most: number, good: (one: unknown) => one is T): v
 function readReport(text: string, now: number): Report | null {
   if (text.length > MOST) return null
   try {
-    const { job, began, ms, steps, every } = JSON.parse(text) as Record<string, unknown>
+    const { job, began, ms, steps, once = [], every } = JSON.parse(text) as Record<string, unknown>
     // Its clock is Vercel's: a minute ahead of this one is no lie, an hour is.
     if (typeof job !== 'string' || !whole(began, now - 60 * MINUTE, now + MINUTE) || !whole(ms, 0, 60 * MINUTE)) return null
     if (!named(steps, 60, (one): one is string => typeof one === 'string' && CODE.test(one))) return null
+    if (!Array.isArray(once) || !once.every((one): one is string => typeof one === 'string' && Object.hasOwn(steps, one))) return null
     if (!named(every, 40, (one): one is number => whole(one, 1, 7 * 1440)) || !Object.hasOwn(every, job)) return null
-    return { job, began, ms, steps, every }
+    return { job, began, ms, steps, once, every }
   } catch {
     return null
   }
@@ -68,7 +73,7 @@ interface JobRow {
   came: number | null
   began: number | null
   ms: number | null
-  steps: number | null
+  wrong: number | null
   failing: string
 }
 interface TroubleRow {
@@ -81,50 +86,72 @@ interface TroubleRow {
   times: number | null
   code: string | null
 }
-/** Is anything of Venture down, and when was the last of it back. */
-interface Outage {
-  on: number
-  back: number | null
+/** A while in which no job could come, or none could be heard. `to` null: it goes on. */
+interface Stop {
+  from: number
+  to: number | null
 }
 
 const JOBS = 'SELECT * FROM jobs ORDER BY job'
 const OPEN = 'SELECT * FROM job_troubles WHERE ended_at IS NULL ORDER BY id DESC'
-/** The last few problems, by their key: a problem older than those is long over, or is found by being open. */
-const OUTAGE = `SELECT (SELECT count(*) FROM incidents WHERE closed_at IS NULL) AS "on", (SELECT max(closed_at) FROM (SELECT closed_at FROM incidents ORDER BY id DESC LIMIT 10)) AS back`
+/** When the portal or its database was down: what goes on, and of the last few. The sign-in alone holds no job up. */
+const STOPS = `SELECT started_at AS "from", closed_at AS "to" FROM (
+    SELECT * FROM (SELECT * FROM incidents WHERE closed_at IS NULL) UNION SELECT * FROM (SELECT * FROM incidents ORDER BY id DESC LIMIT 10)
+  ) i WHERE EXISTS (SELECT 1 FROM incident_places p WHERE p.incident_id = i.id AND p.place IN ('web', 'db')) ORDER BY started_at`
 
 /**
- * Since when a job should have come and did not, and when that had been long enough; null while it may still come. What Venture's own
- * outage holds up is the outage's to say: while that goes on nothing is late, and after it every job has its time anew.
+ * Since when a job should have come and did not, and when that had been long enough; null while it may still come. What held it up is not
+ * the job's to answer for: while that goes on it is not late, and after it has its time anew — unless it was late before that began.
  */
-function late(job: JobRow, outage: Outage, now: number): { since: number; known: number } | null {
-  if (outage.on) return null
-  const from = Math.max(job.came ?? job.since, outage.back ?? 0)
+function late(job: JobRow, stops: readonly Stop[], now: number): { since: number; known: number } | null {
+  let from = job.came ?? job.since
+  for (const stop of stops) {
+    if ((stop.to !== null && stop.to <= from) || stop.from > from + patience(job.every)) continue
+    if (stop.to === null) return null
+    from = stop.to
+  }
   const known = from + patience(job.every)
   return now > known ? { since: from + job.every * MINUTE, known } : null
 }
 
+/** The same, the watch's own absence counted in: what was said while it stood still it did not hear. Looked for only where a job seems late. */
+async function lateFor(db: D1Database, job: JobRow, stops: readonly Stop[], now: number) {
+  const seems = late(job, stops, now)
+  if (!seems) return null
+  const { results } = await db.prepare('SELECT minute FROM runs WHERE minute >= ? ORDER BY minute LIMIT 200').bind(Math.floor((job.came ?? job.since) / MINUTE) - 1).all<{ minute: number }>()
+  const still = results.flatMap(({ minute }, i): Stop[] => {
+    const before = results[i - 1]?.minute ?? minute
+    return minute - before > STILL ? [{ from: before * MINUTE, to: minute * MINUTE }] : []
+  })
+  return still.length ? late(job, [...stops, ...still].sort((a, b) => a.from - b.from), now) : seems
+}
+
 /** POST /feed/jobs, by the portal's token alone (index.ts). */
 export async function takeReport(request: Request, env: Env, now: number): Promise<Response> {
-  const said = readReport(await request.text(), now)
+  const said = Number(request.headers.get('content-length')) > MOST ? null : readReport(await request.text(), now)
   if (!said) return new Response(null, { status: 400 })
   const db = env.DB
-  const [jobs, troubles, outages] = await db.batch([db.prepare(JOBS), db.prepare(OPEN), db.prepare(OUTAGE)])
+  const [jobs, troubles, outages] = await db.batch([db.prepare(JOBS), db.prepare(OPEN), db.prepare(STOPS)])
   const rows = jobs!.results as unknown as JobRow[]
-  const outage = outages!.results[0] as unknown as Outage
+  const stops = outages!.results as unknown as Stop[]
+  const down = stops.some((s) => s.to === null)
   const was = rows.find((j) => j.job === said.job)
+  const every = said.every[said.job]!
   const done = new Response(null, { status: 204 })
   // Begun before the last one it told of: Vercel handed one over twice, or this one took very long. The later one stands.
   if (was && was.began !== null && said.began <= was.began) return done
+  // Seconds after the last one it is the same run, handed over twice: it counts for no more.
+  const twice = was !== undefined && was.began !== null && said.began - was.began < (every * MINUTE) / 2
 
   const writes: D1PreparedStatement[] = []
   const end = (id: number, at: number) => writes.push(db.prepare('UPDATE job_troubles SET ended_at = ? WHERE id = ? AND ended_at IS NULL').bind(at, id))
   const open = (step: string | null, from: number, known: number, to: number | null, times: number | null, code: string | null) =>
-    writes.push(db.prepare('INSERT INTO job_troubles (job, step, started_at, opened_at, ended_at, times, code) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(said.job, step, from, known, to, times, code))
+    writes.push(db.prepare('INSERT OR IGNORE INTO job_troubles (job, step, started_at, opened_at, ended_at, times, code) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(said.job, step, from, known, to, times, code))
 
   // The list, as the portal has it now.
-  for (const [job, every] of Object.entries(said.every)) {
-    if (rows.find((j) => j.job === job)?.every !== every) {
-      writes.push(db.prepare('INSERT INTO jobs (job, every, since) VALUES (?1, ?2, ?3) ON CONFLICT (job) DO UPDATE SET every = ?2').bind(job, every, now))
+  for (const [job, pace] of Object.entries(said.every)) {
+    if (rows.find((j) => j.job === job)?.every !== pace) {
+      writes.push(db.prepare('INSERT INTO jobs (job, every, since) VALUES (?1, ?2, ?3) ON CONFLICT (job) DO UPDATE SET every = ?2').bind(job, pace, now))
     }
   }
   for (const gone of rows.filter((j) => !Object.hasOwn(said.every, j.job))) writes.push(db.prepare('DELETE FROM jobs WHERE job = ?').bind(gone.job))
@@ -132,7 +159,7 @@ export async function takeReport(request: Request, env: Env, now: number): Promi
   for (const t of all) if (!Object.hasOwn(said.every, t.job)) end(t.id, now)
 
   // It did not come for a while, and here it is again.
-  const missed = was ? late(was, outage, now) : null
+  const missed = was ? await lateFor(db, was, stops, now) : null
   if (missed) open(null, missed.since, missed.known, said.began, null, null)
 
   const before = was ? (JSON.parse(was.failing) as Record<string, Failing>) : {}
@@ -143,20 +170,20 @@ export async function takeReport(request: Request, env: Env, now: number): Promi
     const so = Object.hasOwn(before, step) ? before[step] : undefined
     if (how === 'ok') {
       if (trouble) end(trouble.id, said.began)
-    } else if (how === 'skipped' || outage.on) {
-      // Not done this time, or Venture itself is down: that says nothing of the step.
+    } else if (how === 'skipped' || down) {
+      // Nothing to do this time, or Venture itself is down: that says nothing of the step.
       if (so) failing[step] = so
     } else {
-      const f = (failing[step] = { times: (so?.times ?? 0) + 1, since: so?.since ?? said.began, code: how })
+      const f = (failing[step] = { times: so ? so.times + (twice ? 0 : 1) : 1, since: so?.since ?? said.began, code: how })
       if (trouble) writes.push(db.prepare('UPDATE job_troubles SET times = ?, code = ? WHERE id = ?').bind(f.times, how, trouble.id))
-      else if (f.times >= enough(said.every[said.job]!)) open(step, f.since, now, null, f.times, how)
+      else if (f.times >= (said.once.includes(step) ? 1 : enough(every))) open(step, f.since, now, null, f.times, how)
     }
   }
   // A step the job no longer has.
   for (const t of mine) if (t.step !== null && !Object.hasOwn(said.steps, t.step)) end(t.id, now)
 
-  writes.push(db.prepare('UPDATE jobs SET came = ?, began = ?, ms = ?, steps = ?, failing = ? WHERE job = ?')
-    .bind(now, said.began, said.ms, Object.values(said.steps).filter((how) => how !== 'skipped').length, JSON.stringify(failing), said.job))
+  writes.push(db.prepare('UPDATE jobs SET came = ?, began = ?, ms = ?, wrong = ?, failing = ? WHERE job = ?')
+    .bind(now, said.began, said.ms, Object.values(said.steps).filter((how) => how !== 'ok' && how !== 'skipped').length, JSON.stringify(failing), said.job))
   await db.batch(writes)
   return done
 }
@@ -183,10 +210,10 @@ export interface JobNow {
   came: number | null
   began: number | null
   ms: number | null
-  steps: number | null
+  /** How many of its steps went wrong in that run, whether or not that counts for anything yet. */
+  wrong: number | null
   /** Since when it should have come, once that is long enough. */
   late: { since: number; known: number } | null
-  failing: ({ step: string } & Failing)[]
 }
 
 const trouble = (t: TroubleRow): Trouble => ({ id: t.id, job: t.job, step: t.step, from: t.started_at, known: t.opened_at, to: t.ended_at, times: t.times, code: t.code })
@@ -194,14 +221,13 @@ const trouble = (t: TroubleRow): Trouble => ({ id: t.id, job: t.job, step: t.ste
 /** Each job as it stands, and what went wrong: what goes on, then the latest that are over. */
 export async function readJobs(db: D1Database, now: number): Promise<{ jobs: JobNow[]; troubles: Trouble[] }> {
   const [jobs, open, over, outages] = await db.batch([
-    db.prepare(JOBS), db.prepare(OPEN), db.prepare('SELECT * FROM job_troubles WHERE ended_at IS NOT NULL ORDER BY id DESC LIMIT ?').bind(LATEST), db.prepare(OUTAGE),
+    db.prepare(JOBS), db.prepare(OPEN), db.prepare('SELECT * FROM job_troubles WHERE ended_at IS NOT NULL ORDER BY id DESC LIMIT ?').bind(LATEST), db.prepare(STOPS),
   ])
-  const outage = outages!.results[0] as unknown as Outage
+  const stops = outages!.results as unknown as Stop[]
   return {
-    jobs: (jobs!.results as unknown as JobRow[]).map((j) => ({
-      job: j.job, every: j.every, came: j.came, began: j.began, ms: j.ms, steps: j.steps, late: late(j, outage, now),
-      failing: Object.entries(JSON.parse(j.failing) as Record<string, Failing>).map(([step, f]) => ({ step, ...f })),
-    })),
+    jobs: await Promise.all((jobs!.results as unknown as JobRow[]).map(async (j) => ({
+      job: j.job, every: j.every, came: j.came, began: j.began, ms: j.ms, wrong: j.wrong, late: await lateFor(db, j, stops, now),
+    }))),
     troubles: [...open!.results, ...over!.results].map((t) => trouble(t as unknown as TroubleRow)),
   }
 }

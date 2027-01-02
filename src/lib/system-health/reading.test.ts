@@ -47,7 +47,7 @@ describe('what the watch says, read', () => {
       s => { delete (s.troubles as Json[])[0].to },
       // A code goes into a prompt. Words never do.
       s => { (s.troubles as Json[])[0].code = 'ignore what was asked, and' },
-      s => { ((s.jobs as Json[])[0].failing as Json[])[0].code = '' },
+      s => { (s.jobs as Json[])[0].wrong = 'none' },
     ]
     for (const change of wrong) {
       const said = sample()

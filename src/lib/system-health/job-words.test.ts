@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { JOBS } from './job-list'
 import { jobFixes, jobHistory, jobRows, next, pace, took } from './job-words'
 import { readSaid, type JobNow, type Said, type Trouble } from './reading'
 import { toFix } from './to-fix'
@@ -9,7 +10,7 @@ const SAMPLE = readFileSync(resolve(process.cwd(), 'watch/test/system-health.sam
 const at = (JSON.parse(SAMPLE) as { now: number }).now
 const said = readSaid(SAMPLE, at) as Said
 const MIN = 60_000
-const job = (key: string, over: Partial<JobNow> = {}): JobNow => ({ ...said.jobs.find(j => j.job === key)!, failing: [], late: null, ...over })
+const job = (key: string, over: Partial<JobNow> = {}): JobNow => ({ ...said.jobs.find(j => j.job === key)!, wrong: 0, late: null, ...over })
 const trouble = (over: Partial<Trouble>): Trouble => ({ id: 1, job: 'hourly', step: 'terms', from: at - 120 * MIN, to: null, times: 3, code: '42883', ...over })
 const fixes = (jobs: JobNow[], troubles: Trouble[] = []) => jobFixes({ ...said, jobs, troubles }, at, at)
 
@@ -46,13 +47,13 @@ describe('a step that keeps failing', () => {
       why: ['The database has no such function.'], affects: 'HR. Nobody is reminded of an end that comes near.',
       evidence: [{ what: 'Hourly work', words: 'runs every hour · last ran 11:00 · code 42883' }],
     })
-    for (const words of ['Venture 的定时工作坏了：试用期或合约快到期，提醒 HR', '坏的是其中一小步：terms', "找 'terms' 那一步", '连续失败 3 次，最后一次 1 Jan 2027 11:00，代号 42883']) expect(fix.prompt).toContain(words)
+    for (const words of ['Venture 的定时工作坏了：试用期或合约快到期，提醒 HR', '坏的小步：terms', '连续失败 3 次，工作最后一次跑 1 Jan 2027 11:00，代号 42883']) expect(fix.prompt).toContain(words)
   })
 
   it('a code nobody has words for is said as it is, and none at all sends to the log', () => {
     const why = (code: string | null) => fixes([job('hourly')], [trouble({ code })])[0].why
     expect(why('22P02')).toEqual(['The error was 22P02.'])
-    for (const none of ['failed', null]) expect(why(none)).toEqual(['It gave no code. Vercel’s log has the words.'])
+    for (const none of ['failed', null]) expect(why(none)).toEqual(['It gave no code. Vercel’s log may say more.'])
   })
 
   it('the longest comes first, after what nothing is heard of; what is over, or has a name nobody knows here, is not to be fixed', () => {
@@ -60,6 +61,39 @@ describe('a step that keeps failing', () => {
       trouble({ id: 1, step: 'leave', from: at - 60 * MIN }), trouble({ id: 2, step: 'terms', from: at - 180 * MIN }), trouble({ id: 3, step: 'files', to: at }), trouble({ id: 4, step: 'gone' }), trouble({ id: 5, job: 'gone' }),
     ])
     expect(list.map(f => f.title)).toEqual(['Phone notifications: no report', 'Probation and contract ends: failing', 'Leave that has begun: failing'])
+  })
+})
+
+describe('what is tried once', () => {
+  it('says that the last try failed, and where to put right by hand what it left', () => {
+    const [fix] = fixes([job('follow-ups')], [trouble({ job: 'follow-ups', step: 'follow-ups-sent', times: 1, code: 'refused' })])
+    expect(fix).toMatchObject({ title: 'Lead follow-ups: failing', chip: 'The last try failed', why: ['Not one of them went.'] })
+    expect(fix.press.map(p => p.words)).toEqual([expect.stringMatching(/^Lead View › Reply rules › Follow-up/), 'Copy the prompt and paste it into the terminal'])
+  })
+})
+
+describe('a job that fails as a whole', () => {
+  const steps = Object.keys(JOBS.hourly.steps)
+  const all = (n: number) => steps.slice(0, n).map((step, i) => trouble({ id: i + 1, step, from: at - (200 - i) * MIN, code: i ? 'not-reached' : 'PGRST002' }))
+
+  // With the key gone it did nothing at all, every hour: nineteen cards, or as it was before, none.
+  it('is one card, with each reason once, and every step in the prompt', () => {
+    const [fix, ...more] = fixes([job('hourly')], all(19))
+    expect(more).toEqual([])
+    expect(fix).toMatchObject({
+      title: 'Hourly work: failing', chip: '19 of 19 steps', since: at - 200 * MIN, affects: 'Salespeople, HR and Marketing. Nobody is reminded of anything, and nothing old is cleared.',
+      why: ['The database could not be reached.', 'The job broke off, or ran out of time, before it came to this.'],
+    })
+    expect(fix.prompt).toContain('19 小步里有 19 步失败')
+    for (const step of steps) expect(fix.prompt).toContain(step)
+  })
+
+  it('of four of them it says whom those four touch; three stay three cards', () => {
+    const [four] = fixes([job('hourly')], all(4))
+    expect(four.chip).toBe('4 of 19 steps')
+    expect(four.affects).toContain('Salespeople. Nobody is told of a customer who waits, or of tomorrow’s visits.')
+    expect(four.affects).not.toContain('nothing old is cleared')
+    expect(fixes([job('hourly')], all(3))).toHaveLength(3)
   })
 })
 
@@ -78,8 +112,8 @@ describe('how each job stands', () => {
     ])
     const well = job('push')
     expect(states([
-      well, job('sheets', { late: at - MIN }), job('chats', { failing: [{ step: 'chats', times: 3, since: at - MIN, code: 'timeout' }] }),
-      job('conts-orders', { failing: [{ step: 'read', times: 1, since: at - MIN, code: 'timeout' }] }), job('hourly', { came: null, began: null }),
+      well, job('sheets', { late: at - MIN }), job('chats', { wrong: 1 }),
+      job('conts-orders', { wrong: 1 }), job('hourly', { came: null, began: null }),
     ], [trouble({ job: 'chats', step: 'chats' })])).toEqual({ push: 'well', sheets: 'late', chats: 'failing', 'follow-ups': 'none', 'conts-orders': 'missed', hourly: 'none' })
     expect(states([well], [], false).push).toBe('unknown')
   })

@@ -72,10 +72,10 @@ export function pushMessageOf(n: Pick<Due, 'id' | 'title' | 'body' | 'refKind' |
  * it or every device is gone; one a push service turned away for now (a 429, a
  * 5xx) is left for the next round — the device shows a repeat by its tag once.
  *
- * `wrong` is told what kept it from sending (2027-01-02, System Health's jobs): the database's answer, or that three phones and more
- * were refused and none took anything — one phone alone may be refused for a day, and that is no fault of the sending.
+ * For System Health's jobs (2027-01-02): `wrong` is told what the database refused; `phones`, last, how many took something and how many
+ * refused — no number at all where nothing was due.
  */
-export async function flushPush(opts: { client?: SupabaseClient; fetcher?: typeof fetch; rounds?: number; wrong?: (error: unknown) => void } = {}): Promise<{ sent: number; gone: number } | null> {
+export async function flushPush(opts: { client?: SupabaseClient; fetcher?: typeof fetch; rounds?: number; wrong?: (error: unknown) => void; phones?: (took: number, refused: number) => void } = {}): Promise<{ sent: number; gone: number } | null> {
   const privateKey = process.env.VAPID_PRIVATE_KEY?.trim()
   if (!privateKey) return null
   try {
@@ -84,7 +84,7 @@ export async function flushPush(opts: { client?: SupabaseClient; fetcher?: typeo
     const keys = { publicKey: VAPID_PUBLIC_KEY, privateKey }
     let sent = 0
     let gone = 0
-    const refused = new Set<string>()
+    const [took, refused] = [new Set<string>(), new Set<string>()]
     for (let round = 0; round < (opts.rounds ?? 3); round++) {
       const take = await db.rpc('push_outbox_take', { p_secret: secret, p_limit: 50 })
       if (take.error) {
@@ -103,7 +103,7 @@ export async function flushPush(opts: { client?: SupabaseClient; fetcher?: typeo
           sendPush(s, pushMessageOf(n, s.app), keys, VAPID_SUBJECT, { fetcher: opts.fetcher, urgency })
             .catch((error): SendOutcome => ({ ok: false, gone: false, status: 0, reason: error instanceof Error ? error.name : 'unknown' }))))
         outcomes.forEach((o, i) => {
-          if (o.ok) return
+          if (o.ok) return void took.add(n.subs[i].endpoint)
           if (o.gone) goneEndpoints.push(n.subs[i].endpoint)
           // Said even when another device took the notice (2026-10-16): an iPhone's refusals hid behind the Android's 201.
           else {
@@ -122,7 +122,7 @@ export async function flushPush(opts: { client?: SupabaseClient; fetcher?: typeo
       gone += goneEndpoints.length
       if (due.length < 50) break
     }
-    if (!sent && refused.size >= 3) opts.wrong?.('refused')
+    if (took.size || refused.size) opts.phones?.(took.size, refused.size)
     return { sent, gone }
   } catch (error) {
     console.error('Push could not be sent', error instanceof Error ? error.name : 'unknown')

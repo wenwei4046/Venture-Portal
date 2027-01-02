@@ -27,9 +27,9 @@ const hand = async (body: unknown, at = w.now, jwt?: string | null) => {
   return (await knock(w, '/feed/jobs', jwt === undefined ? await token() : jwt, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) })).status
 }
 /** A job that began so many minutes after T0, and took two seconds. */
-const ran = async (job: string, minute: number, steps: Record<string, string> = { send: 'ok' }, every: Record<string, number> = LIST) => {
+const ran = async (job: string, minute: number, steps: Record<string, string> = { send: 'ok' }, every: Record<string, number> = LIST, once: string[] = []) => {
   const began = T0 + minute * MIN
-  expect(await hand({ job, began, ms: 2000, steps, every }, began + 2000)).toBe(204)
+  expect(await hand({ job, began, ms: 2000, steps, once, every }, began + 2000)).toBe(204)
 }
 /** The same again, every five minutes, so many times. */
 const often = async (from: number, times: number, steps?: Record<string, string>) => {
@@ -37,7 +37,7 @@ const often = async (from: number, times: number, steps?: Record<string, string>
 }
 
 interface Said {
-  jobs: { job: string; every: number; came: number | null; began: number | null; ms: number | null; steps: number | null; late: number | null; failing: { step: string; times: number; since: number; code: string }[] }[]
+  jobs: { job: string; every: number; came: number | null; began: number | null; ms: number | null; wrong: number | null; late: number | null }[]
   troubles: { id: number; job: string; step: string | null; from: number; to: number | null; times: number | null; code: string | null }[]
 }
 /** What the portal's page is told, so many minutes after T0. */
@@ -48,6 +48,8 @@ async function told(minute: number): Promise<Said> {
 }
 const job = async (name: string, minute: number) => (await told(minute)).jobs.find((j) => j.job === name)
 const at = (minute: number, ms = 0) => T0 + minute * MIN + ms
+/** What the watch counts of a job's steps. */
+const counted = async (name: string) => JSON.parse((await w.env.DB.prepare('SELECT failing FROM jobs WHERE job = ?').bind(name).first<string>('failing'))!) as Record<string, { times: number; since: number; code: string }>
 
 describe('the door of /feed/jobs', () => {
   const good = () => ({ job: 'push', began: w.now, ms: 2000, steps: { send: 'ok' }, every: LIST })
@@ -78,7 +80,7 @@ describe('the door of /feed/jobs', () => {
       over({ steps: { send: 'duplicate key value violates "customers_phone_key"' } }), over({ steps: { send: 'a@b.com' } }), over({ steps: { send: '' } }), over({ steps: { send: 'x'.repeat(41) } }),
       over({ steps: Object.fromEntries(Array.from({ length: 61 }, (_, i) => [`s${i}`, 'ok'])) }),
       over({ every: undefined }), over({ every: {} }), over({ every: { push: 0 } }), over({ every: { push: 5.5 } }), over({ every: { push: 5, '<b>': 5 } }),
-      over({ words: 'x'.repeat(8000) }),
+      over({ words: 'x'.repeat(8000) }), over({ once: 'send' }), over({ once: ['another'] }), over({ once: [7] }),
     ]
     for (const body of none) expect(await hand(body), JSON.stringify(body)).toBe(400)
     expect(await everythingKept(w.env.DB)).toBe(before)
@@ -91,16 +93,17 @@ describe('what is kept of a run', () => {
     expect(await hand(report, report.began + report.ms)).toBe(204)
     const { jobs } = await told((report.began - T0) / MIN + 1)
     expect(jobs.map((j) => [j.job, j.every])).toEqual(Object.entries(report.every).sort())
-    expect(jobs[0]).toMatchObject({ job: 'chats', began: report.began, ms: 21_000, steps: 2, failing: [{ step: 'chats', times: 1, code: '57014' }] })
+    expect(jobs[0]).toMatchObject({ job: 'chats', began: report.began, ms: 21_000, wrong: 1 })
+    expect(await counted('chats')).toMatchObject({ chats: { times: 1, code: '57014' } })
   })
 
-  it('when it came, when it began, how long it took and how many steps it did', async () => {
-    await ran('hourly', 0, { 'crm-due': 'ok', 'conts-skus': 'skipped', 'ads-due': 'ok' })
+  it('when it came, when it began, how long it took and how many of its steps went wrong', async () => {
+    await ran('hourly', 0, { 'crm-due': 'ok', 'conts-skus': 'skipped', 'ads-due': 'timeout' })
     expect(await told(1)).toEqual({
       jobs: [
-        { job: 'hourly', every: 60, came: at(0, 2000), began: at(0), ms: 2000, steps: 2, late: null, failing: [] },
+        { job: 'hourly', every: 60, came: at(0, 2000), began: at(0), ms: 2000, wrong: 1, late: null },
         // Named, and not heard of yet.
-        { job: 'push', every: 5, came: null, began: null, ms: null, steps: null, late: null, failing: [] },
+        { job: 'push', every: 5, came: null, began: null, ms: null, wrong: null, late: null },
       ],
       troubles: [],
     })
@@ -130,11 +133,13 @@ describe('a step that goes wrong', () => {
     expect([enough(5), enough(60)]).toEqual([3, 2])
     await often(0, 1)
     await often(5, 2, { send: 'timeout' })
-    expect(await told(11)).toMatchObject({ jobs: [{}, { failing: [{ step: 'send', times: 2, since: at(5), code: 'timeout' }] }], troubles: [] })
+    expect(await told(11)).toMatchObject({ jobs: [{}, { wrong: 1 }], troubles: [] })
+    expect(await counted('push')).toEqual({ send: { times: 2, since: at(5), code: 'timeout' } })
     await often(15, 3, { send: '57014' })
     expect((await told(26)).troubles).toEqual([{ id: 1, job: 'push', step: 'send', from: at(5), to: null, times: 5, code: '57014' }])
     await often(30, 1)
-    expect(await told(31)).toMatchObject({ jobs: [{}, { failing: [] }], troubles: [{ id: 1, from: at(5), to: at(30), times: 5 }] })
+    expect(await told(31)).toMatchObject({ jobs: [{}, { wrong: 0 }], troubles: [{ id: 1, from: at(5), to: at(30), times: 5 }] })
+    expect(await counted('push')).toEqual({})
     // And it begins to count again.
     await often(35, 2, { send: 'timeout' })
     expect((await told(41)).troubles).toHaveLength(1)
@@ -150,6 +155,39 @@ describe('a step that goes wrong', () => {
     expect((await told(121)).troubles).toMatchObject([{ step: 'ads-due', from: at(60), to: null }, { step: 'crm-due', from: at(0), to: at(120) }])
   })
 
+  // Vercel may hand a job over twice, and seconds apart: one hiccup of the hourly one was a problem at once.
+  it('a run handed over twice counts once, and is well if either was', async () => {
+    await ran('hourly', 0, { 'ad-status': 'no-answer' })
+    await ran('hourly', 0.01, { 'ad-status': 'no-answer' })
+    expect((await told(1)).troubles).toEqual([])
+    await ran('hourly', 60, { 'ad-status': 'no-answer' })
+    expect((await told(61)).troubles).toMatchObject([{ step: 'ad-status', times: 2, to: null }])
+    await ran('hourly', 60.01, { 'ad-status': 'ok' })
+    expect((await told(61)).troubles).toMatchObject([{ step: 'ad-status', to: at(60.01) }])
+  })
+
+  // A reminder is sent once: refused at ten, it is not tried at five past, and by then there was "nothing wrong".
+  it('one that tries each thing once is a problem at its first failure, and until something goes: that there was nothing to do says nothing', async () => {
+    const reminders = (minute: number, how: string) => ran('push', minute, { send: how, due: 'ok' }, LIST, ['send'])
+    await reminders(0, 'refused')
+    expect((await told(1)).troubles).toMatchObject([{ step: 'send', from: at(0), to: null, times: 1, code: 'refused' }])
+    for (const minute of [5, 10, 15, 20]) await reminders(minute, 'skipped')
+    expect((await told(21)).troubles).toMatchObject([{ step: 'send', to: null, times: 1 }])
+    await reminders(25, 'ok')
+    expect((await told(26)).troubles).toMatchObject([{ step: 'send', to: at(25) }])
+  })
+
+  it('two reports at once open one thing once, and one good run ends it', async () => {
+    await often(0, 2, { send: 'timeout' })
+    clock(at(10.1))
+    const jwt = await token()
+    const both = [10, 10.05].map((minute) => knock(w, '/feed/jobs', jwt, { method: 'POST', body: JSON.stringify({ job: 'push', began: at(minute), ms: 1, steps: { send: 'timeout' }, every: LIST }) }))
+    expect((await Promise.all(both)).map((r) => r.status)).toEqual([204, 204])
+    expect((await told(11)).troubles).toHaveLength(1)
+    await often(15, 1)
+    expect((await told(16)).troubles).toMatchObject([{ to: at(15) }])
+  })
+
   it('one the job did not come to is neither well nor wrong', async () => {
     await often(0, 2, { send: 'timeout' })
     await often(10, 3, { send: 'skipped' })
@@ -161,7 +199,8 @@ describe('a step that goes wrong', () => {
   it('one the job no longer has is over', async () => {
     await often(0, 3, { send: 'timeout', old: 'timeout' })
     await ran('push', 15, { send: 'timeout' })
-    expect(await told(16)).toMatchObject({ jobs: [{}, { failing: [{ step: 'send' }] }], troubles: [{ step: 'send', to: null }, { step: 'old', to: at(15, 2000) }] })
+    expect(Object.keys(await counted('push'))).toEqual(['send'])
+    expect(await told(16)).toMatchObject({ troubles: [{ step: 'send', to: null }, { step: 'old', to: at(15, 2000) }] })
   })
 })
 
@@ -194,7 +233,9 @@ describe('while Venture itself is down', () => {
     w.answers.db = late
     await w.minutes(40)
     await often(5, 7, { send: 'PGRST002' })
-    expect(await told(39)).toMatchObject({ jobs: [{ job: 'hourly', late: null }, { failing: [{ times: 1, since: at(0), code: 'timeout' }] }], troubles: [] })
+    // Not counted, and not called well either.
+    expect(await told(39)).toMatchObject({ jobs: [{ job: 'hourly', late: null }, { job: 'push', wrong: 1 }], troubles: [] })
+    expect(await counted('push')).toEqual({ send: { times: 1, since: at(0), code: 'timeout' } })
     w.answers.db = WELL.db
     await w.minutes(3)
     // Back at 42. What is wrong still, is from then on.
@@ -225,12 +266,59 @@ describe('while Venture itself is down', () => {
     expect((await job('push', 28))!.late).toBe(at(17))
   })
 
+  // Dead since 9:45, the hourly one was "well" for the time of a hiccup at 15:43 and an hour and a half after.
+  it('one that was late before it began stays late, meanwhile and afterwards', async () => {
+    await ran('push', 0)
+    await w.minutes(30)
+    expect((await job('push', 29))!.late).toBe(at(5, 2000))
+    w.answers.db = late
+    await w.minutes(5)
+    expect((await job('push', 34))!.late).toBe(at(5, 2000))
+    w.answers.db = WELL.db
+    await w.minutes(3)
+    expect((await job('push', 38))!.late).toBe(at(5, 2000))
+    await ran('push', 40)
+    expect((await told(41)).troubles).toMatchObject([{ step: null, from: at(5, 2000), to: at(40) }])
+  })
+
+  it('the sign-in alone holds nothing up: what fails then is counted, and what stays away is late', async () => {
+    await ran('push', 0)
+    w.answers.auth = late
+    await w.minutes(30)
+    expect((await job('push', 29))!.late).toBe(at(5, 2000))
+    await often(30, 3, { send: '42501' })
+    expect((await told(41)).troubles).toMatchObject([{ step: 'send', times: 3 }, { step: null }])
+  })
+
   it('what goes well meanwhile is over', async () => {
     await often(0, 3, { send: 'timeout' })
-    w.answers.auth = late
+    w.answers.db = late
     await w.minutes(20)
     await often(15, 1)
     expect((await told(16)).troubles).toMatchObject([{ step: 'send', to: at(15) }])
+  })
+})
+
+describe('while the watch itself stood still', () => {
+  // Away for forty minutes, it wrote of every job that no report had come: they had all run.
+  it('nobody is blamed for what it did not hear, and every job has its time anew', async () => {
+    await w.minutes(10)
+    await ran('push', 8)
+    await w.work(at(50))
+    expect((await job('push', 51))!.late).toBeNull()
+    await ran('push', 53)
+    expect((await told(54)).troubles).toEqual([])
+  })
+
+  it('but one that was late before, or stays away afterwards, is', async () => {
+    await ran('push', 0)
+    await w.minutes(20)
+    await w.work(at(60))
+    expect((await job('push', 61))!.late).toBe(at(5, 2000))
+    await ran('hourly', 15)
+    for (let minute = 61; minute < 170; minute++) await w.work(at(minute))
+    expect((await job('hourly', 149))!.late).toBeNull()
+    expect((await job('hourly', 151))!.late).toBe(at(120))
   })
 })
 

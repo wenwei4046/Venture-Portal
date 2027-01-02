@@ -36,7 +36,7 @@ export async function GET(request: Request) {
     // The chats, and beside them the comments on the posts and ads (2026-12-30); the comments' failure only warns.
     const [pages, comments] = await Promise.all([
       run.step('chats', sweepPages(client, token, undefined, run.wrong('chats'))),
-      run.step('comments', sweepAllComments(client, token), got => got.length > 0 && got.every(c => c.added === null) && 'no-answer').catch(e => { console.error('Lead comments failed', e instanceof Error ? e.message : e); return [] }),
+      run.step('comments', sweepAllComments(client, token, undefined, undefined, run.wrong('comments')), got => got.length > 0 && got.every(c => c.added === null) && 'no-answer').catch(e => { console.error('Lead comments failed', e instanceof Error ? e.message : e); return [] }),
     ])
     if (comments.some(c => c.added !== 0)) console.info('Lead comments', JSON.stringify(comments), Date.now() - started, 'ms')
     // Photos still only at Meta's address, 30 a round, while there is time left (mig 20261216100000).

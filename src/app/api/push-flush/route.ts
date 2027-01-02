@@ -26,7 +26,10 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers })
   }
   const run = begin('push')
-  const result = await run.step('send', flushPush({ rounds: 6, wrong: run.wrong('send') }), got => got === null)
+  // One phone alone may be refused for a day, and is no fault of the sending: three are, where none took anything.
+  const phones = (took: number, refused: number) => run.say('send', took ? 'ok' : refused >= 3 ? 'refused' : 'skipped')
+  const result = await run.step('outbox', flushPush({ rounds: 6, wrong: run.wrong('outbox'), phones }), got => got === null)
+  run.say('send', 'skipped')
   if (result?.sent || result?.gone) console.info('Push flush', result)
   await run.done()
   return NextResponse.json({ ok: true, sent: result?.sent ?? 0, gone: result?.gone ?? 0 }, { headers })

@@ -49,15 +49,13 @@ export interface JobNow {
   job: string
   /** Minutes from one run to the next. */
   every: number
-  /** When it last said so, when that run began, how long it took and how many steps it did. Null: it has not said so yet. */
+  /** When it last said so, when that run began, how long it took and how many of its steps went wrong. Null: it has not said so yet. */
   came: number | null
   began: number | null
   ms: number | null
-  steps: number | null
+  wrong: number | null
   /** Since when it should have come. Null: it came, or still may. */
   late: number | null
-  /** Each step that went wrong in its last run: how often in a row, since when, and what the last one said. */
-  failing: { step: string; times: number; since: number; code: string }[]
 }
 /** What went wrong with a job for long enough to be a problem. `step` null: it did not come. `to` null: it goes on. */
 export interface Trouble {
@@ -140,13 +138,7 @@ const problem = (v: unknown): Problem => {
 const code = (v: unknown): string => (/^[\w-]{1,40}$/.test(text(v)) ? text(v) : no())
 const job = (v: unknown): JobNow => {
   const j = its(v)
-  return {
-    job: text(j.job), every: num(j.every), came: or(num)(j.came), began: or(num)(j.began), ms: or(num)(j.ms), steps: or(num)(j.steps), late: or(num)(j.late),
-    failing: list(one => {
-      const f = its(one)
-      return { step: text(f.step), times: num(f.times), since: num(f.since), code: code(f.code) }
-    })(j.failing),
-  }
+  return { job: text(j.job), every: num(j.every), came: or(num)(j.came), began: or(num)(j.began), ms: or(num)(j.ms), wrong: or(num)(j.wrong), late: or(num)(j.late) }
 }
 const trouble = (v: unknown): Trouble => {
   const t = its(v)

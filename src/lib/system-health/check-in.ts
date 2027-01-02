@@ -1,15 +1,16 @@
 import 'server-only'
 import { door } from './door'
-import { JOBS, PACES, type JobKey, type StepKey } from './job-list'
+import { JOBS, PACES, type JobKey, type JobStep, type StepKey } from './job-list'
 
 /**
  * A job says to the watch outside Venture that it ran, and how each of its steps went (`.claude/rules/portal-wide/system-health.md` ›
  * THE JOBS SAY THAT THEY RAN). The six crons and nothing else.
  *
- * The job comes first: it does what it did, in its order, and answers what it answered. Said once, at its end, two seconds at the most,
- * and whatever becomes of that is nobody's trouble: no second try, nothing thrown, nothing asked of the database.
+ * The job comes first: it does what it did, in its order, and answers what it answered. Said at its end, two seconds at the most and a
+ * second try within them, and whatever becomes of that is nobody's trouble: nothing thrown, nothing asked of the database.
  */
 const TIMEOUT_MS = 2_000
+const AGAIN_MS = 250
 const CODE = /^[\w-]{1,40}$/
 
 /** What an error is called: the database's or PostgREST's code, or a word of ours. Never what it says: that carries customers' and the database's words. */
@@ -28,16 +29,19 @@ export interface Run<J extends JobKey> {
   step<T>(key: StepKey<J>, work: PromiseLike<T>, bad?: (got: T) => unknown): Promise<T>
   /** For a step that gives up without a word: what it calls as it does. */
   wrong(key: StepKey<J>): (error: unknown) => void
-  /** Says it. The last thing a job does. */
+  /** For what only the job can tell: `ok`, a code, or `skipped` — there was nothing for it to do, which says nothing of it. */
+  say(key: StepKey<J>, how: string): void
+  /** Says it. The last thing a job does. A step it never came to was not done: nobody may take it for well. */
   done(): Promise<void>
 }
 
 export function begin<J extends JobKey>(job: J): Run<J> {
   const began = Date.now()
-  const steps: Record<string, string> = Object.fromEntries(Object.keys(JOBS[job].steps).map(key => [key, 'skipped']))
+  const all = Object.entries(JOBS[job].steps as Readonly<Record<string, JobStep>>)
+  const steps: Record<string, string> = Object.fromEntries(all.map(([key]) => [key, 'not-reached']))
   // The first thing that goes wrong with a step is what it is told by.
   const note = (key: string, how: string) => {
-    if (steps[key] === 'skipped' || steps[key] === 'ok') steps[key] = how
+    if (steps[key] === 'not-reached' || steps[key] === 'skipped' || (steps[key] === 'ok' && how !== 'skipped')) steps[key] = how
   }
   return {
     async step(key, work, bad = got => (got as { error?: unknown } | null)?.error) {
@@ -52,23 +56,33 @@ export function begin<J extends JobKey>(job: J): Run<J> {
       }
     },
     wrong: key => error => note(key, codeOf(error)),
+    say: note,
     async done() {
       const open = door()
       if (!open) return
-      try {
-        const res = await fetch(`${open.feed}/jobs`, {
-          method: 'POST',
-          headers: { ...open.key, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ job, began, ms: Date.now() - began, steps, every: PACES }),
-          // Sent on to a sign-in page, the key was not taken: it is not carried there.
-          redirect: 'manual',
-          cache: 'no-store',
-          signal: AbortSignal.timeout(TIMEOUT_MS),
-        })
-        await res.body?.cancel()
-        if (!res.ok) console.warn(`[system-health] the watch did not take a report: ${res.status}`)
-      } catch (error) {
-        console.warn(`[system-health] the watch did not answer a report: ${error instanceof Error ? error.name : 'unknown'}`)
+      const signal = AbortSignal.timeout(TIMEOUT_MS)
+      const report = JSON.stringify({ job, began, ms: Date.now() - began, steps, once: all.filter(([, step]) => step.once).map(([key]) => key), every: PACES })
+      // Once more where the way there broke: an hourly job is late once one report of its is lost. The watch knows a run by when it began.
+      for (const last of [false, true]) {
+        try {
+          const res = await fetch(`${open.feed}/jobs`, {
+            method: 'POST',
+            headers: { ...open.key, 'Content-Type': 'application/json' },
+            body: report,
+            // Sent on to a sign-in page, the key was not taken: it is not carried there.
+            redirect: 'manual',
+            cache: 'no-store',
+            signal,
+          })
+          await res.body?.cancel()
+          if (res.ok) return
+          console.warn(`[system-health] the watch did not take a report: ${res.status}`)
+          if (res.status < 500) return
+        } catch (error) {
+          console.warn(`[system-health] the watch did not answer a report: ${error instanceof Error ? error.name : 'unknown'}`)
+        }
+        if (last || signal.aborted) return
+        await new Promise(go => setTimeout(go, AGAIN_MS))
       }
     },
   }

@@ -28,7 +28,8 @@ export async function GET(request: Request) {
   }
   const run = begin('follow-ups')
   try {
-    const result = await run.step('send', sendLeadFollowUps(adminClient() as unknown as SupabaseClient, token, Date.now() + 240_000, undefined, run.wrong('send')), got => got.failed > 0 && !got.sent && 'refused')
+    const result = await run.step('follow-ups', sendLeadFollowUps(adminClient() as unknown as SupabaseClient, token, Date.now() + 240_000, undefined, run.wrong('follow-ups')))
+    run.say('follow-ups-sent', result.sent ? 'ok' : result.failed ? 'refused' : 'skipped')
     if (result.due) console.info('Lead follow-up', JSON.stringify(result))
     return NextResponse.json({ ok: true, ...result }, { headers })
   } catch (e) {

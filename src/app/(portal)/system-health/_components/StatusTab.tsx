@@ -48,8 +48,8 @@ export default function StatusTab({ reading, old, today }: { reading: Reading; o
           <GridHead cols={JOBS} cells={['Job', 'Runs', 'Now', 'Took', 'Last ran', 'Next']} />
           {jobRows(said, said !== null && !old).map((j, i) => {
             const [word, tone] = HOW[j.state]
-            // Of a job with many steps: how many of them.
-            const some = j.of > 1 && (j.state === 'failing' || j.state === 'missed') ? ` · ${j.wrong} of ${j.of}` : ''
+            // Of a job that is many things at once: how many of them.
+            const some = j.of > 5 && (j.state === 'failing' || j.state === 'missed') ? ` · ${j.wrong} of ${j.of}` : ''
             return (
               <GridRow key={j.key} cols={JOBS} zebra={i % 2 === 1}>
                 <span role="cell" className={`${s.cell} ${s.part}`}>{j.name}</span>

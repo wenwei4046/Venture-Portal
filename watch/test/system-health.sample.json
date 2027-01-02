@@ -132,15 +132,7 @@
       "came": 1798772851000,
       "began": 1798772820000,
       "ms": 31000,
-      "steps": 3,
-      "failing": [
-        {
-          "step": "chats",
-          "times": 3,
-          "since": 1798772220000,
-          "code": "no-answer"
-        }
-      ],
+      "wrong": 1,
       "late": null
     },
     {
@@ -149,25 +141,16 @@
       "came": 1798772881900,
       "began": 1798772880000,
       "ms": 1900,
-      "steps": 1,
-      "failing": [
-        {
-          "step": "read",
-          "times": 1,
-          "since": 1798772880000,
-          "code": "failed"
-        }
-      ],
+      "wrong": 1,
       "late": null
     },
     {
       "job": "follow-ups",
       "every": 5,
-      "came": null,
-      "began": null,
-      "ms": null,
-      "steps": null,
-      "failing": [],
+      "came": 1798772700300,
+      "began": 1798772700000,
+      "ms": 300,
+      "wrong": 0,
       "late": null
     },
     {
@@ -176,8 +159,7 @@
       "came": 1798772441000,
       "began": 1798772400000,
       "ms": 41000,
-      "steps": 18,
-      "failing": [],
+      "wrong": 0,
       "late": null
     },
     {
@@ -186,8 +168,7 @@
       "came": 1798772940400,
       "began": 1798772940000,
       "ms": 400,
-      "steps": 1,
-      "failing": [],
+      "wrong": 0,
       "late": null
     },
     {
@@ -196,8 +177,7 @@
       "came": 1798772763200,
       "began": 1798772760000,
       "ms": 3200,
-      "steps": 1,
-      "failing": [],
+      "wrong": 0,
       "late": null
     }
   ],

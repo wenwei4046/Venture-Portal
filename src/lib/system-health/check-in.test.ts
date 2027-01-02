@@ -43,7 +43,7 @@ afterEach(async () => {
 })
 
 const load = async () => import('./check-in')
-const told = () => JSON.parse(asked[0].body) as { job: string; began: number; ms: number; steps: Record<string, string>; every: Record<string, number> }
+const told = () => JSON.parse(asked[0].body) as { job: string; began: number; ms: number; steps: Record<string, string>; once: string[]; every: Record<string, number> }
 
 describe('a job says that it ran', () => {
   // The same file is what the watch's own test takes in (watch/test/jobs.test.ts): neither half changes alone.
@@ -53,6 +53,7 @@ describe('a job says that it ran', () => {
     const run = begin('chats')
     await run.step('chats', Promise.resolve([]), () => ({ code: '57014' }))
     await run.step('comments', Promise.resolve([]))
+    run.say('photos', 'skipped')
     await run.done()
     expect({ ...told(), began: sample.began, ms: sample.ms }).toEqual(sample)
   })
@@ -68,9 +69,9 @@ describe('a job says that it ran', () => {
     expect(asked).toHaveLength(1)
     expect(asked[0]).toMatchObject({ method: 'POST', url: '/feed/jobs', headers: { 'cf-access-client-id': ID, 'cf-access-client-secret': SECRET, 'content-type': 'application/json' } })
     const said = told()
-    // Not come to, a step is neither well nor wrong.
-    expect(said).toMatchObject({ job: 'chats', steps: { chats: 'ok', comments: '57014', photos: 'skipped' }, every: { push: 5, hourly: 60 } })
-    expect(Object.keys(said)).toEqual(['job', 'began', 'ms', 'steps', 'every'])
+    // What it never came to was not done. It was "skipped", and a job that did nothing at all was well.
+    expect(said).toMatchObject({ job: 'chats', steps: { chats: 'ok', comments: '57014', photos: 'not-reached' }, once: [], every: { push: 5, hourly: 60 } })
+    expect(Object.keys(said)).toEqual(['job', 'began', 'ms', 'steps', 'once', 'every'])
     expect(said.began).toBeGreaterThanOrEqual(before)
     expect(said.ms).toBeLessThan(5000)
     // Not a word of an error leaves the portal.
@@ -87,7 +88,7 @@ describe('a job says that it ran', () => {
     expect(await run.step('data-center', Promise.resolve(null), got => got === null)).toBeNull()
     expect(await run.step('driver-photos', Promise.resolve(null))).toBeNull()
     await run.done()
-    expect(told().steps).toMatchObject({ terms: '42501', files: 'failed', 'data-center': 'failed', 'driver-photos': 'ok', seats: 'skipped' })
+    expect(told().steps).toMatchObject({ terms: '42501', files: 'failed', 'data-center': 'failed', 'driver-photos': 'ok', seats: 'not-reached' })
   })
 
   it('the first thing that went wrong with a step is what is told, and a step done twice is well only if both were', async () => {
@@ -99,7 +100,20 @@ describe('a job says that it ran', () => {
     await run.step('photos', Promise.resolve(0), () => 'not-copied')
     await run.step('photos', Promise.resolve(0))
     await run.done()
-    expect(told().steps).toEqual({ chats: 'PGRST003', comments: 'skipped', photos: 'not-copied' })
+    expect(told().steps).toEqual({ chats: 'PGRST003', comments: 'not-reached', photos: 'not-copied' })
+  })
+
+  it('that there was nothing to do says less than that it went, or that it did not; and which steps try each thing once goes with it', async () => {
+    const { begin } = await load()
+    const steps = async (...said: string[]) => {
+      asked = []
+      const run = begin('follow-ups')
+      for (const how of said) run.say('follow-ups-sent', how)
+      await run.done()
+      return told().steps['follow-ups-sent']
+    }
+    expect([await steps('skipped'), await steps('skipped', 'ok'), await steps('ok', 'skipped'), await steps('refused', 'skipped'), await steps('refused', 'ok'), await steps('ok', 'refused')]).toEqual(['skipped', 'ok', 'ok', 'refused', 'refused', 'refused'])
+    expect(told().once).toEqual(['follow-ups-sent'])
   })
 })
 
@@ -143,6 +157,21 @@ describe('whatever becomes of it, the job does not notice', () => {
     await say()
     expect(asked.map(a => a.url)).toEqual(['/feed/jobs', '/feed/jobs'])
     expect(logged).toContain('403')
+  })
+
+  // An hourly job is late once one of its reports is lost.
+  it('one that stumbles is told once more, the same, and then left at that', async () => {
+    const says = (...statuses: number[]) => { asked = []; answer = (_, res) => { const s = statuses.shift()!; if (s) res.writeHead(s).end(); else res.destroy() } }
+    says(503, 204)
+    await say()
+    expect(asked).toHaveLength(2)
+    expect(asked[1].body).toBe(asked[0].body)
+    says(0, 204)
+    await say()
+    expect(asked).toHaveLength(2)
+    says(500, 500, 204)
+    expect(await say()).toBeLessThan(2500)
+    expect(asked).toHaveLength(2)
   })
 
   it('nobody there at all', async () => {

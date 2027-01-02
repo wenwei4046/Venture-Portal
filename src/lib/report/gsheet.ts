@@ -78,6 +78,9 @@ export const tabsIn = (html: string) => [...html.matchAll(/name: "((?:[^"\\]|\\.
   gid: m[2], name: m[1].replace(/\\x([0-9a-f]{2})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16))).replace(/\\(.)/g, '$1').trim(),
 }))
 
+/** A sheet that was read and has nothing in it to keep: a new one, with its headings alone. */
+export const NO_ROWS = 'No tab of the sheet has a Date column and a Name or Phone column with rows under it.'
+
 export type SheetRead =
   | { ok: true; parsed: ParsedSheet; gid: string | null }
   | { ok: false; reason: string }
@@ -101,7 +104,7 @@ export async function readSheet(link: string, outlets: { id: string; name: strin
   }
   if (best) return best
   if (bad && !bad.r.ok) return { ok: false, reason: bad.r.reason }
-  return { ok: false, reason: 'No tab of the sheet has a Date column and a Name or Phone column with rows under it.' }
+  return { ok: false, reason: NO_ROWS }
 }
 
 /** The rows as report_sheet_save takes them: the sheet's line and the visit as Lead View's writer takes it. */

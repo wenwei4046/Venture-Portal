@@ -118,12 +118,20 @@ describe('pushing what is due', () => {
       expect(await heard({ rpc: async () => { throw thrown } })).toEqual([thrown])
     })
 
-    it('three phones refused and none reached — not one phone alone, which may be refused for a day, nor those that are gone', async () => {
+    it('how many phones took something and how many refused: those that are gone are neither, and where nothing was due there is no number', async () => {
+      const count = async (due: unknown[], status: (url: string) => number) => {
+        process.env.VAPID_PRIVATE_KEY = PRIVATE
+        vi.spyOn(console, 'error').mockImplementation(() => undefined)
+        const phones = vi.fn()
+        await flushPush({ client: fakeDb(due).client as never, fetcher: (async (url: string) => new Response(null, { status: status(url) })) as never, phones })
+        vi.restoreAllMocks()
+        return phones.mock.calls
+      }
       const three = [phone(1), phone(2), phone(3)]
-      expect(await heard(fakeDb(three).client, () => 403)).toEqual(['refused'])
-      expect(await heard(fakeDb(three.slice(1)).client, () => 403)).toEqual([])
-      expect(await heard(fakeDb([...three, phone(4)]).client, url => (url.endsWith('/4') ? 201 : 403))).toEqual([])
-      expect(await heard(fakeDb(three).client, () => 410)).toEqual([])
+      expect(await count(three, () => 403)).toEqual([[0, 3]])
+      expect(await count(three, url => (url.endsWith('/3') ? 201 : 403))).toEqual([[1, 2]])
+      expect(await count(three, () => 410)).toEqual([])
+      expect(await count([], () => 201)).toEqual([])
     })
   })
 })

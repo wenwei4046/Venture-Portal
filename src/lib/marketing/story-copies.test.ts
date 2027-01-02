@@ -60,3 +60,18 @@ describe('the public copies of a story’s photos', () => {
     expect(await syncProductPhotos(db, 'm-1')).toEqual({ made: 0, gone: 0 })
   })
 })
+
+// 2 January 2027, System Health's jobs: one photo whose own file is lost is asked for every hour, and is not the copying.
+it('tells whoever asks what was refused: the list, or all of three copies and more', async () => {
+  const heard = async () => { const wrong = vi.fn(); await syncProductPhotos(db, null, wrong); return wrong.mock.calls.flat() }
+  const make = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `n${i}.jpg`, from: `${i}.jpg` }))
+  plan = 'down'
+  expect(await heard()).toEqual([{ code: '08006' }])
+  for (const from of ['0.jpg', '1.jpg', '2.jpg']) lost.add(from)
+  plan = { make: make(3), drop: [] }
+  expect(await heard()).toEqual(['not-copied'])
+  plan = { make: make(2), drop: [] }
+  expect(await heard()).toEqual([])
+  plan = { make: make(4), drop: [] }
+  expect(await heard()).toEqual([])
+})

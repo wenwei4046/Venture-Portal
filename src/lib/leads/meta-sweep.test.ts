@@ -149,6 +149,11 @@ describe('sweepPages', () => {
     expect(await heard(up, fn => (fn === 'lead_sync_check' ? { data: null, error: no } : { data: [], error: null }))).toMatchObject([{ message: 'lead_sync_check: canceling statement', cause: no }])
     const chat = (u: string) => Response.json({ data: u.includes('/conversations') ? [conv('t1', '7001', '2026-12-14T14:53:43+0000')] : [{ id: 'm1', from: { id: '7001' }, created_time: '2026-12-14T14:53:42+0000', message: 'Hi' }] })
     expect(await heard(chat, fn => (fn === 'lead_sync_check' ? { data: ['7001'], error: null } : fn === 'lead_sync_chat' ? { data: null, error: no } : { data: [], error: null }), ['111'])).toEqual([no])
+    expect(await heard(up, fn => (fn === 'lead_sync_unread' ? { data: null, error: no } : { data: [], error: null }), ['111'])).toEqual([no])
+    // Listed, and not one of them opened: three and more, for one chat Meta will not open is asked for at every run.
+    const shut = (n: number) => heard(u => (u.includes('/conversations') ? Response.json({ data: Array.from({ length: n }, (_, i) => conv(`t${i}`, `700${i}`, '2026-12-14T14:53:43+0000')) }) : down()),
+      fn => ({ data: fn === 'lead_sync_check' ? Array.from({ length: n }, (_, i) => `700${i}`) : [], error: null }), ['111'])
+    expect([await shut(2), await shut(3)]).toEqual([[], ['no-answer']])
     vi.restoreAllMocks()
   })
 })

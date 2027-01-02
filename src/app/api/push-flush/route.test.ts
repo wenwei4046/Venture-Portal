@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The 5-minute push job (2026-12-09): the hourly sweep was cut before its push every hour, so reminders went hours late.
 // This one only sends what waits, and only for Vercel Cron's secret.
-const flush = vi.hoisted(() => vi.fn<(opts: { rounds?: number; wrong?: (error: unknown) => void }) => Promise<{ sent: number; gone: number } | null>>(async () => ({ sent: 2, gone: 0 })))
+const flush = vi.hoisted(() => vi.fn<(opts: { rounds?: number; wrong?: (error: unknown) => void; phones?: (took: number, refused: number) => void }) => Promise<{ sent: number; gone: number } | null>>(async () => ({ sent: 2, gone: 0 })))
 vi.mock('@/lib/push/outbox', () => ({ flushPush: flush }))
 vi.mock('server-only', () => ({}))
 const watch = vi.hoisted(() => ({ on: false }))
@@ -44,14 +44,22 @@ describe('what the watch is told of it', () => {
   })
   afterEach(() => { watch.on = false; vi.unstubAllGlobals() })
 
-  it('that it sent, or why it could not', async () => {
+  it('whether the outbox could be read, and the answer is the same', async () => {
     await call(`Bearer ${SECRET}`)
     flush.mockResolvedValueOnce(null)
     const res = await call(`Bearer ${SECRET}`)
     expect([res.status, await res.json()]).toEqual([200, { ok: true, sent: 0, gone: 0 }])
     flush.mockImplementationOnce(async ({ wrong }) => { wrong?.({ code: 'PGRST003' }); return { sent: 0, gone: 0 } })
     await call(`Bearer ${SECRET}`)
-    expect(steps).toEqual([{ send: 'ok' }, { send: 'failed' }, { send: 'PGRST003' }])
+    expect(steps).toEqual([{ outbox: 'ok', send: 'skipped' }, { outbox: 'failed', send: 'skipped' }, { outbox: 'PGRST003', send: 'skipped' }])
+  })
+  // Refused, a notice waits five minutes more: every other run had nothing to send, and was "well".
+  it('whether phones took anything: not one phone alone, and nothing of a run that had nobody to send to', async () => {
+    for (const [took, refused] of [[2, 0], [1, 5], [0, 2], [0, 3]]) {
+      flush.mockImplementationOnce(async ({ phones }) => { phones?.(took, refused); return { sent: took, gone: 0 } })
+      await call(`Bearer ${SECRET}`)
+    }
+    expect(steps.map(s => s.send)).toEqual(['ok', 'ok', 'skipped', 'refused'])
   })
   it('nothing, where nobody it knows asked', async () => {
     await call('Bearer wrong')

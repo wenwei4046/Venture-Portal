@@ -25,7 +25,7 @@ describe('the list of the portal’s own jobs', () => {
   it.each(jobs)('%s tells of each of its steps, and says so last, whatever became of it', (key, job) => {
     const route = read(`src/app${job.path}/route.ts`)
     expect(route.match(/\bbegin\('([^']+)'\)/)?.[1]).toBe(key)
-    expect([...new Set([...route.matchAll(/\brun\.step\('([^']+)'/g)].map(m => m[1]))].sort()).toEqual(Object.keys(job.steps).sort())
+    expect([...new Set([...route.matchAll(/\brun\.(?:step|say)\('([^']+)'/g)].map(m => m[1]))].sort()).toEqual(Object.keys(job.steps).sort())
     // What gives up without a word is heard under the name of the step it is.
     for (const [, step] of route.matchAll(/\brun\.wrong\('([^']+)'\)/g)) expect(Object.keys(job.steps)).toContain(step)
     expect(route.match(/await run\.done\(\)/g)).toHaveLength(1)

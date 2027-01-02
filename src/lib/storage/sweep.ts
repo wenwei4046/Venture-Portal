@@ -26,14 +26,19 @@ export const FILE_SWEEP_PER_RUN = 200
 
 const ROWS_PER_PAGE = 1000
 
-export async function sweepFileObjects(db: SupabaseClient, now: number = Date.now()): Promise<FileSweep | null> {
+/** `wrong` is told what was refused (System Health's jobs): one file R2 will not let go is its own trouble, three and none gone are not. */
+export async function sweepFileObjects(db: SupabaseClient, now: number = Date.now(), wrong?: (error: unknown) => void): Promise<FileSweep | null> {
   const r2 = await import('./r2')
   const settings = r2.r2Settings()
-  if (!settings) return null
+  if (!settings) {
+    wrong?.('not-set')
+    return null
+  }
   let moved
   try {
     moved = [...(await fileBuckets(db)).values()].filter(b => b.backend === 'r2')
-  } catch {
+  } catch (error) {
+    wrong?.(error)
     return null
   }
   const out: FileSweep = { rowsWithoutFile: 0, filesWithoutRow: 0, stagedLeft: 0 }
@@ -52,7 +57,10 @@ export async function sweepFileObjects(db: SupabaseClient, now: number = Date.no
     const rows = new Map<string, number>()
     for (let from = 0; ; from += ROWS_PER_PAGE) {
       const { data, error } = await db.from('file_objects').select('name, created_at').eq('bucket_id', bucket.id).order('name').range(from, from + ROWS_PER_PAGE - 1)
-      if (error) return null
+      if (error) {
+        wrong?.(error)
+        return null
+      }
       const page = (data ?? []) as Array<{ name: string; created_at: string }>
       for (const r of page) rows.set(r.name, Date.parse(r.created_at) || now)
       if (page.length < ROWS_PER_PAGE) break
@@ -61,12 +69,14 @@ export async function sweepFileObjects(db: SupabaseClient, now: number = Date.no
     const lostRows = [...rows].filter(([name, at]) => !files.has(name) && now - at > DAY_MS).map(([name]) => name).slice(0, FILE_SWEEP_PER_RUN)
     for (let i = 0; i < lostRows.length; i += 50) {
       const { data, error } = await db.from('file_objects').delete().eq('bucket_id', bucket.id).in('name', lostRows.slice(i, i + 50)).select('name')
-      if (!error) out.rowsWithoutFile += (data ?? []).length
+      if (error) wrong?.(error)
+      else out.rowsWithoutFile += (data ?? []).length
     }
 
     const strays = [...files].filter(([name, at]) => !rows.has(name) && now - at > DAY_MS).map(([name]) => name).slice(0, FILE_SWEEP_PER_RUN)
     if (strays.length) {
       const left = await r2.r2DeleteMany(strays.map(name => ({ r2Bucket, key: `${prefix}${name}` })))
+      if (strays.length >= 3 && left.length === strays.length) wrong?.('not-deleted')
       out.filesWithoutRow += strays.length - left.length
     }
 
@@ -76,7 +86,8 @@ export async function sweepFileObjects(db: SupabaseClient, now: number = Date.no
       const gone: string[] = []
       for (let i = 0; i < stale.length; i += 50) {
         const { data, error } = await db.from('file_objects').delete().eq('bucket_id', bucket.id).in('name', stale.slice(i, i + 50)).select('name')
-        if (!error) gone.push(...((data ?? []) as Array<{ name: string }>).map(r => r.name))
+        if (error) wrong?.(error)
+        else gone.push(...((data ?? []) as Array<{ name: string }>).map(r => r.name))
       }
       if (gone.length) {
         // A file R2 would not delete now has no row: the next run takes it as a stray.
