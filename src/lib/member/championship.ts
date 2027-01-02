@@ -1,5 +1,5 @@
 import { arenaIncentive, arenaRankings, ladderKpiQty, type ArenaPerson, type ArenaScore, type ArenaTier } from "./arena";
-import { arenaBoardMonth, arenaFairRecords, type ArenaFairEvent, type ArenaHistorySnapshot } from "./arena-history";
+import { arenaFairRecords, type ArenaFairEvent, type ArenaHistorySnapshot } from "./arena-history";
 
 /**
  * The Championship: one points total per person per month, from seven
@@ -145,7 +145,7 @@ const tierBonus = (bandKey: string | null | undefined) => (bandKey ? CHAMP_TIER_
 function fairWeeks(month: string, events: readonly ArenaFairEvent[]): Map<string, NonNullable<ChampPart["weeks"]>> {
   const out = new Map<string, NonNullable<ChampPart["weeks"]>>();
   for (const event of events) {
-    if (arenaBoardMonth(event) !== month) continue;
+    if (event.periodMonth !== month) continue;
     const week = event.week ?? event.end;
     // Everybody on the board takes a place, scoring or not (2026-10-03).
     const ranked = [...event.people].filter(p => Number.isFinite(p.sales) && p.sales > 0)

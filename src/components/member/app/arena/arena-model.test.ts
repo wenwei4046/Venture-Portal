@@ -241,6 +241,14 @@ describe("fairTallies", () => {
     const mine = (from: string, through: string) => fairTallies(people, turn, from, through).find(r => r.id === "me")!.fairs.map(f => f.venue);
     expect([mine("2026-12", "2026-12"), mine("2027-01", "2027-01"), mine("2026-10", "2026-12")]).toEqual([["PENANG"], ["MID VALLEY"], ["PENANG"]]);
   });
+  // The user, 2026-10-06 and again 2027-01-02: a fair that runs into the next month is the month's of its first day. Melaka
+  // opened on Thursday 31 December; its week's Friday is 1 January.
+  it("counts a fair across two months in its first day's", () => {
+    const melaka = { ...history, events: [{ id: "k|AKEMI", venue: "MELAKA", start: "2026-12-31", end: "2027-01-03", periodMonth: "2026-12", week: "2027-01-01", brand: "AKEMI",
+      people: [{ id: "me", name: "ME", sales: 100, held: 0, orders: 1, scoring: true }] }] };
+    const mine = (month: string) => fairTallies(people, melaka, month, month).find(r => r.id === "me")!.fairs.map(f => f.venue);
+    expect([mine("2026-12"), mine("2027-01")]).toEqual([["MELAKA"], []]);
+  });
   it("puts the fair view's chase on the next one above", () => {
     expect(boardModel(input({ sub: "fair" })).fair!.hero).toMatchObject({ num: "1", chase: "Most fair wins this period" });
     const vm = boardModel(input({ sub: "fair", selfId: "x", snapshot: snapshot(people.map(p => ({ ...p, self: p.id === "x" }))) }));

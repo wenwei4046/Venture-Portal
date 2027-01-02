@@ -45,6 +45,11 @@ export interface ArenaFairEvent {
   venue: string;
   start: string;
   end: string;
+  /**
+   * The month (`YYYY-MM`) the board is ranked in. A fair's is its FIRST DAY's, as the fair calendar has it (the user,
+   * 2026-10-06, and of Melaka, 31 Dec – 3 Jan, 2027-01-02): never its Friday's, which may be the next month's. Of a fair
+   * of several weeks, each week's is its Friday's, and its last days' — no Friday among them — the month they stand in.
+   */
   periodMonth: string;
   people: ArenaFairPerson[];
   /** The booth's brand. Absent from a whole-fair result. */
@@ -57,15 +62,6 @@ export interface ArenaFairEvent {
   /** Seven days after its fairs — the day a week closed when brand weeks were picked (before 2026-10-12). */
   closesOn?: string | null;
   locked?: boolean;
-}
-
-/**
- * The month (`YYYY-MM`) a board is ranked in: its week's Friday's. A long fair's last days, a Monday to a Thursday, have
- * no Friday of theirs: they are in the month they stand in (2027-01-02: 28–31 Dec is December's, its Friday 1 January).
- */
-export function arenaBoardMonth(event: Pick<ArenaFairEvent, "start" | "end" | "week">): string {
-  const friday = event.week ?? event.end;
-  return (friday > event.end ? event.start : friday).slice(0, 7);
 }
 
 /**
