@@ -702,9 +702,9 @@ await boss("SELECT showroom_log_shop_set('CKJ', 'link')")
   await boss("SELECT showroom_log_shop_set('PJ', 'link')")
 }
 
-// ── A number tried is a number counted (20270103130000) ──
+// ── A number tried is a number counted (20270103130010) ──
 {
-  const COUNTED = await file('20270103130000_showroom_link_numbers_counted.sql')
+  const COUNTED = await file('20270103130010_showroom_link_numbers_counted.sql')
   link.code = (await codes()).PJ
   const PJS = async n => (await shopOf('PJ')).staff.find(x => x.name === n && x.active)?.id ?? await boss("SELECT showroom_log_staff_save($1, 'PJ', $2, true)", [(await shopOf('PJ')).staff.find(x => x.name === n)?.id ?? null, n])
   const [E, J] = [(await signIn(await PJS('Elvis'))).token, (await signIn(await PJS('James'))).token]

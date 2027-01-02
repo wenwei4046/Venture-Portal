@@ -27,6 +27,8 @@ export interface CrmOrder {
   holders: { id: string; name: string; part: number }[];
   /** The CRM customer it is linked to. */
   contact: string | null;
+  /** While it is nobody's: the customers one works whose phone is the order's (the numbers stay in the database, mig 20270103190000). */
+  samePhone?: string[];
 }
 
 const isRow = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -38,10 +40,12 @@ export function ordersFrom(v: unknown, nameAs: (name: string) => string = n => n
   return (Array.isArray(v) ? v : []).filter(isRow).flatMap((r): CrmOrder[] => {
     const doc = text(r.doc), date = text(r.date).slice(0, 10), brand = r.brand === "conts" || r.brand === "dc" ? r.brand : null;
     if (!doc || !brand || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return [];
+    const samePhone = (Array.isArray(r.samePhone) ? r.samePhone : []).map(text).filter(Boolean);
     return [{
       doc, brand, date, customer: text(r.customer), project: text(r.project), total: num(r.total), paid: num(r.paid), firstIn: r.firstIn === true, paidUp: r.paidUp === true,
       stopped: text(r.stopped) || null, seller: text(r.seller), sellerName: nameAs(text(r.sellerName)), contact: text(r.contact) || null,
       holders: (Array.isArray(r.holders) ? r.holders : []).filter(isRow).map(h => ({ id: text(h.id), name: nameAs(text(h.name)), part: num(h.part) })),
+      ...(samePhone.length ? { samePhone } : {}),
     }];
   });
 }

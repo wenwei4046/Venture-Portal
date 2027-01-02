@@ -28,6 +28,13 @@ export function sellersFromErp(raw: unknown): ContsSeller[] {
 export const quotesFromErp = (raw: unknown): { doc: string; quote: string }[] =>
   list(raw).map(o => ({ doc: str(o.docNo), quote: str(o.quoteRef) })).filter(o => o.doc && o.quote.length <= 140 && /^[^:]+:[^:]+$/.test(o.quote))
 
+/**
+ * The customer's phone on each order (2027-01-02), for the database alone to compare with the chats' (conts_orders_phones). An order
+ * with none says so, to forget the one before; an ERP that does not name a phone yet says nothing.
+ */
+export const phonesFromErp = (raw: unknown): { doc: string; phone: string }[] =>
+  list(raw).filter(o => o.phone === null || typeof o.phone === 'string').map(o => ({ doc: str(o.docNo), phone: str(o.phone).slice(0, 40) })).filter(o => o.doc)
+
 /** One order as conts_orders_ingest reads it. Null: no number, day, company, salesperson or money to go by. */
 export function orderFromErp(raw: unknown): Record<string, unknown> | null {
   const [o] = list([raw])
