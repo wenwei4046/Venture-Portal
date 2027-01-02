@@ -93,7 +93,7 @@ describe('how long a page took to open', () => {
     look('hidden')
     nav.skeletonShown()
     nav.skeletonHidden()
-    frame()
+    expect(frames).toEqual([])
     expect(time.takePageTime()).toMatchObject({ ms: 50 })
   })
 })
@@ -137,6 +137,7 @@ describe('who was not waiting says no time', () => {
   it('a tab nobody looks at', () => {
     look('hidden')
     time.timePage('/fund-in')
+    clock = 9000
     look('visible')
     frame()
     expect(time.takePageTime()).toBeNull()

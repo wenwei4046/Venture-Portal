@@ -141,6 +141,19 @@ describe('the hourly look at the pages', () => {
   it('where all of them are slow at once it is that, and no page’s own', async () => {
     for (const path of ['/payments', '/receipts', '/fund-in', '/fund-out', '/approvals']) opened(path, times(20, 9000))
     expect((await look()).steps).toEqual({ 'every-page': 'slow' })
+    // By the last hundred of them: what was so this morning is over.
+    opened('/team/people', times(100, 200), { ago: -200 })
+    rows.forEach(r => { r.created_at = new Date(Date.parse(r.created_at) - 200 * MIN).toISOString() })
+    expect((await look()).steps['every-page']).toBe('ok')
+  })
+
+  it('whatever is wrong is shown, beyond the slowest twelve too', async () => {
+    const routes = Object.keys(PAGE_TABS).filter(r => !r.includes('[')).slice(0, 16)
+    opened(routes[0], times(100, 100))
+    routes.slice(1).forEach(route => opened(route, times(10, 4000), { ago: 200 }))
+    const { steps, names } = await look()
+    expect(Object.values(steps).filter(how => how === 'slow')).toHaveLength(15)
+    expect(Object.keys(names!)).toHaveLength(16)
   })
 
   it('a time that is none is no time', async () => {
@@ -214,6 +227,8 @@ describe('a page that breaks in the browser', () => {
     paths.slice(0, 5).forEach(path => crashed(path, 3))
     expect(Object.values((await look()).steps)).toEqual(['skipped', ...times(5, 0).map(() => 'crashed')])
     crashed(paths[5], 4, { ago: 30 })
+    // Opened since, and well: when it broke last is another page's to say.
+    rows.push(row(paths[5], 0))
     expect(await look()).toMatchObject({ steps: { 'every-page': 'crashed' }, once: ['every-page'], notes: { 'every-page': '6 pages · 19 times in 24 hours · last 5 Jan 14:59 · TypeError' } })
   })
 })

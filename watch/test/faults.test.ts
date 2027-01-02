@@ -73,13 +73,21 @@ describe('what broke', () => {
   it('of one that breaks all day the watch keeps a row for ten minutes, and how often', async () => {
     // By the clock: from 10:43 to 10:50, and from then on.
     for (let i = 0; i < 100; i++) await broke([i * 0.069, i * 0.069])
+    await broke([6.95], { digest: null })
     expect(await kept()).toBe(1)
-    await broke([7, 12])
+    await broke([7, 12], { digest: null })
     expect(await kept()).toBe(2)
-    expect(await told(13)).toMatchObject([{ times: 202, from: at(0), last: at(12), digest: report.digest }])
+    expect(await told(13)).toMatchObject([{ times: 203, from: at(0), last: at(12), digest: report.digest }])
   })
 
   // One that broke each minute for a week was told "since" the day before, and an older one was gone: only so many rows were read.
+  it('of more than are read, the newest', async () => {
+    await w.env.DB.prepare(`WITH RECURSIVE n (i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 5100) INSERT INTO faults (slot, kind, name, code, first_at, last_at, times)
+      SELECT (?1 - 50 * 86400000) / 600000 + i, 'page', '/old', 'TypeError', ?1 - 50 * 86400000 + i * 600000, ?1 - 50 * 86400000 + i * 600000, 1 FROM n`).bind(at(0)).run()
+    await broke([0, 5, 12])
+    expect((await told(13)).map((f) => f.name)).toEqual([report.name, '/old'])
+  })
+
   it('and it hides no other, nor when it began', async () => {
     await broke([0, 5, 12], { name: '/other' })
     await w.env.DB.prepare(`WITH RECURSIVE n (i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 7 * 144) INSERT INTO faults (slot, kind, name, code, first_at, last_at, times)
@@ -175,6 +183,9 @@ describe('what is an outage’s, or a busy database’s', () => {
     const rows = [row(1), row(2), row(13)]
     expect(faultsOf(rows, [{ from: at(0), to: null }], [], at(14))).toEqual([])
     expect(faultsOf(rows, [{ from: at(100), to: at(110) }], [], at(120))).toHaveLength(1)
+    // Five minutes on either side of it are its own too, and no more.
+    const around = (...minutes: number[]) => faultsOf(minutes.map(row), [{ from: at(100), to: at(110) }], [], at(140)).length
+    expect([around(95, 114, 115), around(94, 116, 117), around(95, 116, 127), around(114, 116, 127)]).toEqual([0, 1, 0, 0])
   })
 })
 

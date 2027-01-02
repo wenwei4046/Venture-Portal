@@ -103,7 +103,7 @@ export function faultsOf(rows: readonly Row[], stops: readonly Stop[], releases:
     const known = spell.find((row) => (times += row.times) >= ENOUGH && row.last_at - first.first_at >= SLOT)
     if (!known) return []
     const last = spell.at(-1)!.last_at
-    const over = now - last >= (PASSING.test(first.code) ? HOUR : DAY) || (now - last >= SINCE_NEW && releases.some((at) => at > last && now - at >= SINCE_NEW))
+    const over = now - last >= (PASSING.test(first.code) ? HOUR : DAY) || releases.some((at) => at > last && now - at >= SINCE_NEW)
     return [{
       id: first.id, kind: first.kind, name: first.name, code: first.code, from: first.first_at, known: known.last_at, last, to: over ? last : null,
       times: spell.reduce((n, row) => n + row.times, 0), digest: spell.findLast((row) => row.digest !== null)?.digest ?? null, build: first.build,
