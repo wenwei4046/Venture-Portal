@@ -1,5 +1,5 @@
 // Local PostgreSQL regression for 20261226060000 (a sales order of The Conts ERP names the chat that brought it) and
-// 20261226070000 (one made from a quotation links itself), and 20270103150000 (one keyed in there names the chats with its phone). The Conts migrations and these run VERBATIM, these twice, over production's own copies of the CRM functions it changes
+// 20261226070000 (one made from a quotation links itself), and 20270103190000 (one keyed in there names the chats with its phone). The Conts migrations and these run VERBATIM, these twice, over production's own copies of the CRM functions it changes
 // (conts-order-chats-production.sql, md5-checked) and stand-ins for who is who.
 // Under test: an order linked makes its customer Won at the ERP's figure, which follows the ERP; taken off, the customer is what
 // they were; who may link what; Won asks for the quotation alone; whose orders Insight and the CRM show whom. No live I/O.
@@ -384,7 +384,7 @@ await as(null)
 await db.exec('RESET ROLE')
 const digits = await migration('20261117200000_lead_visits_overview')
 await db.exec(digits.slice(digits.indexOf('CREATE OR REPLACE FUNCTION public.lead_phone_digits'), digits.indexOf('REVOKE ALL ON FUNCTION public.lead_phone_digits')))
-const byPhone = await migration('20270103150000_a_sales_order_finds_its_chat_by_phone')
+const byPhone = await migration('20270103190000_a_sales_order_finds_its_chat_by_phone')
 const pulseWas = await now('crm_pulse')
 await db.exec(byPhone)
 const twice = await bodies()

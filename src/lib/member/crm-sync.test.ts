@@ -288,7 +288,7 @@ describe("any run of changes", () => {
 describe("crm_pulse watches every table the CRM is read from", () => {
   const actions = readFileSync(resolve(process.cwd(), "src/app/(member)/member/crm-actions.ts"), "utf8").replace(/\r\n/g, "\n");
   const migration = (name: string) => readFileSync(resolve(process.cwd(), "supabase/migrations", name), "utf8").replace(/\r\n/g, "\n");
-  const sql = migration("20261225050500_crm_only_what_changed.sql"), orders = migration("20261226060000_a_sales_order_names_its_chat.sql"), phones = migration("20270103150000_a_sales_order_finds_its_chat_by_phone.sql");
+  const sql = migration("20261225050500_crm_only_what_changed.sql"), orders = migration("20261226060000_a_sales_order_names_its_chat.sql"), phones = migration("20270103190000_a_sales_order_finds_its_chat_by_phone.sql");
   /** All but the chats is one function (2027-01-02): its tables and the functions it calls are in its body, the last one there is. */
   const rest = readdirSync(resolve(process.cwd(), "supabase/migrations")).sort().map(migration).filter(m => m.includes("FUNCTION public.crm_rest()")).at(-1)!;
   const body = rest.slice(rest.indexOf("$function$"), rest.lastIndexOf("$function$"));
@@ -310,7 +310,7 @@ describe("crm_pulse watches every table the CRM is read from", () => {
     const pulse = sql.slice(sql.indexOf("FUNCTION public.crm_pulse()"), sql.indexOf("-- ── What was written since a look"))
       // …and what 20261226060000 swapped into it.
       + orders.slice(orders.indexOf("swap_all('public.crm_pulse()'"))
-      // …and 20270103150000.
+      // …and 20270103190000.
       + phones.slice(phones.indexOf("swap_all('public.crm_pulse()'"));
     const watched = new Set([...pulse.matchAll(/FROM public\.([a-z_]+)/g)].map(m => m[1]));
     expect([...new Set([...tables, ...calls.flatMap(c => BEHIND[c] ?? [])])].filter(t => !watched.has(t))).toEqual([]);

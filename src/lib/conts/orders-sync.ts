@@ -66,7 +66,7 @@ export async function syncContsOrders(db: SupabaseClient, key: string, { budgetM
         // Made from a quotation of ours: linked to the chat it was made for (mig 20261226070000). The orders come in whatever becomes of it.
         const quoted = quotesFromErp(page.orders)
         if (quoted.length) await call('conts_orders_quotes', { p_run: run, p_rows: quoted }).catch(() => {})
-        // Whose phone is a chat's: the CRM points it out, a person links it (mig 20270103150000). Nor does this stop the orders.
+        // Whose phone is a chat's: the CRM points it out, a person links it (mig 20270103190000). Nor does this stop the orders.
         const phones = phonesFromErp(page.orders)
         if (phones.length) await call('conts_orders_phones', { p_run: run, p_rows: phones }).catch(() => {})
         after = typeof page.next === 'string' && page.next !== '' && page.next !== after ? page.next : null

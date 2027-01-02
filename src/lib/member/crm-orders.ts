@@ -27,7 +27,7 @@ export interface CrmOrder {
   holders: { id: string; name: string; part: number }[];
   /** The CRM customer it is linked to. */
   contact: string | null;
-  /** While it is nobody's: the customers one works whose phone is the order's (the numbers stay in the database, mig 20270103150000). */
+  /** While it is nobody's: the customers one works whose phone is the order's (the numbers stay in the database, mig 20270103190000). */
   samePhone?: string[];
 }
 
