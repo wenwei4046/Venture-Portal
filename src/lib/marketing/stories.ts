@@ -382,11 +382,12 @@ export function tabletWords(d: ProductDoc, all: readonly Series[], when: (at: st
   }
 }
 
-/** What is said of its photo while the POS has another one: that it is on its way — or, while nobody asks for it, that it is not there, and since when (`tip`). */
-export const photoWords = (d: Pick<ProductDoc, 'posPhotoIs'>, when: (at: string) => string): { words: string; tip?: string } | null => {
+/** What is said of its photo while the POS has another one: that it is on its way, or, taken off here, that the POS shows it still — and, while nobody asks for it, since when (`tip`). */
+export const photoWords = (d: Pick<ProductDoc, 'posPhoto' | 'posPhotoIs'>, when: (at: string) => string): { words: string; tip?: string } | null => {
   const is = d.posPhotoIs
   if (!is || is.in) return null
-  return !is.quiet ? { words: 'Photo on its way' } : { words: 'Photo not in the POS yet', ...(is.asked ? { tip: `Last asked ${when(is.asked)}` } : {}) }
+  const words = !d.posPhoto ? 'Photo still in the POS' : is.quiet ? 'Photo not in the POS yet' : 'Photo on its way'
+  return { words, ...(is.quiet && is.asked ? { tip: `Last asked ${when(is.asked)}` } : {}) }
 }
 
 /** What stands under a product's name while it is looked for. */

@@ -106,6 +106,9 @@ describe('its face', () => {
     const at = (posPhotoIs: unknown) => photoWords(doc('2392', { posPhotoIs }), t => t.slice(11, 16))
     expect([at(null), at({ in: true, asked: '', quiet: true }), at({ in: false, asked: '2026-12-26T14:02:00+08:00', quiet: false }), at({ in: false, asked: '2026-12-26T14:02:00+08:00', quiet: true }), at({ in: false, asked: null, quiet: true })])
       .toEqual([null, null, { words: 'Photo on its way' }, { words: 'Photo not in the POS yet', tip: 'Last asked 14:02' }, { words: 'Photo not in the POS yet' }])
+    const off = (posPhotoIs: unknown) => photoWords(doc('2392', { posPhoto: null, posPhotoIs }), t => t.slice(11, 16))
+    expect([off({ in: true, asked: '', quiet: false }), off({ in: false, asked: '2026-12-26T14:02:00+08:00', quiet: false }), off({ in: false, asked: '2026-12-26T14:02:00+08:00', quiet: true })])
+      .toEqual([null, { words: 'Photo still in the POS' }, { words: 'Photo still in the POS', tip: 'Last asked 14:02' }])
   })
 })
 

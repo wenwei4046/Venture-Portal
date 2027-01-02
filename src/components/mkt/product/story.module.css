@@ -28,13 +28,11 @@
 .top > .topSeries > i { width: 14px; height: 14px; margin-right: 2px; }
 .topKindOnly { align-self: end; font-size: var(--mv-l); line-height: 32px; font-weight: 650; letter-spacing: -.014em; }
 .topPrice { align-self: end; line-height: 32px; font-weight: 550; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.topKind { grid-column: 2 / -1; align-self: start; display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; line-height: 24px; color: rgb(var(--mv-grey)); }
+.topKind { grid-column: 2 / -1; align-self: start; display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; line-height: 24px; color: rgb(var(--mv-grey)); }
 .topKind svg { width: 16px; height: 16px; }
-.topKind > * + :is(.onOff, .topPhoto) { margin-left: 8px; }
 .topPhoto { font-weight: 550; color: rgb(var(--mv-ink)); }
 .onOff { display: inline-flex; align-items: center; gap: 6px; }
 button.onOff { height: 28px; margin: -2px -8px; padding: 0 8px; border-radius: 14px; transition: background-color .15s; }
-.topKind > * + button.onOff { margin-left: 0; }
 button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .05); }
 .tabs { margin: 0 4px 12px; }
 .tabs > button { flex: 1; justify-content: center; padding: 0 6px; }
