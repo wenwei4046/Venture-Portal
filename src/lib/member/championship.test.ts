@@ -100,6 +100,9 @@ describe("championshipMonth", () => {
     expect(fairs("2026-09").weeks!.map(w => w.booth)).toEqual(["Akemi · PENANG", "Akemi · SETIA", "Akemi · PENANG"]);
     expect(fairs("2026-09").points).toBe(75);
     expect(fairs("2026-10").weeks!.map(w => w.booth)).toEqual(["Akemi · MID VALLEY"]);
+    // A fair that opens on a month's last day is that month's, though its Friday is the next one's (the user, 2026-10-06).
+    events.splice(0, events.length, event("k|AKEMI", "MELAKA", "2026-10-02", "2026-09-30", "2026-10-03", 50));
+    expect([fairs("2026-09").points, fairs("2026-10").points]).toEqual([25, 0]);
   });
 
   it("gives nothing to a month with no sales, the record included", () => {

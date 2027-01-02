@@ -1,5 +1,5 @@
 import { arenaIncentive, arenaOwnOnly, arenaRankings, type ArenaMetric, type ArenaPerson, type ArenaRankedPerson, type ArenaTier, type MemberArenaSnapshot } from "@/lib/member/arena";
-import { arenaBoardMonth, arenaFairRecords, type ArenaHistorySnapshot } from "@/lib/member/arena-history";
+import { arenaFairRecords, type ArenaHistorySnapshot } from "@/lib/member/arena-history";
 import { CHAMP_ITEMS, type ChampItem, type ChampStanding } from "@/lib/member/championship";
 import type { Board } from "../route";
 import type { InsightPeriod } from "../insight/period";
@@ -227,8 +227,7 @@ interface FairTally { id: string; name: string; self: boolean; g: number; s: num
 export function fairTallies(people: readonly Pick<ArenaPerson, "id" | "name" | "self">[], history: ArenaHistorySnapshot | null, from: string, through: string): FairTally[] {
   const finishes = new Map<string, FairFinish[]>();
   for (const event of history?.events ?? []) {
-    const month = arenaBoardMonth(event);
-    if (month < from || month > through) continue;
+    if (event.periodMonth < from || event.periodMonth > through) continue;
     const ranked = event.people.filter(p => Number.isFinite(p.sales) && p.sales > 0)
       .sort((a, b) => b.sales - a.sales || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     let position = 0; let previous: number | null = null;

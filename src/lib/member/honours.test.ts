@@ -44,6 +44,9 @@ describe("monthFinishes — a final month's places, from the Arena's own boards"
     const fairs = (month: string) => monthFinishes({ month, snapshot, history: last, kpi: { enabled: false, threshold: null } }).filter(f => f.board === "Fair").map(f => `${f.title} · ${f.sub} · ${f.place}`);
     expect(fairs("2026-09")).toEqual(["Fair · PENANG · Week 5 · Akemi · Sep 2026 · 1"]);
     expect(fairs("2026-10")).toEqual([]);
+    // … and a fair that opens on the month's last day, too: its first day's month, whatever its Friday's.
+    Object.assign(last.events[0], { id: "k|AKEMI", venue: "MELAKA", start: "2026-09-30", end: "2026-10-03" });
+    expect([fairs("2026-09"), fairs("2026-10")]).toEqual([["Fair · MELAKA · Week 5 · Akemi · Sep 2026 · 1"], []]);
   });
 
   it("names the month in three letters", () => {
