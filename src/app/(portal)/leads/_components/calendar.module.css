@@ -79,8 +79,9 @@
 .panelHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; font-size: 13px; }
 .panelHead b { font-weight: 600; }
 .panelHead button { width: 30px; height: 30px; margin-right: -7px; }
-/* One visit alone: its name begins the card, beside the cross. */
-.panelHead[data-one] { margin-bottom: -40px; justify-content: flex-end; }
+/* One visit alone: its name begins the card, beside the cross, which stands over it to be pressed. */
+.panelHead[data-one] { margin-bottom: -40px; justify-content: flex-end; position: relative; z-index: 1; pointer-events: none; }
+.panelHead[data-one] button { pointer-events: auto; }
 .panelHead[data-one] + .visit .visitName { padding-right: 34px; }
 .list { display: flex; flex-direction: column; gap: 4px; max-height: 400px; overflow-y: auto; }
 .who { flex: none; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid rgb(var(--lv-line-2)); border-radius: 9px; background: transparent; font: inherit; text-align: left; color: rgb(var(--lv-fg)); cursor: pointer; }
@@ -93,6 +94,7 @@
 
 /* One thing to do by hand: who, why, and what to press */
 .task { flex: none; display: flex; flex-direction: column; gap: 7px; padding-bottom: 8px; }
+.task .acts { align-items: center; }
 .task + .task { border-top: 1px solid rgb(var(--lv-line-2)); padding-top: 10px; }
 
 /* One visit */
@@ -149,16 +151,16 @@
 
 /* A showroom's reminders: the three, and the message as the customer gets it */
 .rem { display: grid; grid-template-columns: minmax(0, 1fr) 292px; gap: 18px; align-items: start; font-size: 13.5px; }
-.remSteps { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.remSteps { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .remTop, .remHead { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .remMost { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; color: rgb(var(--lv-fg-3)); font-size: 13px; }
 .remMost select, .remHead select { width: auto; height: 34px; padding: 0 8px; font-size: 13.5px; }
-.remStep { display: flex; flex-direction: column; gap: 9px; padding: 11px 14px 13px; border: 1px solid rgb(var(--lv-line)); border-radius: 12px; }
+.remStep { display: flex; flex-direction: column; gap: 8px; padding: 9px 14px 12px; border: 1px solid rgb(var(--lv-line)); border-radius: 12px; }
 .remStep[data-seen] { border-color: rgb(var(--lv-accent-line)); }
 .remHead b { font-weight: 600; }
 .remHead small { color: rgb(var(--lv-fg-3)); font-size: 12.5px; }
-.remStep textarea { width: 100%; height: auto; resize: vertical; padding: 9px 11px; line-height: 1.5; font-size: 13.5px; }
-.remSaid { display: flex; flex-direction: column; gap: 9px; }
+.remStep textarea { width: 100%; height: auto; resize: vertical; padding: 7px 11px; line-height: 1.45; font-size: 13.5px; }
+.remSaid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .remPhone { position: sticky; top: 0; display: flex; flex-direction: column; gap: 10px; padding: 16px 14px; border-radius: 16px; background: rgb(var(--lv-surface-sel)); }
 .bubble { align-self: flex-start; max-width: 92%; margin: 0; padding: 9px 12px; border-radius: 15px; background: rgb(var(--lv-surface)); font-size: 13px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
 .bubble[data-mine] { align-self: flex-end; background: rgb(var(--lv-pos-tint)); }
@@ -180,7 +182,7 @@
   .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .week thead th:first-child, .week tbody th { width: 62px; padding-right: 6px; }
   .slot { padding: 0 6px; }
-  .hoursRow, .hoursWhere, .rem { grid-template-columns: minmax(0, 1fr); }
+  .hoursRow, .hoursWhere, .rem, .remSaid { grid-template-columns: minmax(0, 1fr); }
   .remPhone { position: static; }
   .label input, .label select, .label textarea { font-size: 16px; }
 }

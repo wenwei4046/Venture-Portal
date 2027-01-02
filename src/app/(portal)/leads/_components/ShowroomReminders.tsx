@@ -78,7 +78,7 @@ export default function ShowroomReminders({ shop, today, onClose }: { shop: Show
                     <select className={u.input} aria-label={`${name}, at`} value={x.time} disabled={busy} onChange={e => step(k, { time: e.target.value })}>{REMINDER_TIMES.map(t => <option key={t} value={t}>{timeLabel(t)}</option>)}</select>
                     {k === 'day' ? <small>Whoever has not answered</small> : null}
                   </div>
-                  <textarea className={u.input} rows={k === 'missed' ? 3 : 5} maxLength={600} aria-label={`${name}, the words`} value={x[lang]} disabled={busy} onChange={e => step(k, { [lang]: e.target.value })} />
+                  <textarea className={u.input} rows={k === 'missed' ? 2 : 5} maxLength={600} aria-label={`${name}, the words`} value={x[lang]} disabled={busy} onChange={e => step(k, { [lang]: e.target.value })} />
                 </section>
               )
             })}
