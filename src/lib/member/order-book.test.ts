@@ -107,8 +107,12 @@ describe("the whole sub-department", () => {
     expect(d.people[0]).toMatchObject({ staffId: "s1", name: "LUCAS", depth: 1 });
     expect(d.people[0]).not.toHaveProperty("salary");
     // KPI off: no threshold to speak of.
-    expect(d.kpi).toEqual({ enabled: false, threshold: null });
-    expect(readDepartmentInsight({ ...whole(), kpi: { enabled: true, threshold: 30 } })!.kpi).toEqual({ enabled: true, threshold: 30 });
+    expect(d.kpi).toEqual({ enabled: false, threshold: null, items: [] });
+    expect(readDepartmentInsight({ ...whole(), kpi: { enabled: true, threshold: 30 } })!.kpi).toEqual({ enabled: true, threshold: 30, items: [] });
+    // A month's items by their own names (2027-01-02); several months carry none.
+    expect(readDepartmentInsight({ ...whole(), kpi: { enabled: true, threshold: 30, items: null } })!.kpi.items).toEqual([]);
+    const items = [{ label: "WEAVE · Sofa fabric", quantity: 28, cost: 1 }, { label: "", quantity: 3 }, { label: "HB Straight", quantity: "x" }, { label: "PILLOW", quantity: 0 }, null];
+    expect(readDepartmentInsight({ ...whole(), kpi: { enabled: true, threshold: 30, items } })!.kpi.items).toEqual([{ label: "WEAVE · Sofa fabric", quantity: 28 }]);
     expect(readDepartmentInsight({ ...whole(), team: null })).toBeNull();
     expect(readDepartmentInsight({ ...whole(), from: "Oct" })).toBeNull();
   });
