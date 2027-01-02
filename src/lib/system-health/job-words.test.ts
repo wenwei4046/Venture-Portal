@@ -13,12 +13,12 @@ const job = (key: string, over: Partial<JobNow> = {}): JobNow => ({ ...said.jobs
 const trouble = (over: Partial<Trouble>): Trouble => ({ id: 1, job: 'hourly', step: 'terms', from: at - 120 * MIN, to: null, times: 3, code: '42883', ...over })
 const fixes = (jobs: JobNow[], troubles: Trouble[] = []) => jobFixes({ ...said, jobs, troubles }, at, at)
 
-describe('a job that does not run', () => {
-  it('is said with when it last did, whom it touches, and a prompt that names its route', () => {
+describe('a job nothing is heard of', () => {
+  it('is said with when it last was, whom it touches if it does not run, and a prompt that names its route', () => {
     const [fix] = fixes([job('push', { came: at - 40 * MIN, late: at - 35 * MIN })])
     expect(fix).toMatchObject({
-      title: 'Phone notifications: not running', chip: 'Last ran 10:38', since: at - 35 * MIN, tone: 'alert',
-      affects: 'Everybody with the app. What the portal tells their phones comes late, or never.',
+      title: 'Phone notifications: no report', chip: 'Last one 10:38', since: at - 35 * MIN, tone: 'alert',
+      affects: 'If it does not run: Everybody with the app. What the portal tells their phones comes late, or never.',
       why: [expect.stringMatching(/^Possibly /)],
     })
     expect(fix.prompt).toContain('工作：/api/push-flush，每 5 分钟跑一次\n开始：1 Jan 2027 10:43（马来西亚时间）\n到 1 Jan 2027 11:18 为止还没好。')
@@ -28,12 +28,12 @@ describe('a job that does not run', () => {
 
   it('one that never did says so', () => {
     const [fix] = fixes([job('hourly', { came: null, began: null, late: at - 30 * MIN })])
-    expect(fix).toMatchObject({ title: 'Hourly work: not running', chip: 'It has not run yet' })
+    expect(fix).toMatchObject({ title: 'Hourly work: no report', chip: 'None yet' })
     expect(fix.prompt).toContain('从来没有报到过')
   })
 
   it('what its steps did before is not said beside it', () => {
-    expect(fixes([job('hourly', { late: at - 30 * MIN })], [trouble({})]).map(f => f.title)).toEqual(['Hourly work: not running'])
+    expect(fixes([job('hourly', { late: at - 30 * MIN })], [trouble({})]).map(f => f.title)).toEqual(['Hourly work: no report'])
   })
 })
 
@@ -54,11 +54,11 @@ describe('a step that keeps failing', () => {
     for (const none of ['failed', null]) expect(why(none)).toEqual(['It gave no code. Vercel’s log has the words.'])
   })
 
-  it('the longest comes first, after what does not run; what is over, or has a name nobody knows here, is not to be fixed', () => {
+  it('the longest comes first, after what nothing is heard of; what is over, or has a name nobody knows here, is not to be fixed', () => {
     const list = fixes([job('hourly'), job('push', { late: at - 5 * MIN })], [
       trouble({ id: 1, step: 'leave', from: at - 60 * MIN }), trouble({ id: 2, step: 'terms', from: at - 180 * MIN }), trouble({ id: 3, step: 'files', to: at }), trouble({ id: 4, step: 'gone' }), trouble({ id: 5, job: 'gone' }),
     ])
-    expect(list.map(f => f.title)).toEqual(['Phone notifications: not running', 'Probation and contract ends: failing', 'Leave that has begun: failing'])
+    expect(list.map(f => f.title)).toEqual(['Phone notifications: no report', 'Probation and contract ends: failing', 'Leave that has begun: failing'])
   })
 })
 
@@ -100,6 +100,6 @@ describe('what went wrong before', () => {
   it('is what is over, the latest first, by names that are still known', () => {
     expect(jobHistory(said.troubles).map(t => [t.what, t.to - t.from, t.why])).toEqual([['Phone notifications', 15 * MIN, 'The database had no connection free.']])
     const over = [trouble({ id: 1, step: null, to: at }), trouble({ id: 2, from: at - 10 * MIN, to: at }), trouble({ id: 3, step: 'gone', to: at }), trouble({ id: 4 })]
-    expect(jobHistory(over).map(t => [t.id, t.what, t.why])).toEqual([[2, 'Probation and contract ends', 'The database has no such function.'], [1, 'Hourly work', 'It did not run.']])
+    expect(jobHistory(over).map(t => [t.id, t.what, t.why])).toEqual([[2, 'Probation and contract ends', 'The database has no such function.'], [1, 'Hourly work', 'No report came. Possibly it did not run.']])
   })
 })

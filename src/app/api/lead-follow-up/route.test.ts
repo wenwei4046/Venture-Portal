@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 // What the follow-ups' job tells the watch outside Venture (2 January 2027). What it does itself: lib/leads/follow-up.test.ts.
 
-const send = vi.hoisted(() => vi.fn(async (..._: unknown[]) => ({ due: 0, sent: 0, failed: 0 })))
+const send = vi.hoisted(() => vi.fn<(...args: unknown[]) => Promise<{ due: number; sent: number; failed: number }>>(async () => ({ due: 0, sent: 0, failed: 0 })))
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/supabase/admin', () => ({ adminClient: () => ({}) }))
 vi.mock('@/lib/leads/follow-up-send', () => ({ sendLeadFollowUps: send }))

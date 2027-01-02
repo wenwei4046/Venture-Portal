@@ -68,16 +68,16 @@ function promptOf(job: Job, step: string | null, zh: string, from: number, at: n
 
 const TO_DO = [{ words: 'Copy the prompt and paste it into the terminal', href: null }]
 
-function notRunning(j: JobNow, job: Job, late: number, at: number, today: number): Fix {
-  const ran = j.came === null ? 'It has not run yet' : `Last ran ${stamp(j.came, today)}`
+/** That it says nothing is all that is known: that it does not run is the likeliest, and no more than that. */
+function notHeard(j: JobNow, job: Job, late: number, at: number, today: number): Fix {
   return {
-    key: `job-${j.job}`, title: `${job.name}: not running`, chip: ran, tone: 'alert', since: late,
-    why: ['Possibly Vercel does not start it, or cuts it off before it ends.'],
-    affects: job.affects,
+    key: `job-${j.job}`, title: `${job.name}: no report`, chip: j.came === null ? 'None yet' : `Last one ${stamp(j.came, today)}`, tone: 'alert', since: late,
+    why: ['Possibly it does not run: Vercel does not start it, or cuts it off before it ends.'],
+    affects: `If it does not run: ${job.affects}`,
     press: TO_DO,
     evidence: [{ what: job.name, words: `runs ${pace(j.every)}, and says so each time it has` }],
-    prompt: promptOf(job, null, `${Object.values(job.steps).length > 1 ? job.name : Object.values(job.steps)[0]!.zh}，没有跑`, late, at,
-      j.came === null ? '从来没有报到过' : `最后一次报到 ${full(j.came)}`),
+    prompt: promptOf(job, null, `${Object.values(job.steps).length > 1 ? job.name : Object.values(job.steps)[0]!.zh}，没有报到`, late, at,
+      j.came === null ? '从来没有报到过' : `最后一次报到 ${full(j.came)}，可能是没有跑，也可能是跑到一半被切断`),
   }
 }
 
@@ -95,16 +95,16 @@ function failing(t: Trouble & { step: string }, j: JobNow | undefined, job: Job,
   }
 }
 
-/** The jobs that do not run, and the steps that keep failing of those that do: the longest first. */
+/** The jobs nothing is heard of, and the steps that keep failing of the others: the longest first. */
 export function jobFixes({ jobs, troubles }: Said, at: number, today: number): Fix[] {
   const late = jobs.flatMap(j => {
     const job = jobOf(j.job)
-    return job && j.late !== null ? [notRunning(j, job, j.late, at, today)] : []
+    return job && j.late !== null ? [notHeard(j, job, j.late, at, today)] : []
   })
   const wrong = troubles.flatMap(t => {
     const job = jobOf(t.job)
     const now = jobs.find(j => j.job === t.job)
-    // Of a job that does not come nobody knows how its steps would go.
+    // Of a job nothing is heard of nobody knows how its steps go.
     if (!job || t.to !== null || t.step === null || now?.late) return []
     return failing({ ...t, step: t.step }, now, job, at, today) ?? []
   })
@@ -116,7 +116,7 @@ export function jobFixes({ jobs, troubles }: Said, at: number, today: number): F
 export function jobHistory(troubles: readonly Trouble[]): (Trouble & { to: number; what: string; why: string })[] {
   return troubles.flatMap(t => {
     const name = t.step === null ? jobOf(t.job)?.name : stepOf(t.job, t.step)?.name
-    return name && t.to !== null ? [{ ...t, to: t.to, what: name, why: t.step === null ? 'It did not run.' : codeWords(t.code) }] : []
+    return name && t.to !== null ? [{ ...t, to: t.to, what: name, why: t.step === null ? 'No report came. Possibly it did not run.' : codeWords(t.code) }] : []
   }).sort((a, b) => b.from - a.from)
 }
 

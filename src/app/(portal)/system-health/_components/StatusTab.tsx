@@ -11,7 +11,7 @@ const NOW: Readonly<Record<'up' | 'missed' | 'down' | 'unknown', [string, ChipTo
 
 const JOBS = 'minmax(160px, 1.4fr) minmax(130px, 1fr) minmax(150px, 1.2fr) minmax(80px, .6fr) minmax(110px, .8fr) minmax(110px, .8fr)'
 const HOW: Readonly<Record<JobState, [string, ChipTone]>> = {
-  well: ['Well', 'ledger'], missed: ['Failed last time', 'alert'], failing: ['Failing', 'alert'], late: ['Not running', 'danger'], none: ['No report yet', 'plain'], unknown: ['Unknown', 'plain'],
+  well: ['Well', 'ledger'], missed: ['Failed last time', 'alert'], failing: ['Failing', 'alert'], late: ['No report', 'danger'], none: ['No report yet', 'plain'], unknown: ['Unknown', 'plain'],
 }
 
 /** Every part of Venture the watch asks, and the watch itself: how each is now. An old reading, a watch that has stopped, or none says so of none of them. Then the portal's own jobs, as each last said that it ran. */

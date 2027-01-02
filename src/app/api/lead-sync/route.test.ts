@@ -4,9 +4,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 type Wrong = (error: unknown) => void
 const m = vi.hoisted(() => ({
-  pages: vi.fn(async (..._: unknown[]): Promise<object[]> => [{ pageId: '1', read: 0, failed: 0 }]),
-  comments: vi.fn(async (..._: unknown[]): Promise<{ pageId: string; added: number | null }[]> => [{ pageId: '1', added: 0 }, { pageId: '2', added: null }]),
-  media: vi.fn(async (..._: unknown[]): Promise<number> => 0),
+  pages: vi.fn<(...args: unknown[]) => Promise<object[]>>(async () => [{ pageId: '1', read: 0, failed: 0 }]),
+  comments: vi.fn<(...args: unknown[]) => Promise<{ pageId: string; added: number | null }[]>>(async () => [{ pageId: '1', added: 0 }, { pageId: '2', added: null }]),
+  media: vi.fn<(...args: unknown[]) => Promise<number>>(async () => 0),
 }))
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/supabase/admin', () => ({ adminClient: () => ({}) }))

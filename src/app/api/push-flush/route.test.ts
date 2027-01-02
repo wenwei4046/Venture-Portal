@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The 5-minute push job (2026-12-09): the hourly sweep was cut before its push every hour, so reminders went hours late.
 // This one only sends what waits, and only for Vercel Cron's secret.
-const flush = vi.hoisted(() => vi.fn(async (_: { rounds?: number; wrong?: (error: unknown) => void }): Promise<{ sent: number; gone: number } | null> => ({ sent: 2, gone: 0 })))
+const flush = vi.hoisted(() => vi.fn<(opts: { rounds?: number; wrong?: (error: unknown) => void }) => Promise<{ sent: number; gone: number } | null>>(async () => ({ sent: 2, gone: 0 })))
 vi.mock('@/lib/push/outbox', () => ({ flushPush: flush }))
 vi.mock('server-only', () => ({}))
 const watch = vi.hoisted(() => ({ on: false }))

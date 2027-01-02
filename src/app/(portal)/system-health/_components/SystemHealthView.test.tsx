@@ -242,11 +242,11 @@ describe('the portal’s own jobs', () => {
     expect(rows('Jobs')).toEqual(JOBS.map(name => `${name}every ${name === 'Hourly work' ? 'hour' : '5 minutes'}Unknown———`))
   })
 
-  it('Problems says which one does not run or keeps failing, and copies a prompt of its own', async () => {
+  it('Problems says which one nothing is heard of and which keeps failing, and copies a prompt of its own', async () => {
     const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
     show(well({ jobs: WELL.jobs.map(j => (j.job === 'push' ? { ...j, late: AT - 30 * MIN } : j)), troubles: said.troubles }))
     expect(card('Venture now')).toContain('Up')
-    expect(screen.getAllByRole('article').map(a => a.getAttribute('aria-label'))).toEqual(['Phone notifications: not running', 'Messenger and Instagram chats: failing'])
+    expect(screen.getAllByRole('article').map(a => a.getAttribute('aria-label'))).toEqual(['Phone notifications: no report', 'Messenger and Instagram chats: failing'])
     const it = within(screen.getByRole('article', { name: 'Messenger and Instagram chats: failing' }))
     for (const words of ['3 times in a row', '10:57', 'Meta did not answer.', 'Customer Service. A message Meta did not hand over by itself stays missing.', 'Copy the prompt and paste it into the terminal']) expect(it.getByText(words)).toBeInTheDocument()
     await act(async () => { fireEvent.click(it.getByRole('button', { name: 'Copy prompt' })) })
