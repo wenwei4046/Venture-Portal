@@ -206,6 +206,25 @@ describe('what was done, and what is sold', () => {
   })
 })
 
+describe('a guarantee and a trial, as the product’s card has them', () => {
+  // What stood in the Knowledge that went (2 Jan 2027), once Marketing writes it on the product.
+  const mattress = (v: string): Look => {
+    const l = structuredClone(LIST_2990), key = cat.products.find(p => p.name === 'TENUN-FIRM')!.key
+    l.docs.push({ ...structuredClone(l.docs[0]), key, name: 'TENUN-FIRM', kind: 'MATTRESS', code: 'TF', series: '', items: [], photos: [], homes: [], rows: [{ id: 'warranty', name: 'Warranty', v }] })
+    return { tool: 'get_product', input: { product: 'TENUN-FIRM' }, answer: look(catalogueOf(l)!, 'get_product', { product: 'TENUN-FIRM' }) }
+  }
+  const CARD = mattress('15 年 Guarantee、100 晚试睡（T&C apply）'), FREE = mattress('15-year guarantee, 100-night free trial (T&C apply)'), ask = 'How many years warranty for the mattress?'
+  it.each([
+    ['The TENUN-FIRM comes with a 15-year guarantee and a 100-night trial, T&C apply.'], ['有 15 年 guarantee，还有 100 晚试睡（T&C apply）。'], ['床垫保修 15 年，也有 100 晚试睡，需符合条款。'], ['Tilam TENUN-FIRM ada jaminan 15 tahun dan percubaan 100 malam, tertakluk kepada T&C.'],
+  ])('is told in every language: %s', text => expect(check(text, [CARD], ask).faults).toEqual([]))
+  it.each([['It has a 10-year guarantee.'], ['保修 20 年。'], ['Jaminan 20 tahun.'], ['You can try it for 200 nights.'], ['Percubaan 200 malam.'], ['There is a 100-day trial.']])('no other number: %s', text => expect(wrong(text, [CARD], ask)).toEqual(['facts']))
+  it('a trial is free where the card says so', () => {
+    for (const r of ['You get a 100-night free trial, T&C apply.', 'There is a free 100-night trial, T&C apply.', 'Ada percubaan percuma 100 malam, tertakluk kepada T&C.']) expect([r, wrong(r, [CARD], ask), wrong(r, [FREE], ask)]).toEqual([r, ['discount'], []])
+    expect(wrong('You get a 100-night free trial and a free pillow, T&C apply.', [FREE], ask)).toEqual(['discount'])
+  })
+  it('a time of day is one still', () => expect([wrong('Kami buka sampai 9 malam ya', [SHOPS], 'buka sampai bila?'), wrong('Kami buka sampai 10 malam ya', [SHOPS], 'buka sampai bila?')]).toEqual([[], ['facts']]))
+})
+
 describe('a lower price, a gift', () => {
   it.each([['I can give you a discount'], ['We can lower it a bit for you'], ['我帮您争取一点折扣'], ['可以再便宜一点给您，可以打9折'], ['Kami boleh beri diskaun'], ['10% off for you today'], ['You get a free pillow with it'], ['送您两个枕头'], ['买一送一哦'], ['Bantal percuma untuk anda']])('is promised nobody: %s', text => expect(wrong(text)).toContain('discount'))
   it.each([['There is no discount beyond the promotions.'], ['目前没有其他折扣'], ['Are you free this weekend?'], ['Feel free to drop by'], ['免费来试躺'], ['The showroom colleague can go through the price with you.'], ['A free cushion comes with each sofa this month.']])('plain talk passes: %s', text => expect(wrong(text)).toEqual([]))

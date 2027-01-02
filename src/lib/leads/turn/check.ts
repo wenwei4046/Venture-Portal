@@ -231,7 +231,8 @@ const ZH: Record<string, number> = { 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 四
 function timesIn(s: string, all = false): Array<{ min: number; half: boolean; text: string }> {
   const out: Array<{ min: number; half: boolean; text: string }> = []
   const put = (h: number, m: number, pm: boolean | null, text: string) => { if (h <= 24 && m < 60) out.push({ min: ((pm === null ? h : (h % 12) + (pm ? 12 : 0)) * 60 + m) % 1440, half: pm === null && h <= 12, text }) }
-  for (const m of s.matchAll(/(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\b|p\.?m\b|pagi|tengah\s?hari|petang|malam)/gi)) put(Number(m[1]), Number(m[2] ?? 0), !/^(a|pagi)/i.test(m[3]), m[0])
+  // Not inside a longer number: “100 malam” is a hundred nights.
+  for (const m of s.matchAll(/(?<!\d)(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\b|p\.?m\b|pagi|tengah\s?hari|petang|malam)/gi)) put(Number(m[1]), Number(m[2] ?? 0), !/^(a|pagi)/i.test(m[3]), m[0])
   // “11–9pm”: the first of the two has no half of its own.
   for (const m of s.matchAll(/(\d{1,2})\s*(?:-|–|—|to|until|till|至|到)\s*\d{1,2}(?:[:.]\d{2})?\s*(?:a\.?m\b|p\.?m\b)/gi)) put(Number(m[1]), 0, null, m[0])
   for (const m of s.matchAll(/(?<![\d:.])([01]?\d|2[0-4]):([0-5]\d)(?!\s*(?:am|pm|a\.m|p\.m|pagi|petang|malam)|\d|:)/gi)) put(Number(m[1]), Number(m[2]), null, m[0])
@@ -334,6 +335,8 @@ const DISCOUNT = new RegExp([
 ].join('|'), 'i')
 /** Something given: free, a gift. Not “feel free”, “are you free”, a free seat or a visit that costs nothing. */
 const GIVEN = /(?<!feel\s)(?<!you\s)(?<!interest[\s-])(?<!stress[\s-])\b(free|foc|complimentary)\b(?!\s*(to\b|on\b|this\b|next\b|now\b|time\b|anytime\b|tomorrow\b|today\b|weekend\b|at\b|for\s+(a\s+)?(visit|chat|call)|parking\b|\?))|\bgifts?\b|免费(?!试|來|来|参观|停车|咨询)|免費(?!試|來|参觀|參觀|停車|諮詢)|赠送?|贈送?|买[一1]送[一1]|買[一1]送[一1]|送(您|你)(?!货|貨|到)|(就|再|还|還|都|会|會|有|另外)送(?!货|貨|到|去|上|您|你)|送\s*[一二两兩三四五\d]+\s*(个|個|张|張|件|套|只|隻|对|對)|\bpercuma\b(?!\s+(datang|lawat|masuk))|\bhadiah\b/i
+/** A trial that costs nothing. It is no gift where the product’s own sheet says the same of it. */
+const FREE_TRIAL = /\bfree\s+(?:home\s+)?(?:\d+\s*-?\s*(?:day|night)s?\s+)?trials?\b|免费试睡|免費試睡|\b(?:percubaan|cubaan)\s+percuma\b/gi
 const GONE = /no\s+longer|discontinued|not\s+(sold|available|selling)|stopped|don'?t\s+(sell|carry|have)|没有(在)?卖|沒有(在)?賣|没卖|沒賣|没有了|沒有了|停产|停產|不再|已经停|已經停|(tak|tidak)\s+(jual|dijual|ada)|dah\s+(tak|tiada|habis)|sudah\s+(tiada|tidak)|dihentikan/i
 
 // ── All of them ──────────────────────────────────────────────────────────────
@@ -392,7 +395,7 @@ export function checkReply(r: Reply, a: Against): { faults: Fault[]; traced: Tra
   const less = said(DISCOUNT, NOT)
   if (less && !offers && !COLLEAGUE_DECIDES.test(less)) bad('discount', `“${less}” promises a lower price: none is given beyond the promotions`)
   else if (less && /\d\s?(%|折)/.test(less) && !a.looks.some(l => wordsOf(l.answer).includes(/\d+(\.\d+)?\s?(%|折)/.exec(less)![0].replace(/\s/g, '')))) bad('discount', `“${less}” is in no promotion looked up`)
-  const gift = said(GIVEN, NOT), fixed = a.answers.some(x => gift && x.answer.includes(gift.replace(/[.!。！]$/, '')))
+  const trial = a.looks.some(l => wordsOf(l.answer).search(FREE_TRIAL) >= 0), gift = saying(trial ? text.replace(FREE_TRIAL, 'trial') : text, GIVEN, NOT), fixed = a.answers.some(x => gift && x.answer.includes(gift.replace(/[.!。！]$/, '')))
   if (gift && gift !== free && !fixed && !a.looks.some(l => l.tool === 'get_promotions' && l.answer.is === 'found' && /\bfree\b/i.test(wordsOf(l.answer)))) bad('discount', `“${gift}” gives something free that no promotion looked up this turn gives`)
 
   if (offers && !fixed) {
