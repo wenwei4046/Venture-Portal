@@ -702,4 +702,49 @@ await boss("SELECT showroom_log_shop_set('CKJ', 'link')")
   await boss("SELECT showroom_log_shop_set('PJ', 'link')")
 }
 
+// ── A number tried is a number counted (20270103130000) ──
+{
+  const COUNTED = await file('20270103130000_showroom_link_numbers_counted.sql')
+  link.code = (await codes()).PJ
+  const PJS = async n => (await shopOf('PJ')).staff.find(x => x.name === n && x.active)?.id ?? await boss("SELECT showroom_log_staff_save($1, 'PJ', $2, true)", [(await shopOf('PJ')).staff.find(x => x.name === n)?.id ?? null, n])
+  const [E, J] = [(await signIn(await PJS('Elvis'))).token, (await signIn(await PJS('James'))).token]
+  await q('DELETE FROM lead_visits WHERE outlet_id = $1', [id(3)])
+  // As it was: told when the guess is somebody's, as often as one asks; and a sheet's visit of another salesperson written over.
+  await save(J, 4001, { name: 'Ms Secret', phone: '0127014721' })
+  const guess = (n, token = E) => save(token, 4002, { name: 'x', phone: `0127${String(n).padStart(2, '0')}4721` })
+  for (let n = 50; n < 70; n++) await guess(n)
+  await refuses(guess(1), /already logged that day, by James/, 'before: the whole number of somebody the link shows by four digits')
+  await q("INSERT INTO lead_visits (id, outlet_id, visit_on, name, phone, sales_person) VALUES ($1, $2, $3, 'Of the sheet', '0160000000', 'James')", [id(4003), id(3), today])
+  await save(E, 4003, { name: 'Written over', phone: '0160000000' })
+  check((await q('SELECT name, sales_person FROM lead_visits WHERE id = $1', [id(4003)]))[0], { name: 'Written over', sales_person: 'Elvis' }, 'before: and a colleague’s visit of the sheet')
+
+  await db.exec(COUNTED); await db.exec(COUNTED)
+  await refuses(as('anon', '', "SELECT showroom_log_number_counted('PJ')"), /permission denied/, 'the count is not the page’s')
+  for (const r of ['anon', 'authenticated']) await refuses(as(r, 'marketing.manage', 'SELECT * FROM showroom_log_numbers'), /permission denied/, 'nor anybody’s to read')
+  await q("UPDATE lead_visits SET name = 'Of the sheet', sales_person = 'James', staff_id = NULL WHERE id = $1", [id(4003)])
+  await refuses(save(E, 4003, { name: 'Written over', phone: '0160000000' }), /not on your list/, 'a colleague’s visit of the sheet is not theirs')
+  check([(await save(J, 4003, { name: 'Came back', phone: '•••• 0000' })).name, (await q('SELECT phone FROM lead_visits WHERE id = $1', [id(4003)]))[0].phone], ['Came back', '0160000000'], 'it is James’s, its number as it was')
+  check((await guest('SELECT showroom_log_home($1, $2)', [link.code, J])).visits.map(v => v.id).sort(), [id(4001), id(4003)], 'and everybody’s list is what it was')
+
+  // Forty in an hour, whatever they are and whoever asks; then the same words for one that is there and one that is not.
+  const counted = async () => (await q("SELECT count(*)::int n FROM showroom_log_numbers WHERE branch = 'PJ'"))[0].n
+  check(await counted(), 0, 'a number that stays, or is sent back as it was shown, is none')
+  await refuses(save(E, 4004, { name: '', phone: '0127014721' }), /name, please/, 'a form that is not finished says so')
+  await refuses(save(E, 4004, { name: '', phone: '0127994721' }), /name, please/, '…whatever the number is, and counts none')
+  for (let n = 50; n < 90; n++) await guess(n)
+  check(await counted(), 40, 'one each')
+  const words = async n => { try { await guess(n); return 'saved' } catch (e) { return e.message } }
+  check([await words(1), await words(91)], Array(2).fill('Too many phone numbers just now. Log the visit without one, and add it later.'), 'the next is told nothing: not whether it is there')
+  await refuses(save(J, 4005, { name: 'y', phone: '0199999999' }), /Too many phone numbers/, 'by another name neither')
+  check([(await save(J, 4005, { name: 'Without one', phone: '' })).name, (await save(E, 4002, { name: 'The same number', phone: '0127894721' })).name], ['Without one', 'The same number'], 'a visit without a number is logged as ever, and so is one whose number stays')
+  await q("UPDATE showroom_log_numbers SET at = at - interval '61 minutes'")
+  check((await save(J, 4005, { name: 'With it', phone: '0199999999' })).phone, '•••• 9999', 'an hour later again')
+  await q("INSERT INTO showroom_log_numbers SELECT 'PJ', now() - interval '3 hours' FROM generate_series(1, 159)")
+  await refuses(save(J, 4006, { name: 'z', phone: '0188888888' }), /Too many phone numbers/, 'two hundred in a day')
+  await q("UPDATE showroom_log_numbers SET at = at - interval '1 day'")
+  check([(await save(J, 4006, { name: 'z', phone: '0188888888' })).phone, await counted()], ['•••• 8888', 1], 'the next day again, and yesterday’s are gone')
+  await q('DELETE FROM lead_visits WHERE outlet_id = $1', [id(3)])
+  await q('DELETE FROM showroom_log_numbers WHERE true')
+}
+
 console.log(`showroom visit link: ${checks} checks passed`)
