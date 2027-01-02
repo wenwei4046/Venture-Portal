@@ -609,8 +609,9 @@ describe('who is booked', () => {
     pick('Status', 'follow_up')
     calls.logCame.mockResolvedValueOnce({ ok: false, reason: 'That number is logged already that day, by James. Is it the same visit?', there: true })
     press('Save')
-    press(await screen.findByRole('button', { name: 'Yes, the same visit' }).then(() => 'Yes, the same visit'))
+    await screen.findByRole('button', { name: 'Yes, the same visit' })
     calls.logCame.mockResolvedValueOnce({ ok: true, visit: { ...home.visits[0], id: 'v-of-james', name: 'Tan', by: 'James' }, given: '', sales: null })
+    press('Yes, the same visit')
     await waitFor(() => expect(calls.logCame).toHaveBeenCalledTimes(2))
     const [asked1, yes] = calls.logCame.mock.calls
     expect([asked1[1], asked1[5], yes[1], yes[5], yes[2] === asked1[2], yes[3]]).toEqual(['Mr Tan', false, 'Mr Tan', true, true, asked1[3]])

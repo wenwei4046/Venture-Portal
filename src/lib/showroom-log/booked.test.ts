@@ -83,8 +83,8 @@ describe('the visit’s form, as a booking fills it', () => {
 describe('one the showroom adds', () => {
   it('has the hours that are left, with the places of each', () => {
     const c = calendar([...[1, 2, 3, 4, 5].map(n => on(TODAY, '19:00', { name: `P${n}` })), on(TODAY, '16:00'), on(TODAY, '17:00', { state: 'no_show' }), on(TODAY, '18:00', { state: 'cancelled' })])
-    // Half past two: the hour from two on is still there, those before it are not.
-    expect(timesOn(c, TODAY, NOW).map(t => `${t.time} ${t.left}`)).toEqual(['14:00 5', '15:00 5', '16:00 4', '17:00 5', '18:00 5', '19:00 0', '20:00 5'])
+    // Half past two: the hour from two on is still there, those before it are not. Whoever did not come keeps their place; a cancelled one is free.
+    expect(timesOn(c, TODAY, NOW).map(t => `${t.time} ${t.left}`)).toEqual(['14:00 5', '15:00 5', '16:00 4', '17:00 4', '18:00 5', '19:00 0', '20:00 5'])
     expect(timesOn({ ...c, specials: [{ id: 'x', name: 'CNY', from: '2027-01-10', to: '2027-01-10', mode: 'closed', open: '11:00', close: '21:00' }] }, '2027-01-10', NOW)).toEqual([])
   })
   it('says what is missing, where it stands', () => {
