@@ -17,12 +17,16 @@ const setVisibility = (state: "hidden" | "visible") => {
 
 beforeEach(() => {
   logPageView.mockReset();
+  vi.spyOn(performance, "getEntriesByType").mockReturnValue([]);
   vi.useFakeTimers();
 });
 afterEach(() => {
   setVisibility("visible");
   vi.useRealTimers();
 });
+
+/** The first visit is written once the app is drawn, with how long that took (lib/page-time.ts). */
+const drawn = () => act(() => { vi.advanceTimersByTime(50); });
 
 describe("useVisits", () => {
   it("writes a visit when the app opens, and one for every page it moves to", () => {
@@ -40,6 +44,14 @@ describe("useVisits", () => {
   it("writes the page once under React's development double-effect", () => {
     renderHook(() => useVisits("/member", true), { wrapper: StrictMode });
     expect(logPageView).toHaveBeenCalledTimes(1);
+  });
+
+  it("the app's own opening is written once it is drawn, with how long that took", () => {
+    vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name: "https://portal.example/member?page=quote" } as PerformanceEntry]);
+    renderHook(() => useVisits("/member?page=quote", true));
+    expect(logPageView).not.toHaveBeenCalled();
+    drawn();
+    expect(logPageView.mock.calls).toEqual([["/member?page=quote", { ms: expect.any(Number), first: true }]]);
   });
 
   it("writes nothing while off — the preview's demo and fixtures", () => {

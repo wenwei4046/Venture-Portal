@@ -1,5 +1,11 @@
 import { createClient } from '@/lib/supabase/client'
 
+/** How long it took to be there, and whether it was the first page of its window (lib/page-time.ts). */
+export interface PageTime {
+  ms: number
+  first: boolean
+}
+
 /**
  * Record that somebody opened a page — one access_log row per navigation, so a
  * person's Activity tab can answer "what were they in today". PortalFrame calls
@@ -20,7 +26,16 @@ import { createClient } from '@/lib/supabase/client'
  * Fire-and-forget and silent on failure: an audit trail that broke navigation
  * would be worse than a gap in it. Without a session the RPC writes nothing.
  */
-export function logPageView(pathname: string): void {
+export function logPageView(pathname: string, time: PageTime | null = null): void {
+  write(pathname, 'view', time && { ms: time.ms, first: time.first })
+}
+
+/** …and that one broke off in the browser; `error`: what it is called, never what it says. */
+export function logPageCrash(pathname: string, error: string): void {
+  write(pathname, 'crash', { error })
+}
+
+function write(pathname: string, action: 'view' | 'crash', metadata: Record<string, string | number | boolean> | null): void {
   if (typeof pathname !== 'string' || !pathname.startsWith('/')) return
 
   try {
@@ -28,7 +43,8 @@ export function logPageView(pathname: string): void {
       .rpc('log_data_access', {
         p_resource_type: 'page',
         p_resource_id: pathname.slice(0, 300),
-        p_action: 'view',
+        p_action: action,
+        ...(metadata ? { p_metadata: metadata } : {}),
       })
       .then(
         () => undefined,

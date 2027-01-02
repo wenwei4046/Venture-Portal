@@ -9,8 +9,14 @@ paths:
   - "src/app/api/lead-follow-up/**"
   - "src/app/api/conts/orders-sync/**"
   - "vercel.json"
+  - "src/instrumentation.ts"
+  - "src/lib/page-time*"
+  - "src/lib/page-view*"
+  - "src/lib/use-page-crash*"
+  - "src/app/**/error.tsx"
   - "watch/src/system-health.ts"
   - "watch/src/jobs.ts"
+  - "watch/src/faults.ts"
   - "watch/test/system-health*"
   - "watch/test/connections*"
   - "supabase/migrations/*system_health*"
@@ -23,7 +29,7 @@ paths:
 **ONE PAGE READS THE WATCH (2027-01-02 — the user, of the way it was to be read: "可以，开始写"; the brief: "只有一个 `server-only` 文件、只有 System Health 页面用、只读 `/feed`、3 秒 timeout、不 throw").** Until then no server code of the portal's asked the watch anything. This is the one door (`door.ts`: its address, and the key to it, read there and nowhere else), and it is narrow:
 - **`src/lib/system-health/watch.ts` is the only file that asks**, and the page the only one that imports it (`src/lib/watch/apart.test.ts`). One GET of `/feed`, three seconds with its whole answer, no second try, no redirect followed, nothing kept. It never throws: no key, a key refused, no answer are answers, each with its own words on the page.
 - **Who the page opens to is asked first**, then the watch: nobody else ever has it asked. Never while viewing as a person.
-- **The key is the portal's own** service token, not Claude's, so either is taken back alone. It opens `/feed`, which only reads, and `/feed/jobs` (below); 收到 and the phones stay with the owner's sign-in. `WATCH_FEED_CLIENT_ID` and `WATCH_FEED_CLIENT_SECRET` are on Vercel alone: never in a log, an error, or a name with NEXT_PUBLIC.
+- **The key is the portal's own** service token, not Claude's, so either is taken back alone. It opens `/feed`, which only reads, and `/feed/jobs` and `/feed/faults` (below); 收到 and the phones stay with the owner's sign-in. `WATCH_FEED_CLIENT_ID` and `WATCH_FEED_CLIENT_SECRET` are on Vercel alone: never in a log, an error, or a name with NEXT_PUBLIC.
 - **Claude's hourly answer stays as it was.** The prompt is in the portal's alone: it says to open a worktree and a PR, and a reader that runs by itself every hour might.
 
 **NO OLD GREEN (the user: "不可以显示旧的绿色").**
@@ -68,13 +74,32 @@ paths:
 - **Left out, with the user's yes:** counting the orders against Houzs ERP (December 2026 was compared by number, and none was missing); a record of every call to the outside, which would slow every page to show what this shows; the AI's key, until the AI Agent answers customers.
 - A new way in or out that is nobody's job and no kind here gets its kind.
 
-**THREE TABS, AND NO FOURTH (the user: "3 个 tab，不是 10 个").** **Problems**: only what is to be fixed, the most urgent first — where, since when, why, whom it touches, what to do, *Copy prompt*. **Status**: each part as it is now. **History**: what stopped, how long and why, and the new versions. The portal's own jobs are on all three since PR B: what nothing is heard of or keeps failing, each one's last run and next, what failed before; the connections since PR C. What later PRs find (the database, backups) goes into these three, and is kept by the watch, never in Venture's database: each time the watch is to keep something more, a short plan goes to the user first.
+**THE DATABASE'S LOAD (2027-01-02, PR D — the user, told the plan of D and E: "may proceed to the end").** What the watch keeps of it each minute (`watch.md` › HOW HARD THE DATABASE WORKS) is on the page too (`load-words.ts`): *Database load* under Status, a warning under Problems while it is too much, with the watch's own prompt, and what was under History. A watch that has stopped looking does not say that it goes on.
+
+**THE PAGES: WHICH IS SLOW (PR D).** As people wait for it, and not as a server counts it.
+- **Each opening writes how long it took** (`lib/page-time.ts`, called by `PortalFrame` and the Revenue app's `useVisits`): from the press — of a window's first page, from its address being asked for — until no `RouteSkeleton` is left and a frame is drawn. It goes into the row of `access_log` each opening writes anyway (`metadata` `{ ms, first }`), written a moment later than before: no row more, no question more. Measured against a real browser on 2 January: 1,859 ms was written as 1,859.
+- **Only what somebody waited for says a time.** A hidden tab, a page left within three seconds, the page a sign-in goes on to (forty seconds of typing were its "first page"), an address that changed without a press: the row alone. Left after three seconds and still not there, it took as long as that at the least.
+- **Once an hour, beside the hourly job** (`pages.ts`, called by `/api/member-queue` alone), the last day's rows are counted and told to the watch as one more job, `pages`, whose steps are the pages by their pattern (`page-tabs.ts` › `routeOf`; the Revenue app is one page), each with what was measured in a few words (`notes`). No address and nobody's name.
+- **Slow** (`page-list.ts`): more than half of a page's last twenty openings of the day over three seconds from a press, or six for the first page of a window, which brings the whole app; of at least ten, and at two counts in a row. By its last twenty, so that a repair shows the same day. Opened too seldom to say, it stays as it was. **All of them slow at once is one card**, *Every page*, and no page's own.
+- Not measured: HR's, Finance's and Lead View's phone apps, and customers' pages, which write no visits; what a page fetches by itself once it stands (the CRM's chats).
+
+**WHAT BREAKS (PR D).** Fourteen error pages wrote to the browser's own console, where nobody looks.
+- **On the server: `src/instrumentation.ts` › `onRequestError`** is handed by Next whatever a page, a route or an action could not finish, and `faults.ts` tells it to the watch there and then (`/feed/faults`), customers' pages and the webhooks among them: the pattern, which of the three, the error's own name or code, the number the page shows (`digest`) and the commit. Never the address, a header, or a word of the error. The database is not asked: it may be what broke. What of it is a problem: `watch.md` › WHAT BREAKS.
+- **Next loads that file as the server starts, and what breaks there keeps every page from opening**: it imports nothing but a type, and the rest when something has broken.
+- **An action throws to tell whoever pressed that they may not, or what is missing** (1,116 places): a plain `Error`, `P0001`, `42501` or `PT409` from one is no fault. A `TypeError`, a time-out, a question the database did not take is (`FAULT`); and where the portal throws on the database's words in a plain `Error`, which of them they are (`WORDS`), and not the words.
+- **In the browser: each `error.tsx` calls `usePageCrash`**, or hands on one that does (`use-page-crash.test.tsx`): a row in `access_log` beside the openings (`crash`, and what the error is called), counted by the same hourly look; three in a day, and it is a problem at once. What broke on the server comes with its number and was told there. `ChunkLoadError` is a window older than the version, and no fault of the page.
+- What only a page's first picture broke on (`server-rendering`) is not told: the browser makes it again, and says so if it breaks there too.
+- One server says thirty an hour and no more.
+
+**Left out, and said to the user:** every request counted by itself (Vercel's log drain is paid by the GB; Supabase's logs need a token that reads far more than that), and the database's CPU, memory and disk, which its own page shows.
+
+**THREE TABS, AND NO FOURTH (the user: "3 个 tab，不是 10 个").** **Problems**: only what is to be fixed, the most urgent first — where, since when, why, whom it touches, what to do, *Copy prompt*. **Status**: each part as it is now. **History**: what stopped, how long and why, and the new versions. The portal's own jobs are on all three since PR B: what nothing is heard of or keeps failing, each one's last run and next, what failed before; the connections since PR C. The database's load, the pages and what broke since PR D. What later PRs find (backups, dates) goes into these three, and is kept by the watch, never in Venture's database: each time the watch is to keep something more, a short plan goes to the user first.
 - English, as all of the portal; the prompt stays Chinese (it is the user's to paste). So every cause and step of the watch is written twice, side by side (`watch/src/cause.ts`, `text` and `en`): a new one needs both. A guess begins small, after *Possibly*.
 - **What is not known is said**: how a stop was repaired is *Not recorded*; the count is *since 2 Jan 2027*, the watch's first day; December's six are not in it.
 - On a phone the Principal's own view is the Finance app, which has no such page: there the watch's own `/status` has the same of the outages, and nothing of the jobs.
 
 **WHO SEES IT: WHOEVER HAS FULL ACCESS (2027-01-02 — the user: first "先只开给我", mig `20270103020000`, in no template; then, the same night, "有 access full access 的人全部开", mig `20270103030000`).** `system_health` (Admin; View alone; its key scope none, so no row policy opens by it) is in both full-access templates, Ultimate full access and Full access · no view switching, and a default of the Principal's kind, so principal@, which is shared, has it too. Anybody else by a tick on their own card or their title's template: People › Permissions › Principal view › System Health.
 
-**Changing the watch's answer:** the watch is deployed first, then the portal. The page leaves behind what it does not know, and takes an answer with a part missing for none (but for `jobs` and `troubles`: a watch put back to before them still says how Venture is). `watch/test/system-health.sample.json` is one answer, and both halves' tests hold to it: it is made again when the answer changes, never by hand to please one side.
+**Changing the watch's answer:** the watch is deployed first, then the portal. The page leaves behind what it does not know, and takes an answer with a part missing for none (but for `jobs`, `troubles`, `load` and `faults`: a watch put back to before them still says how Venture is). `watch/test/system-health.sample.json` is one answer, and both halves' tests hold to it: it is made again when the answer changes, never by hand to please one side.
 
-Tests: `src/lib/system-health/{reading,watch,words,job-list,job-words,check-in,connections,connection-words}.test.ts` (`watch` and `check-in` against a real server that hangs, refuses and sends the key elsewhere; `connections` against a Meta and a database that answer as they please), each cron's `route.test.ts`, `system-health/page.test.tsx`, `_components/SystemHealthView.test.tsx`, `src/lib/watch/apart.test.ts`, `watch/test/{system-health,feed,jobs,connections}.test.ts`, `tests/member-sql/validate-system-health-permission.mjs`.
+Tests: `src/lib/system-health/{reading,watch,words,job-list,job-words,check-in,connections,connection-words,load-words,pages,page-words,faults,fault-words}.test.ts`, `src/lib/{page-time,page-view,use-page-crash}.test.*` (`watch` and `check-in` against a real server that hangs, refuses and sends the key elsewhere; `connections` against a Meta and a database that answer as they please), each cron's `route.test.ts`, `system-health/page.test.tsx`, `_components/SystemHealthView.test.tsx`, `src/lib/watch/apart.test.ts`, `watch/test/{system-health,feed,jobs,connections,pages,faults}.test.ts`, `tests/member-sql/validate-system-health-permission.mjs`.

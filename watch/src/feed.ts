@@ -1,5 +1,6 @@
 import { causesOf } from './cause'
 import type { Env } from './env'
+import { readFaults } from './faults'
 import { readJobs } from './jobs'
 import { loadWords, readLoad, worstWords } from './load'
 import { NAME, PLACES } from './places'
@@ -22,7 +23,7 @@ const time = (at: number | null) => (at === null ? null : new Date(at + 8 * 3_60
 
 export async function feed(env: Env, now: number): Promise<Response> {
   const db = env.DB
-  const [standings, looked, open, closed, phones, load, { jobs, troubles }] = await Promise.all([
+  const [standings, looked, open, closed, phones, load, { jobs, troubles }, faults] = await Promise.all([
     readStandings(db),
     readLastLook(db),
     readProblems(db, 'open'),
@@ -30,6 +31,7 @@ export async function feed(env: Env, now: number): Promise<Response> {
     db.prepare('SELECT count(*) AS n FROM phones WHERE gone_at IS NULL').first<number>('n'),
     readLoad(db, now),
     readJobs(db, now),
+    readFaults(db, now),
   ])
   const all = [...open, ...closed]
   const quiet = isQuiet(looked, now)
@@ -47,9 +49,14 @@ export async function feed(env: Env, now: number): Promise<Response> {
       now: load.last && loadWords(load.last),
       strains: load.strains.filter((s) => s.ended_at === null || s.ended_at > now - BACK).map((s) => ({ from: time(s.started_at), to: time(s.ended_at), evidence: worstWords(s) })),
     },
-    // Venture's own work on a clock (jobs.ts), by its keys: src/lib/system-health/job-list.ts says what each is, and connection-list.ts of
-    // the job `connections`, whose steps are what Venture is connected to. `step` null: the job does not come at all. A phone was rung for
-    // those with `rang` alone; `new` is what was not told an hour ago.
+    // What its server could not finish, three times and more (faults.ts): a page that did not open, a route, an action. What broke in people's
+    // own browsers, and which pages are slow, is in the job `pages` below.
+    faults: faults.filter((f) => f.to === null).map((f) => ({
+      kind: f.kind, name: f.name, code: f.code, from: time(f.from), last: time(f.last), times: f.times, digest: f.digest, build: f.build, new: now - f.known < HOUR,
+    })),
+    // Venture's own work on a clock (jobs.ts), by its keys: src/lib/system-health/job-list.ts says what each is, connection-list.ts of
+    // the job `connections`, whose steps are what Venture is connected to, and page-list.ts of `pages`, whose steps are its pages. `step`
+    // null: the job does not come at all. A phone was rung for those with `rang` alone; `new` is what was not told an hour ago.
     jobs: {
       wrong: [
         ...jobs.flatMap((j) => (j.late ? [{ job: j.job, step: null, name: null, from: j.late.since, known: j.late.known, times: null, code: null, rang: false }] : [])),

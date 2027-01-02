@@ -58,6 +58,7 @@
     "follow-ups": 5,
     "conts-orders": 5,
     "hourly": 60,
-    "connections": 60
+    "connections": 60,
+    "pages": 60
   }
 }

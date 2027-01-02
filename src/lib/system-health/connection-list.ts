@@ -1,4 +1,5 @@
 import { PACES } from './job-list'
+import { PAGES } from './page-list'
 
 /**
  * What Venture is connected to, and the words for it (`.claude/rules/portal-wide/system-health.md` › THE CONNECTIONS). connections.ts asks
@@ -8,8 +9,8 @@ import { PACES } from './job-list'
  * with the report. What is connected in Lead View's Settings, or switched on in the CRM's, is here by itself within the hour.
  */
 export const CONNECTIONS = 'connections'
-/** Every job the watch hears of, and its pace in minutes: those of vercel.json, and this. */
-export const EVERY: Readonly<Record<string, number>> = { ...PACES, [CONNECTIONS]: 60 }
+/** Every job the watch hears of, and its pace in minutes: those of vercel.json, this, and the look at the pages (page-list.ts). */
+export const EVERY: Readonly<Record<string, number>> = { ...PACES, [CONNECTIONS]: 60, [PAGES]: 60 }
 
 interface Press {
   words: string

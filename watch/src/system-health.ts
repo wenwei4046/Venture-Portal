@@ -1,6 +1,8 @@
 import { causesOf, causeWordsEn, newBuildBefore } from './cause'
 import type { Env } from './env'
+import { readFaults } from './faults'
 import { readJobs } from './jobs'
+import { loadPrompt, readLoad, share, whysOf, type Load } from './load'
 import { PLACES } from './places'
 import { beside, type Part } from './problem'
 import { isQuiet, unasked } from './state'
@@ -15,12 +17,14 @@ import { promptOf } from './words'
  * The page reads it in src/lib/system-health/reading.ts; test/system-health.sample.json is one answer, held by both halves' tests.
  */
 const MOST = 50
+const MINUTE = 60_000
 
 const span = (p: Part) => ({ place: p.place, from: p.startedAt, to: p.endedAt })
+const loadOf = ({ used, most, slow_ms }: Load) => ({ used, most, slowMs: slow_ms })
 
 export async function systemHealth(env: Env, now: number): Promise<Response> {
   const db = env.DB
-  const [standings, looked, open, closed, phones, releases, { jobs, troubles }] = await Promise.all([
+  const [standings, looked, open, closed, phones, releases, { jobs, troubles }, load, faults] = await Promise.all([
     readStandings(db),
     readLastLook(db),
     readProblems(db, 'open'),
@@ -28,6 +32,8 @@ export async function systemHealth(env: Env, now: number): Promise<Response> {
     db.prepare('SELECT count(*) AS n FROM phones WHERE gone_at IS NULL').first<number>('n'),
     readReleases(db),
     readJobs(db, now),
+    readLoad(db, now),
+    readFaults(db, now),
   ])
   const all = [...open, ...closed]
   const quiet = isQuiet(looked, now)
@@ -58,6 +64,17 @@ export async function systemHealth(env: Env, now: number): Promise<Response> {
         prompt: promptOf(p, causes, now, looked ?? now, also),
       }
     }),
+    // How hard the database works (load.ts): its last look, while it is one, and the last times it was too much. `share`: of the connections
+    // it takes, or of those the portal has, whichever was nearer its end.
+    load: {
+      now: load.last && { at: load.last.minute * MINUTE, ...loadOf(load.last) },
+      strains: load.strains.map((s) => {
+        const worst = JSON.parse(s.worst) as Load
+        return { id: s.id, from: s.started_at, to: s.ended_at, why: whysOf(s), worst: { ...loadOf(worst), share: Math.round(share(worst) * 100) }, prompt: loadPrompt(s, now) }
+      }),
+    },
+    // What its server could not finish, often enough to be a problem: the portal says what each means.
+    faults: faults.map(({ known: _, ...f }) => f),
     // Venture's own work on a clock, by its keys: what each is, and its prompt, the portal says itself (src/lib/system-health/job-list.ts).
     jobs: jobs.map(({ late, ...j }) => ({ ...j, late: late && late.since })),
     troubles: troubles.map(({ known: _, ...t }) => t),

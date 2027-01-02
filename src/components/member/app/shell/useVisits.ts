@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { logPageOpened } from "@/lib/page-time";
 import { logPageView } from "@/lib/page-view";
 
 /** Back in the app after this long away, the visit is written again — the database stamps Last seen five minutes apart. */
@@ -23,7 +24,10 @@ export function useVisits(path: string, on: boolean): void {
   const logged = useRef<string | null>(null);
   useEffect(() => {
     if (!on || logged.current === path) return;
+    const first = logged.current === null;
     logged.current = path;
+    // How long the app took to open; what it moves to after that is there already.
+    if (first) return logPageOpened(path);
     logPageView(path);
   }, [on, path]);
 

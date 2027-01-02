@@ -3,7 +3,10 @@
 import { useState } from 'react'
 import { GridEmpty, GridHead, GridRow, GridTable, SectHead } from '@/components/hrv/kit'
 import { connectionHistory } from '@/lib/system-health/connection-words'
+import { faultHistory } from '@/lib/system-health/fault-words'
 import { jobHistory } from '@/lib/system-health/job-words'
+import { loadHistory } from '@/lib/system-health/load-words'
+import { pageHistory } from '@/lib/system-health/page-words'
 import type { Reading } from '@/lib/system-health/reading'
 import { day, downNow, knownTo, names, placesOf, span, stamp, versionsByDay, versionsSince, WATCH_BEGAN } from '@/lib/system-health/words'
 import StopDrawer from './StopDrawer'
@@ -14,7 +17,7 @@ const VERSIONS = '190px 120px minmax(240px, 1fr)'
 /** A connection is looked at once an hour: how long it was off is known to the hour alone. */
 const LONG = { exact: '', least: 'At least ', most: 'At most ' } as const
 
-/** What stopped before, how long and why, which connections and which of the portal's own jobs went wrong, and when new versions went live. */
+/** What stopped before, how long and why; what else went wrong, of the database, the connections, the pages and the portal's own jobs; and when new versions went live. */
 export default function HistoryTab({ reading, today }: { reading: Reading; today: number }) {
   const [open, setOpen] = useState<number | null>(null)
   const { at } = reading
@@ -24,7 +27,10 @@ export default function HistoryTab({ reading, today }: { reading: Reading; today
   const to = said ? knownTo(said, at) : at
   const days = versionsByDay(said?.releases ?? [])
   const wrong = [
+    { title: 'Database too busy', list: said ? loadHistory(said).map(t => ({ ...t, long: 'exact' as const })) : [] },
     { title: 'Connections that failed', list: connectionHistory(said?.troubles ?? []) },
+    { title: 'Broke on the server', list: faultHistory(said?.faults ?? []) },
+    { title: 'Pages slow, or broke in the browser', list: pageHistory(said?.troubles ?? []) },
     { title: 'Jobs that failed', list: jobHistory(said?.troubles ?? []).map(t => ({ ...t, long: 'exact' as const })) },
   ]
   const shown = stops.find(p => p.id === open)
@@ -60,7 +66,7 @@ export default function HistoryTab({ reading, today }: { reading: Reading; today
           </GridTable>
         </div>
       ))}
-      {(said?.troubles.filter(t => t.to !== null).length ?? 0) >= 50 ? <p className={s.note}>The latest 50 of both. Older ones are kept by the watch.</p> : null}
+      {(said?.troubles.filter(t => t.to !== null).length ?? 0) >= 50 ? <p className={s.note}>The latest 50 of all three. Older ones are kept by the watch.</p> : null}
 
       <div className={s.next}>
         <SectHead title="New versions" count={said ? `SINCE ${day(versionsSince(at)).toUpperCase()}` : undefined} />

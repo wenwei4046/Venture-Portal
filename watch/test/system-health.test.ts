@@ -46,12 +46,28 @@ const looked = (minute: number, wrong: Record<string, string>, ring: Record<stri
 const timed = (said: Said): Said => JSON.parse(JSON.stringify(said, function (this: object, name, v: unknown) {
   return name === 'ms' && v !== null && !('job' in this) ? 132 : v
 }).replace(/（\d+ ms）/g, '（132 ms）'))
+/** The pages, an hour ago and now: every one of them together, one that is slow and one that is well. */
+const opened = (minute: number, every = EVERY) => said('pages', minute, 700, {
+  every, once: [], steps: { 'every-page': 'ok', 'hr-costing-payroll-period': 'slow', payments: 'ok' },
+  names: { 'every-page': 'Every page', 'hr-costing-payroll-period': 'Payroll · /hr-costing/payroll/[period]', payments: 'Payments · /payments' },
+  notes: { 'every-page': 'half within 0.8 s · nine in ten within 2.1 s · 1,704 opened in 24 hours', 'hr-costing-payroll-period': 'half within 4.2 s · nine in ten within 9.8 s · 31 opened in 24 hours' },
+})
+/** Its server could not finish something, so many minutes after T0. */
+async function broke(minute: number, more: object) {
+  vi.spyOn(Date, 'now').mockReturnValue(T0 + minute * MIN)
+  const res = await knock(w, '/feed/faults', await sign({ common_name: PORTAL, sub: '' }, FEED), { method: 'POST', body: JSON.stringify({ digest: null, build: null, ...more }) })
+  expect(res.status).toBe(204)
+}
+const busy = (over: object = {}) => () => Response.json({ used: 35, most: 90, busy: 1, api: 31, slow_ms: 12, stuck: 0, ...over })
 const version = (build: string) => () => Response.json({ ok: true, build, at: '2027-01-01T02:43:00.000Z' })
 
 describe('what the portal’s page is told', () => {
   // The same file is what the page's own test reads (src/lib/system-health/reading.test.ts): neither half changes alone.
   it('is the sample both halves are held to: one that is over, and one that goes on', async () => {
-    await looked(-43, {}, {}, { connections: 60 })
+    w.env.WATCH_LOAD_KEY = 'the-key-of-the-load'
+    for (const minute of [-3000, -2990, -2975]) await broke(minute, { kind: 'route', name: '/t/[code]/f/[key]', code: 'timeout' })
+    await looked(-43, {}, {}, { connections: 60, pages: 60 })
+    await opened(-42, { connections: 60, pages: 60 })
     await w.accepted(await makePhone())
     await w.minutes(3)
     w.answers.web = version('dpl_new')
@@ -59,7 +75,14 @@ describe('what the portal’s page is told', () => {
     w.answers.web = says(500, '', { 'x-vercel-error': 'FUNCTION_INVOCATION_FAILED' })
     await w.minutes(4)
     w.answers.web = version('dpl_newer')
-    await w.minutes(20)
+    // Too busy for a while, and too busy again as the database stops.
+    w.answers.load = busy({ busy: 27, slow_ms: 4200 })
+    await w.minutes(6)
+    w.answers.load = busy()
+    await w.minutes(10)
+    w.answers.load = busy({ used: 70 })
+    await w.minutes(4)
+    for (const minute of [17, 18, 20]) await broke(minute, { kind: 'page', name: 'Payments · /payments/[id]', code: 'TypeError', digest: '2718281828', build: 'd6799699c' })
     // Venture's own jobs meanwhile: one that failed for a while, one that still does, one that failed once, and three that are well.
     for (const minute of [11, 16, 21]) await ran('push', minute, 2100, { send: 'PGRST003' })
     await ran('push', 26, 400)
@@ -67,6 +90,7 @@ describe('what the portal’s page is told', () => {
     await ran('conts-orders', 25, 1900, { read: 'failed' })
     await ran('hourly', 17, 41_000, { 'conts-skus': 'skipped' })
     await looked(17, { 'lead-page-1000001': 'no-access', 'lead-ig-1000002': 'skipped', 'crm-form-1000003': 'mended', 'orders-2990': 'quiet' }, { 'lead-page-1000001': 'Meta 不再让我们用' })
+    await opened(18)
     await ran('sheets', 23, 3200)
     await ran('follow-ups', 22, 300, { 'follow-ups-sent': 'skipped' })
     w.answers.auth = late
@@ -91,7 +115,7 @@ describe('what the portal’s page is told', () => {
   })
 
   it('a watch that never looked says so', async () => {
-    expect(await read()).toEqual({ now: T0, watch: { quiet: true, looked: null, phones: 0 }, releases: [], more: false, problems: [], jobs: [], troubles: [], places: ['web', 'auth', 'db'].map((place) => ({ place, now: 'unknown', lastUp: null, ms: null })) })
+    expect(await read()).toEqual({ now: T0, watch: { quiet: true, looked: null, phones: 0 }, releases: [], more: false, problems: [], load: { now: null, strains: [] }, faults: [], jobs: [], troubles: [], places: ['web', 'auth', 'db'].map((place) => ({ place, now: 'unknown', lastUp: null, ms: null })) })
   })
 
   it('what was down beside a problem, in one of its own', async () => {

@@ -80,12 +80,12 @@ export async function askLoad(env: Env, fetcher: typeof fetch): Promise<Load | n
 
 // ── What it is called ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const whys = (s: Strain) => s.why.split(',') as Why[]
+export const whysOf = (s: Strain) => s.why.split(',') as Why[]
 const percent = (l: Load) => `${Math.round(share(l) * 100)}%`
 /** 连接用到 80%，最久的读取 4.2 秒 */
 export function worstWords(s: Strain): string {
   const worst = JSON.parse(s.worst) as Load
-  return whys(s).map((why) => (why === 'full' ? `连接用到 ${percent(worst)}` : `最久的读取 ${(worst.slow_ms / 1000).toFixed(1)} 秒`)).join('，')
+  return whysOf(s).map((why) => (why === 'full' ? `连接用到 ${percent(worst)}` : `最久的读取 ${(worst.slow_ms / 1000).toFixed(1)} 秒`)).join('，')
 }
 /** 连接 13 / 90 · 在跑 2 · 最久 0.0 秒 · 卡住 0 */
 export const loadWords = (l: Load) => `连接 ${l.used} / ${l.most} · 在跑 ${l.busy} · 最久 ${(l.slow_ms / 1000).toFixed(1)} 秒 · 卡住 ${l.stuck}`
@@ -152,7 +152,7 @@ export async function watchLoad(env: Env, at: number, fetcher: typeof fetch = fe
     }
     if (now && wrong(now).length) {
       strain.worst = JSON.stringify(highest(JSON.parse(strain.worst) as Load, now))
-      strain.why = WHYS.filter((why) => whys(strain!).includes(why) || wrong(now).includes(why)).join()
+      strain.why = WHYS.filter((why) => whysOf(strain!).includes(why) || wrong(now).includes(why)).join()
       await db.prepare('UPDATE strains SET worst = ?, why = ? WHERE id = ?').bind(strain.worst, strain.why, strain.id).run()
     }
   } else {

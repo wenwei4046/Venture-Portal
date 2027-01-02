@@ -1,0 +1,29 @@
+{
+  "job": "pages",
+  "began": 1799132400000,
+  "ms": 0,
+  "steps": {
+    "every-page": "ok",
+    "marketing-calendar": "crashed",
+    "member": "ok",
+    "hr-costing-payroll-period": "slow",
+    "payments": "ok"
+  },
+  "once": [
+    "marketing-calendar"
+  ],
+  "names": {
+    "every-page": "Every page",
+    "marketing-calendar": "Calendar · /marketing/calendar",
+    "member": "Revenue app · /member",
+    "hr-costing-payroll-period": "Payroll · /hr-costing/payroll/[period]",
+    "payments": "Payments · /payments"
+  },
+  "notes": {
+    "every-page": "half within 0.7 s · nine in ten within 5.1 s · 60 opened in 24 hours",
+    "marketing-calendar": "3 times in 24 hours · last 5 Jan 14:59 · TypeError",
+    "member": "half within 5.1 s · nine in ten within 5.1 s · 11 opened in 24 hours",
+    "hr-costing-payroll-period": "half within 4.2 s · nine in ten within 4.2 s · 12 opened in 24 hours",
+    "payments": "half within 0.7 s · nine in ten within 0.7 s · 31 opened in 24 hours"
+  }
+}

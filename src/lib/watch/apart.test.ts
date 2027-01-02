@@ -50,12 +50,13 @@ describe('the portal and the watch stand apart', () => {
     expect(naming(/system-health\/watch'/)).toEqual(['src/app/(portal)/system-health/page.tsx'])
   }, 30_000)
 
-  // 2027-01-02, the owner's yes to the second: the six crons say that they ran. One POST, and none of them waits on it for more.
+  // 2027-01-02, the owner's yes to the second: the six crons say that they ran. One POST, to the watch's two doors, and none of them waits on it for more.
   it('and says something to it in one place, for the crons alone', () => {
     const text = read(SAYS)
     expect(text).toMatch(/^import 'server-only'$/m)
     expect(text.match(/\bfetch\(/g)).toHaveLength(1)
-    expect(text).toContain('fetch(`${open.feed}/jobs`, {')
+    expect(text).toContain('fetch(`${open.feed}/${what}`, {')
+    expect(text).toContain(`send(what: 'jobs' | 'faults', said: object)`)
     expect(text).not.toMatch(/'use server'|createClient|adminClient|supabase\/|next\/server|next\/cache/)
     const { crons } = JSON.parse(read('vercel.json')) as { crons: { path: string }[] }
     expect(naming(/system-health\/check-in'/)).toEqual(crons.map((c) => `src/app${c.path}/route.ts`).sort())
@@ -71,6 +72,20 @@ describe('the portal and the watch stand apart', () => {
     expect(text).not.toMatch(/\.(insert|update|upsert|delete|rpc)\(/)
     expect(text.match(/method: '[A-Z]+'/g)).toEqual(["method: 'POST'"])
     expect([...text.matchAll(/ask\(`([^`?]*)[^`]*`, \w+, ways, \{/g)].map((m) => m[1])).toEqual(['${at}/subscribed_apps', '${at}/subscribed_apps'])
+  }, 30_000)
+
+  // 2027-01-02, the owner's yes to all that was left ("may proceed to the end"): how long the pages took, and what broke, go the same way.
+  it('how long the pages took is counted by the hourly job alone: read, and nothing changed', () => {
+    expect(naming(/system-health\/pages'/)).toEqual(['src/app/api/member-queue/route.ts'])
+    const text = read('src/lib/system-health/pages.ts')
+    expect(text).toMatch(/^import 'server-only'$/m)
+    expect(text).not.toMatch(/'use server'|adminClient|door'|WATCH_|\bfetch\(|\.(insert|update|upsert|delete|rpc)\(/)
+  }, 30_000)
+  it('what broke is told where Next hands it over, and nowhere else: the database is not asked, for it may be what broke', () => {
+    expect(naming(/system-health\/faults'/)).toEqual(['src/instrumentation.ts'])
+    const text = read('src/lib/system-health/faults.ts')
+    expect(text).toMatch(/^import 'server-only'$/m)
+    expect(text).not.toMatch(/'use server'|adminClient|createClient|supabase\/|door'|WATCH_|\bfetch\(|\.(path|headers|stack)\b/)
   }, 30_000)
 
   it('the door has one address, and the key to it is read there alone: never by a name a browser’s code would carry', () => {

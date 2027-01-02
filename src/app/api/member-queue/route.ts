@@ -14,6 +14,7 @@ import { syncProductPhotos } from '@/lib/marketing/story-copies'
 import { autoSyncConts } from '@/lib/conts/auto-sync'
 import { begin } from '@/lib/system-health/check-in'
 import { lookAtConnections } from '@/lib/system-health/connections'
+import { lookAtPages } from '@/lib/system-health/pages'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -38,11 +39,12 @@ export async function GET(request: Request) {
   // Each step is told to the watch outside Venture as it went (lib/system-health/check-in.ts); none does anything else for it.
   const run = begin('hourly')
   const nothing = (got: unknown) => got === null
-  // Beside it all, for it waits on Meta: whether what Venture is connected to still is. It tells the watch by itself, and never throws.
-  let connections: Promise<void> | undefined
+  // Beside it all, for they wait on others: whether what Venture is connected to still is, and how long its pages took. Each tells the watch
+  // by itself, and never throws.
+  let looks: Promise<void>[] = []
   try {
     const db = adminClient() as unknown as SupabaseClient
-    connections = lookAtConnections(db)
+    looks = [lookAtConnections(db), lookAtPages(db)]
     const { data, error } = await run.step('seats', db.rpc('member_process_all_queues'), got => got.error ?? (!['complete', 'skipped'].includes(got.data?.status) && 'not-complete'))
     // Replacements HR scheduled whose day has come (mig 20261010170000). Each
     // refusal is written on its own request for HR to read; only the call
@@ -157,6 +159,6 @@ export async function GET(request: Request) {
     console.error('Member queue worker service unavailable')
     return NextResponse.json({ error: 'Queue service unavailable' }, { status: 503, headers })
   } finally {
-    await Promise.all([run.done(), connections])
+    await Promise.all([run.done(), ...looks])
   }
 }
