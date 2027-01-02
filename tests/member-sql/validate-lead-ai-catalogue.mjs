@@ -1,6 +1,6 @@
-// Local PostgreSQL check of 20270102100000, 20270102234000 and 20270103150000 (2027-01-02 — what Lead View's AI Agent looks things up in; then
-// what an ad is about, and the campaigns a customer may be told of; then what each kind of product is covered for: what the first answers is
-// asked of the last one's body). Marketing's migrations run in
+// Local PostgreSQL check of 20270102100000, 20270102234000, 20270103150000 and, of 20270108100000, what it does to the AI's reading (2027-01-02 — what Lead
+// View's AI Agent looks things up in; then what an ad is about, and the campaigns a customer may be told of; then what each kind of product is covered for;
+// then a product's photo for its POS, which is none of the AI's: what the first answers is asked of the last one's body). Marketing's migrations run in
 // production's order (marketing-db.mjs), then the price list's two, then this one, twice. Under test: who may read it; that a brand
 // reads its own list and cards alone; what is in it — sold and no longer sold, every level, the switched-off left out, what a salesperson
 // gives left out, a story only once published, a home only once Marketing uses it — and what never is: a price of Marketing's series, who
@@ -11,6 +11,9 @@ import { id, MAKER, marketingDb, sql, STAFF, U, VIEW } from './marketing-db.mjs'
 
 const MIG = '20270102100000_lead_ai_catalogue.sql', ADS = '20270102234000_lead_ads_campaigns.sql', COVER = '20270103150000_lead_kind_warranty.sql', LEVELS = '20270101193000_retail_every_price_level.sql'
 const STORIES = '20261227110000_marketing_product_stories.sql', TO_THE_POS = '20261227223000_marketing_products_to_the_pos.sql', WARRANTY = '20261231070000_marketing_default_warranty.sql'
+/** What Marketing's products went through since, in production's order; the last gives each a photo of its own for the POS's catalogue. */
+const SINCE = ['20270101200000_marketing_delivery_photos.sql', '20270101210000_marketing_delivery_review.sql', '20270102010000_marketing_photo_edit.sql', '20270101220000_marketing_homes_go_out.sql',
+  '20270102040000_marketing_photo_pin.sql', '20270102233000_marketing_home_colour.sql'], PHOTO = '20270108100000_marketing_pos_photo.sql'
 const m = await marketingDb({ skip: [STORIES, TO_THE_POS, WARRANTY] })
 const { db, q, one, peek1, as, asSystem, check, refuses } = m
 const J = JSON.stringify, md5 = s => createHash('md5').update(s).digest('hex')
@@ -92,6 +95,15 @@ await db.exec(`CREATE OR REPLACE FUNCTION public.lead_ai_catalogue(p_brand uuid,
 await refuses(`DO $do$${(await sql(COVER)).replace(/\r/g, '').split('DO $do$')[1].split('$do$;')[0]}$do$`, [], /changed since this migration was written/, 'a body it does not know stops it')
 await db.exec(`CREATE OR REPLACE FUNCTION public.lead_ai_catalogue(p_brand uuid, p_known text DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $f$${covers}$f$`)
 
+// ── A product's photo for its POS: two more of its words it is not to read, twice ────────────
+for (const f of SINCE) await m.run(f)
+check([md5(covers), await bodyOf(AI)], ['0c47b66cf4e870c15a36b60e26644d80', covers], 'production’s body of 2 January, and nothing since has touched it')
+await m.run(PHOTO)
+const apart = await bodyOf(AI)
+await m.run(PHOTO)
+check([await bodyOf(AI), await whoMay()], [apart, mayWas], 'twice is once, and whoever may ask may ask')
+check(apart.replace(", 'posPhoto', 'posPhotoAt'];", '];'), covers, 'two words, and nothing else of it moves')
+
 // ── A brand, its products and its cards ──────────────────────────────────────────────────────
 const B = { home: id(7001), carres: id(7002), mini: id(7003), gone: id(7004) }
 const K = { sofa: id(9001), old: id(9002), bed: id(9003), gone: id(9004), service: id(9005) }
@@ -166,6 +178,9 @@ await write(K.sofa, { pub: true, out: '' })
 const [doc] = (await ask()).docs
 check([doc.name, doc.live, doc.items[0].t], ['Meranti', true, 'It is low and wide'], 'a published one is')
 check(['price', 'asks', 'by', 'at', 'kept', 'pos', 'shown', 'placed', 'telling', 'rev', 'skus'].filter(k => k in doc), [], 'without what it costs in its series, or who wrote it')
+await asSystem()
+await q(`UPDATE public.mkt_product_stories SET pos_photo = $1::jsonb, pos_photo_at = now() WHERE model_key = '${K.sofa}'`, [J({ id: id(7300), path: 'product/front/front.jpg', by: 'Mei' })])
+check([J((await ask()).docs).includes('front.jpg'), 'posPhoto' in (await ask()).docs[0], 'posPhotoAt' in (await ask()).docs[0]], [false, false, false], 'nor the photo its POS shows: that is no photo of its story')
 await asSystem()
 await q(`INSERT INTO public.mkt_product_series (subsidiary_id, name, description, tone, features, price, by_name) SELECT s.id, 'Pasir', 'Soft', 'calm', 'deep seats', 3990, 'Mei' FROM public.mkt_subsidiaries s WHERE s.code = '2990'`)
 const series = (await ask()).series

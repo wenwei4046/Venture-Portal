@@ -70,7 +70,7 @@ export const CHAIN = ['20261023214100_marketing_core.sql', '20261023234000_marke
   '20261228014500_marketing_chat_things.sql', '20261228030000_marketing_one_due_day.sql', '20261228031000_marketing_what_is_missing.sql', '20261228032000_marketing_done_said_once.sql', '20261228040000_marketing_two_old_due_days.sql', '20261228041000_marketing_one_name.sql',
   '20261231034000_marketing_library_folder_in_folder.sql', '20261231040000_marketing_in_charge_and_day_kind.sql', '20261231050000_marketing_work_tags.sql', '20261231060000_marketing_own_stage_passed_on.sql', '20261231070000_marketing_default_warranty.sql',
   '20270101200000_marketing_delivery_photos.sql', '20270101210000_marketing_delivery_review.sql', '20270102010000_marketing_photo_edit.sql', '20270101220000_marketing_homes_go_out.sql',
-  '20270102040000_marketing_photo_pin.sql', '20270102233000_marketing_home_colour.sql']
+  '20270102040000_marketing_photo_pin.sql', '20270102233000_marketing_home_colour.sql', '20270108100000_marketing_pos_photo.sql']
 
 /** Written over these: a suite that leaves one of them out, to run it by itself, leaves what stands on it out as well. */
 const OVER = { '20270101200000_marketing_delivery_photos.sql': ['20261227060000_marketing_minutes_v3.sql', '20261227110000_marketing_product_stories.sql'],
@@ -78,7 +78,8 @@ const OVER = { '20270101200000_marketing_delivery_photos.sql': ['20261227060000_
   '20270102010000_marketing_photo_edit.sql': ['20270101210000_marketing_delivery_review.sql'],
   '20270101220000_marketing_homes_go_out.sql': ['20261227223000_marketing_products_to_the_pos.sql', '20261231070000_marketing_default_warranty.sql', '20270101210000_marketing_delivery_review.sql'],
   '20270102040000_marketing_photo_pin.sql': ['20270102010000_marketing_photo_edit.sql', '20270101220000_marketing_homes_go_out.sql'],
-  '20270102233000_marketing_home_colour.sql': ['20270102040000_marketing_photo_pin.sql'] }
+  '20270102233000_marketing_home_colour.sql': ['20270102040000_marketing_photo_pin.sql'],
+  '20270108100000_marketing_pos_photo.sql': ['20261227110000_marketing_product_stories.sql', '20261227223000_marketing_products_to_the_pos.sql'] }
 
 /** Finance's side as production keeps it (2026-12-27), as far as Marketing's billing touches it: its chart, its invoices with their lines, a month
  * closed, a receipt; mint_invoice_no and address_compose are production's own bodies, a company's receivable account is its lookup. */
