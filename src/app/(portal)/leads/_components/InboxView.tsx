@@ -17,6 +17,7 @@ import { replyingNow, unreadLabel, mediaKind, isMediaPlaceholder, brandCounts, r
 import { EMOJI_GROUPS, insertAt, withRecent } from '@/lib/leads/emoji'
 import { dayLabel, timeOf, whenFull, whenShort } from '@/lib/leads/time'
 import { formatPhone } from '@/lib/leads/phone'
+import { flash } from '@/components/hrv/toast'
 import { editable } from '@/lib/leads/photo-edit'
 import { setLeadUnread } from '@/lib/leads/unread-store'
 import PhotoEditor from './PhotoEditor'
@@ -27,6 +28,7 @@ import { VoiceNote } from '@/components/member/crm/shared/voice-note'
 import { cancelVoice, recTime, startVoice, stopVoice } from '@/components/member/crm/shared/voice'
 import { fitForWhatsApp } from '@/lib/leads/whatsapp-fit'
 import { VOICE_OURS, VOICE_THEIRS } from './voice-palette'
+import { confirmText, withTelling, writesChinese, type Telling } from '@/lib/bookings/model'
 import { countOf, rowsToCount, type InboxGroup, type InboxTotals, type OlderFilter } from '@/lib/leads/inbox-totals'
 import { useOlderChats } from '@/lib/leads/use-older-chats'
 import OlderChats from '@/components/leads/OlderChats'
@@ -321,6 +323,8 @@ export default function InboxView({
     })
   }
   const contact = thread?.contact ?? contacts.find(c => c.id === selected) ?? null
+  // A visit booked beside the chat: what the customer is told of it, for the reply box. Nobody is written to until Send.
+  const [told, setTold] = useState<(Telling & { id: string; taken: boolean }) | null>(null)
   const brandOf = contact ? brands.get(contact.brandId) : undefined
   // The branch (2026-12-07 — the user: "改成branch"): a brand's row takes the whole brand, an outlet just its chats.
   const pickBranch = (b: string, o: OutletFilter) => {
@@ -513,7 +517,7 @@ export default function InboxView({
             canReply={canReply} canManage={canManage} aiOn={aiBrands.includes(contact.brandId)} aiConnected={aiConnected} info={info} today={config.today}
             loading={loading && !thread} onSent={() => load(contact.id)}
             others={contacts.filter(c => c.id !== contact.id)} brands={brands} onMarkUnread={() => markLater(contact.id)} canEdit={canEdit}
-            viewOnly={va && !previewReplies(va) ? va.name : null} />
+            viewOnly={va && !previewReplies(va) ? va.name : null} told={told?.id === contact.id && !told.taken ? told : null} onTold={() => setTold(x => x && { ...x, taken: true })} />
         ) : (
           <div className={s.empty}>Pick a conversation</div>
         )}
@@ -524,7 +528,12 @@ export default function InboxView({
       <section className={s.card} aria-label="Customer">
         {contact ? (
           <CustomerPanel key={contact.id} contact={thread?.contact ?? contact} brand={brandOf} labels={labels} canManage={canManage}
-            canEdit={canEdit} csName={csName} onSaved={() => load(contact.id)} outlets={outlets} />
+            canEdit={canEdit} csName={csName} onSaved={() => load(contact.id)} outlets={outlets} booking={thread?.booking}
+            onVisit={(b, shop, moved) => {
+              const chinese = writesChinese((thread?.messages ?? []).filter(m => m.direction === 'in').map(m => m.body))
+              if (canReply) setTold(x => ({ id: contact.id, taken: false, words: shop ? confirmText(b, shop, chinese, moved) : '', fresh: shop ? confirmText(b, shop, chinese) : '', was: x?.id === contact.id ? [x.words, x.fresh] : [] }))
+              flash(!shop ? 'Cancelled' : canReply ? 'Saved. What to tell them is in the reply box.' : 'Saved')
+            }} />
         ) : null}
       </section>
       </>)}
@@ -561,7 +570,7 @@ export default function InboxView({
   )
 }
 
-function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, aiOn, aiConnected, info, today, loading, onSent, others, brands, onMarkUnread, viewOnly = null }: {
+function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, aiOn, aiConnected, info, today, loading, onSent, others, brands, onMarkUnread, viewOnly = null, told = null, onTold }: {
   contact: LeadContact
   thread: LeadThread | null
   brand: LeadBrand | undefined
@@ -581,6 +590,9 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
   canEdit: boolean
   /** Previewing somebody who may not reply (README § 4): their name, and the composer is a locked pill. */
   viewOnly?: string | null
+  /** What the customer is to be told of a visit booked beside the chat, and that it was taken. */
+  told?: Telling | null
+  onTold?: () => void
 }) {
   const [text, setText] = useState('')
   const [editing, setEditing] = useState<File | null>(null)
@@ -590,6 +602,13 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
   const [emojiOpen, setEmojiOpen] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
   const replyBox = useRef<HTMLTextAreaElement>(null)
+  // It goes when somebody presses Send.
+  useEffect(() => {
+    if (!told) return
+    setText(t => withTelling(t, told).slice(0, 2000))
+    onTold?.()
+    requestAnimationFrame(() => replyBox.current?.focus())
+  }, [told, onTold])
   const putEmoji = (emoji: string) => {
     const box = replyBox.current
     const r = insertAt(text, box?.selectionStart ?? text.length, box?.selectionEnd ?? text.length, emoji)

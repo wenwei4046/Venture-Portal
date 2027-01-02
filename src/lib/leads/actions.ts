@@ -32,6 +32,7 @@ import type { BusinessHours, InfoCard, InfoCat, LeadInfo } from './info'
 import type { LibraryItem, ReplyRules, ReplyTemplate, TemplateStep } from './template'
 import type { LeadContact, LeadThread, Appt, LeadCardFields, Shown } from './types'
 import type { LeadOutlet } from './outlets'
+import type { SetStage } from './stage'
 import type { TeamMember, TeamRole } from './team'
 import { visitPayload, visitProblem, type LeadVisit, type VisitDraft } from './visits'
 import { keepAdSpend } from './ad-spend-keep'
@@ -418,8 +419,8 @@ export async function setLeadOutcome(contactId: string, appt: Appt, shown: Shown
   return call<null>('lead_set_outcome', { p_contact: contactId, p_appt: appt, p_shown: shown }, 'The outcome was not saved.')
 }
 
-/** Leads v2: a step past the hand-over (handed · contacted · appt · came · closed, with the sale in RM). */
-export async function setLeadStage(contactId: string, stage: 'handed' | 'contacted' | 'appt' | 'came' | 'closed', saleValue: number | null = null) {
+/** Leads v2: a step past the hand-over (handed · contacted · appt · came · closed, with the sale in RM). An appointment is a visit booked: lib/bookings/actions.ts. */
+export async function setLeadStage(contactId: string, stage: SetStage, saleValue: number | null = null) {
   await requireActionOn('/leads/list', 'leads', 'edit')
   return call<null>('lead_set_stage', { p_contact: contactId, p_stage: stage, p_value: saleValue }, 'The status was not saved.')
 }

@@ -13,7 +13,7 @@ import { opensPage, type PageRoute } from '@/lib/page-tabs'
 import { can } from '@/lib/permissions'
 import { startRead } from '@/lib/start-read'
 import type { User } from '@/types'
-import { ToolProblem, choice, flag, listTool, needText, text, tool, wholeNumber, type PortalTool, type ToolContext } from '../tool'
+import { ToolProblem, choice, flag, listTool, needText, optionalDay, text, tool, wholeNumber, type PortalTool, type ToolContext } from '../tool'
 import { cut, dayOf, daysAsked, daysOf, groupsOf, howLong, minute, moved, within, type Days, type DaysAsked } from './chats'
 import { finds, onPortal, r2, said, sum } from './shape'
 
@@ -382,6 +382,38 @@ export const LEADS: readonly PortalTool[] = [
           remarks: [v.remarks, v.purchaseRemarks].filter(Boolean).join(' · '), conversation_id: v.contactId,
         })),
         ...onPortal(ctx, '/leads/list', { v: 'visits', m: days.to.slice(0, 7) }),
+      }
+    },
+  }),
+  listTool({
+    name: 'lead_showroom_calendar',
+    title: 'Calendar · Showroom visits booked',
+    area: 'Lead View',
+    about: 'The visits booked to the showrooms over some days: when, who, how many people, what they come to see, the line for the showroom, who booked it (AI, Customer Service or the showroom) and how it stands; how many came, did not come, or nobody has said of yet; and each showroom\'s hours and how many parties fit in one.',
+    also: 'appointment booking appointments slot time full coming today tomorrow weekend no show reminder showroom hours',
+    pages: ['/leads/calendar'],
+    may: opens,
+    input: {
+      showroom: text('One showroom, by name. Every one when left out.'),
+      from: optionalDay('First day, YYYY-MM-DD. Today when left out.'),
+      to: optionalDay('Last day, YYYY-MM-DD; 62 days at most. Two weeks after the first when left out.'),
+    },
+    async run(a, ctx) {
+      const [{ loadBookings, loadShowrooms }, { BY_LABEL, STATE_LABEL, figuresOf, isLive, isOver }] = await Promise.all([import('@/lib/bookings/server'), import('@/lib/bookings/model')])
+      const from = a.from ?? ctx.today, to = a.to ?? moved(from, 14), now = Date.now()
+      if (to < from || to > moved(from, 62)) throw new ToolProblem('62 days at most in one answer: give from and to.')
+      const [all, booked] = await Promise.all([loadShowrooms(), loadBookings(from, to)]), shops = got(all).filter(s => finds(a.showroom, s.name))
+      if (!shops.length) throw new ToolProblem(a.showroom ? `No showroom by that name: ${got(all).map(s => s.name).join(', ')}.` : 'No showroom is open to this person.')
+      const list = got(booked).filter(b => shops.some(s => s.id === b.shop)), f = figuresOf(list, now)
+      return {
+        days: { from, to }, booked: f.booked, came: f.came, no_show: f.noShow, nobody_has_said_yet: f.unsaid, still_to_come: f.toCome,
+        by: Object.entries(f.by).map(([k, t]) => ({ booked_by: BY_LABEL[k as keyof typeof BY_LABEL], booked: t.booked, came: t.came, no_show: t.noShow })),
+        showrooms: shops.map(s => ({ showroom: s.name, takes_bookings: s.taking, minutes_a_slot: s.minutes, parties_a_slot: s.places, days_ahead: s.days, open: s.week.map(d => (d.on ? `${d.from}–${d.to}` : 'closed')), address: s.address })),
+        rows: list.map(b => said({
+          when: minute(b.start), showroom: b.shopName, customer: b.name, phone: b.phone ? formatPhone(b.phone) : null, people: b.people, to_see: b.kinds.join(', '), which: b.products, for_the_showroom: b.note,
+          stands: isLive(b) && isOver(b, now) ? 'Nobody has said yet' : STATE_LABEL[b.state], booked_by: [BY_LABEL[b.by], b.byName].filter(Boolean).join(' · '), booked_at: minute(b.createdAt), conversation_id: b.contactId,
+        })),
+        ...onPortal(ctx, '/leads/calendar', { v: 'week', d: from }),
       }
     },
   }),

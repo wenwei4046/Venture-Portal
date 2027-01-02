@@ -3,11 +3,11 @@ import { leadNavSections, leadPageTitle, showsLeadSearch } from './lead-nav'
 import { clampToWindow } from '@/app/(portal)/leads/_components/ui/ContextMenu'
 
 describe("Lead View's rail — the v2 handoff's NAV", () => {
-  // The drawn fourteen less the Data Center, which went on 2027-01-02.
-  it('lists its thirteen rows in the drawn order and names', () => {
+  // The drawn fourteen less the Data Center, which went on 2027-01-02, and the Calendar, which came the same day.
+  it('lists its fourteen rows in the drawn order and names', () => {
     expect(leadNavSections().map(s => s.items.map(i => i.label))).toEqual([
       ['Inbox', 'Leads', 'Insight', 'Campaigns'],
-      ['Reply rules', 'Reply templates', 'Step library', 'AI Agent'],
+      ['Reply rules', 'Reply templates', 'Step library', 'AI Agent', 'Calendar'],
       ['General info', 'AI corrections'],
       ['Working hours', 'Audit log', 'Settings'],
     ])

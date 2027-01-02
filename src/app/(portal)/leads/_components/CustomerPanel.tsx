@@ -11,8 +11,11 @@ import { handedTo, handoffText } from '@/lib/leads/handoff'
 import { formatPhone } from '@/lib/leads/phone'
 import { dayLabel, whenFull } from '@/lib/leads/time'
 import { flash } from '@/components/hrv/toast'
+import { bookedWords, isComing, type Booking, type Showroom } from '@/lib/bookings/model'
 import { LEAD_LANGUAGES, type LeadBrand, type LeadCardFields, type LeadContact, type LeadLabel } from '@/lib/leads/types'
 import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
+import BookingCard from './BookingCard'
+import BookingForm from './BookingForm'
 import HandoffWindow from './HandoffWindow'
 import LabelPicker from './LabelPicker'
 import s from './inbox.module.css'
@@ -23,7 +26,7 @@ const FIELDS: Array<{ icon: LeadIconName; k: string; key: keyof Draft }> = [
   { icon: 'sofa', k: 'Interest', key: 'interest' },
   { icon: 'wallet', k: 'Budget', key: 'budget' },
   { icon: 'map-pin', k: 'Showroom', key: 'showroom' },
-  { icon: 'calendar', k: 'Visit', key: 'preferredTime' },
+  { icon: 'calendar', k: 'Plans to come', key: 'preferredTime' },
   { icon: 'languages', k: 'Language', key: 'language' },
   { icon: 'sparkles', k: 'Special request', key: 'specialRequest' },
 ]
@@ -37,7 +40,7 @@ const FIELDS: Array<{ icon: LeadIconName; k: string; key: keyof Draft }> = [
  * Kept from before: the name is edited with the rest; Customer Service's labels; *Copy details for sales* while there is
  * no confirmed phone; who it was handed to.
  */
-export default function CustomerPanel({ contact, brand, canEdit, canManage = false, labels = [], csName, onSaved, outlets = [] }: {
+export default function CustomerPanel({ contact, brand, canEdit, canManage = false, labels = [], csName, onSaved, outlets = [], booking, onVisit }: {
   contact: LeadContact
   csName: string
   brand: LeadBrand | undefined
@@ -47,8 +50,13 @@ export default function CustomerPanel({ contact, brand, canEdit, canManage = fal
   onSaved: () => void
   /** Every brand's outlets (v3 § 3): the Outlet row. */
   outlets?: LeadOutlet[]
+  /** Their visit to a showroom (2027-01-02): the one to come, else the last; null, none. Undefined: the chat is still being read. */
+  booking?: Booking | null
+  /** Booked, given a new time (`moved`), or cancelled (no showroom): what the customer is to be told. */
+  onVisit?: (b: Booking, shop: Showroom | null, moved: boolean) => void
 }) {
   const router = useRouter()
+  const [visiting, setVisiting] = useState<'new' | 'change' | null>(null)
   const start: Draft = {
     name: contact.name, phone: contact.phone ? formatPhone(contact.phone) : '', interest: contact.interest, budget: contact.budget,
     showroom: contact.showroom, preferredTime: contact.preferredTime, language: contact.language ?? '', specialRequest: contact.specialRequest ?? '', note: contact.note,
@@ -84,7 +92,7 @@ export default function CustomerPanel({ contact, brand, canEdit, canManage = fal
     save(fields, () => setEditing(false))
   }
   const copyForSales = async () => {
-    flash((await copyText(handoffText(contact, brand?.name ?? '', null, csName))) ? 'Copied — paste it to the sales group' : 'Could not copy — try again')
+    flash((await copyText(handoffText(contact, brand?.name ?? '', null, csName, bookedWords(booking)))) ? 'Copied — paste it to the sales group' : 'Could not copy — try again')
   }
   // The customer's outlet (v3 § 3): the ad's, unless set here; shown at once, put back on a refusal.
   const [out, setOut] = useState<{ id: string | null; by: string } | null>(null)
@@ -138,6 +146,19 @@ export default function CustomerPanel({ contact, brand, canEdit, canManage = fal
             </div>
           )}
         </div>
+
+        {booking === undefined ? null : (
+          <div className={s.visit}>
+            <span className={s.fieldsTitle}>Showroom visit</span>
+            {booking ? <BookingCard key={booking.id + booking.state} b={booking} now={Date.now()} canEdit={canEdit} head={false} onChange={() => setVisiting('change')}
+              onSaved={b => { if (b.state === 'cancelled') onVisit?.(b, null, false); onSaved() }} /> : null}
+            {canEdit && (!booking || !isComing(booking, Date.now())) ? (
+              <button type="button" className={s.book} disabled={contact.isTest} title={contact.isTest ? 'A test chat takes no place in the calendar' : undefined} onClick={() => setVisiting('new')}>
+                <LeadIcon name="calendar-plus" size={15} />{booking ? 'Book another visit' : 'Book a visit'}
+              </button>
+            ) : null}
+          </div>
+        )}
 
         <div className={s.fields}>
           <span className={s.fieldsTitle}>For the salesperson</span>
@@ -203,8 +224,17 @@ export default function CustomerPanel({ contact, brand, canEdit, canManage = fal
       ) : null}
 
       {handing && brand ? (
-        <HandoffWindow contact={contact} brand={brand} csName={csName}
+        <HandoffWindow contact={contact} brand={brand} csName={csName} visit={bookedWords(booking)}
           onClose={() => setHanding(false)} onDone={() => { setHanding(false); onSaved() }} />
+      ) : null}
+      {visiting ? (
+        <BookingForm visitor={contact} booking={visiting === 'change' ? booking : null} onClose={() => setVisiting(null)}
+          onSaved={(b, shop) => {
+            const was = visiting === 'change' ? booking : null
+            setVisiting(null)
+            if (!was || was.start !== b.start || was.shop !== b.shop) onVisit?.(b, shop, !!was)
+            onSaved()
+          }} />
       ) : null}
     </>
   )

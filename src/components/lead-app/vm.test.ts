@@ -141,7 +141,7 @@ describe('a chat', () => {
 describe('customer info', () => {
   it('lists the prototype’s fields with Budget and Special request kept, empty ones as a dash', () => {
     const rows = infoRows(contact({ phone: '0123384721', phoneState: 'detected', interest: '3 seater sofa', outletId: 'o1', outletBy: 'ad', preferredTime: '2026-11-28', language: 'Malay' }), [{ id: 'o1', brandId: 'b1', name: '2990s Kelana Jaya' }])
-    expect(rows.map(r => r.k)).toEqual(['Phone', 'Outlet', 'Interest', 'Budget', 'Showroom', 'Visit', 'Language', 'Special request', 'Note'])
+    expect(rows.map(r => r.k)).toEqual(['Phone', 'Outlet', 'Interest', 'Budget', 'Showroom', 'Plans to come', 'Language', 'Special request', 'Note'])
     expect(rows[0]).toEqual({ k: 'Phone', v: '012-338 4721', empty: false, sub: 'found in the chat' })
     expect(rows[1]).toEqual({ k: 'Outlet', v: '2990s Kelana Jaya', empty: false, sub: 'from the ad' })
     expect(rows[3]).toEqual({ k: 'Budget', v: '—', empty: true, sub: '' })

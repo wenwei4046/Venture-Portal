@@ -33,7 +33,7 @@ const EDIT_ROWS: Array<{ k: string; key: Exclude<keyof Draft, 'name' | 'note'>; 
   { k: 'Interest', key: 'interest', max: 120 },
   { k: 'Budget', key: 'budget', max: 60 },
   { k: 'Showroom', key: 'showroom', max: 60 },
-  { k: 'Visit', key: 'preferredTime', max: 60 },
+  { k: 'Plans to come', key: 'preferredTime', max: 60 },
   { k: 'Language', key: 'language', max: 20 },
   { k: 'Special request', key: 'specialRequest', max: 500 },
 ]

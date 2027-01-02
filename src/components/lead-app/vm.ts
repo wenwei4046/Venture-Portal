@@ -340,7 +340,7 @@ export function infoRows(c: LeadContact, outlets: LeadOutlet[]): InfoRow[] {
     ['Interest', c.interest],
     ['Budget', c.budget],
     ['Showroom', c.showroom],
-    ['Visit', visitShown(c.preferredTime ?? '')],
+    ['Plans to come', visitShown(c.preferredTime ?? '')],
     ['Language', c.language ?? ''],
     ['Special request', c.specialRequest ?? ''],
     ['Note', c.note],
