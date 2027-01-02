@@ -2,7 +2,15 @@
 paths:
   - "src/app/*/system-health/**"
   - "src/lib/system-health/**"
+  - "src/app/api/member-queue/**"
+  - "src/app/api/push-flush/**"
+  - "src/app/api/report-sync/**"
+  - "src/app/api/lead-sync/**"
+  - "src/app/api/lead-follow-up/**"
+  - "src/app/api/conts/orders-sync/**"
+  - "vercel.json"
   - "watch/src/system-health.ts"
+  - "watch/src/jobs.ts"
   - "watch/test/system-health*"
   - "supabase/migrations/*system_health*"
 ---
@@ -11,10 +19,10 @@ paths:
 
 `/system-health`, Principal's view › Setting. The watch itself: `watch.md`. How the page is given its key: `watch/README.md` › For the portal. Read both before changing either half.
 
-**ONE PAGE READS THE WATCH (2027-01-02 — the user, of the way it was to be read: "可以，开始写"; the brief: "只有一个 `server-only` 文件、只有 System Health 页面用、只读 `/feed`、3 秒 timeout、不 throw").** Until then no server code of the portal's asked the watch anything. This is the one door, and it is narrow:
+**ONE PAGE READS THE WATCH (2027-01-02 — the user, of the way it was to be read: "可以，开始写"; the brief: "只有一个 `server-only` 文件、只有 System Health 页面用、只读 `/feed`、3 秒 timeout、不 throw").** Until then no server code of the portal's asked the watch anything. This is the one door (`door.ts`: its address, and the key to it, read there and nowhere else), and it is narrow:
 - **`src/lib/system-health/watch.ts` is the only file that asks**, and the page the only one that imports it (`src/lib/watch/apart.test.ts`). One GET of `/feed`, three seconds with its whole answer, no second try, no redirect followed, nothing kept. It never throws: no key, a key refused, no answer are answers, each with its own words on the page.
 - **Who the page opens to is asked first**, then the watch: nobody else ever has it asked. Never while viewing as a person.
-- **The key is the portal's own** service token, not Claude's, so either is taken back alone. It opens `/feed`, which only reads; 收到 and the phones stay with the owner's sign-in. `WATCH_FEED_CLIENT_ID` and `WATCH_FEED_CLIENT_SECRET` are on Vercel alone: never in a log, an error, or a name with NEXT_PUBLIC.
+- **The key is the portal's own** service token, not Claude's, so either is taken back alone. It opens `/feed`, which only reads, and `/feed/jobs` (below); 收到 and the phones stay with the owner's sign-in. `WATCH_FEED_CLIENT_ID` and `WATCH_FEED_CLIENT_SECRET` are on Vercel alone: never in a log, an error, or a name with NEXT_PUBLIC.
 - **Claude's hourly answer stays as it was.** The prompt is in the portal's alone: it says to open a worktree and a PR, and a reader that runs by itself every hour might.
 
 **NO OLD GREEN (the user: "不可以显示旧的绿色").**
@@ -30,13 +38,21 @@ paths:
 
 **IT WEIGHS NOTHING ON THE DATABASE ("不可以加重资料库").** The page reads no table and asks for the caller as every page does, no more; its three tabs are one reading; it does not poll; its link is never fetched ahead — not on the screen, not under the pointer, not while idle (`lib/nav-warm.ts` › `prefetchOf`, in every menu that lists it).
 
-**THREE TABS, AND NO FOURTH (the user: "3 个 tab，不是 10 个").** **Problems**: only what is to be fixed, the most urgent first — where, since when, why, whom it touches, what to do, *Copy prompt*. **Status**: each part as it is now. **History**: what stopped, how long and why, and the new versions. What later PRs find (the jobs, the feeds, the database, backups) goes into these three, and is kept by the watch, never in Venture's database: each time the watch is to keep something more, a short plan goes to the user first.
+**THE JOBS SAY THAT THEY RAN (2027-01-02, PR B — the user, shown the plan: "开始").** Each cron of vercel.json tells the watch, once it has run, how each of its steps went. What the watch makes of it: `watch.md`.
+- **The job comes first.** `check-in.ts` waits for a step and hands on what it answers or throws; it says so once, in the route's `finally`, two seconds at the most, and nothing of it is thrown, tried again or asked of the database. A job's order, its answer and its status are what they were: nobody reads them, but they are not this file's to change.
+- **A new cron, or a new step of one, gets its line in `job-list.ts`** — a name, whom it touches, and what it does in Chinese for the prompt — and its `run.step('…', …)`. `job-list.test.ts` holds the list to vercel.json and to each route. A key is not renamed: what the watch kept under the old one would be left without a name.
+- **Wrong is what throws, what answers with an `error` as the database does, or what `bad` calls so.** Some steps gave up without a word (they answered 0, or an empty list): those take a last argument, `wrong`, and call it as they do. Their answers did not change.
+- **One Page, one phone, one ad that does not answer is not the job's fault**: Meta's steps are wrong when it answered for none of them, the push when three phones and more were refused and none took anything. What one connection does is PR C's.
+- **A code leaves the portal, never a word** (`codeOf`): an error's words carry customers' names and numbers, and would end in a prompt. They are in Vercel's log.
+- The words, and the prompt, are the page's own (`job-words.ts`): the watch knows keys alone. The prompt warns that some jobs send to real customers and staff: Claude asks before it runs one by hand.
+
+**THREE TABS, AND NO FOURTH (the user: "3 个 tab，不是 10 个").** **Problems**: only what is to be fixed, the most urgent first — where, since when, why, whom it touches, what to do, *Copy prompt*. **Status**: each part as it is now. **History**: what stopped, how long and why, and the new versions. The portal's own jobs are on all three since PR B: what does not run or keeps failing, each one's last run and next, what failed before. What later PRs find (the feeds, the database, backups) goes into these three, and is kept by the watch, never in Venture's database: each time the watch is to keep something more, a short plan goes to the user first.
 - English, as all of the portal; the prompt stays Chinese (it is the user's to paste). So every cause and step of the watch is written twice, side by side (`watch/src/cause.ts`, `text` and `en`): a new one needs both. A guess begins small, after *Possibly*.
 - **What is not known is said**: how a stop was repaired is *Not recorded*; the count is *since 2 Jan 2027*, the watch's first day; December's six are not in it.
-- On a phone the Principal's own view is the Finance app, which has no such page: there the watch's own `/status` has the same.
+- On a phone the Principal's own view is the Finance app, which has no such page: there the watch's own `/status` has the same of the outages, and nothing of the jobs.
 
 **WHO SEES IT: WHOEVER HAS FULL ACCESS (2027-01-02 — the user: first "先只开给我", mig `20270103020000`, in no template; then, the same night, "有 access full access 的人全部开", mig `20270103030000`).** `system_health` (Admin; View alone; its key scope none, so no row policy opens by it) is in both full-access templates, Ultimate full access and Full access · no view switching, and a default of the Principal's kind, so principal@, which is shared, has it too. Anybody else by a tick on their own card or their title's template: People › Permissions › Principal view › System Health.
 
-**Changing the watch's answer:** the watch is deployed first, then the portal. The page leaves behind what it does not know, and takes an answer with a part missing for none. `watch/test/system-health.sample.json` is one answer, and both halves' tests hold to it: it is made again when the answer changes, never by hand to please one side.
+**Changing the watch's answer:** the watch is deployed first, then the portal. The page leaves behind what it does not know, and takes an answer with a part missing for none (but for `jobs` and `troubles`: a watch put back to before them still says how Venture is). `watch/test/system-health.sample.json` is one answer, and both halves' tests hold to it: it is made again when the answer changes, never by hand to please one side.
 
-Tests: `src/lib/system-health/{reading,watch,words}.test.ts` (the second against a real server that hangs, refuses and sends the key elsewhere), `system-health/page.test.tsx`, `_components/SystemHealthView.test.tsx`, `src/lib/watch/apart.test.ts`, `watch/test/{system-health,feed}.test.ts`, `tests/member-sql/validate-system-health-permission.mjs`.
+Tests: `src/lib/system-health/{reading,watch,words,job-list,job-words,check-in}.test.ts` (`watch` and `check-in` against a real server that hangs, refuses and sends the key elsewhere), each cron's `route.test.ts`, `system-health/page.test.tsx`, `_components/SystemHealthView.test.tsx`, `src/lib/watch/apart.test.ts`, `watch/test/{system-health,feed,jobs}.test.ts`, `tests/member-sql/validate-system-health-permission.mjs`.
