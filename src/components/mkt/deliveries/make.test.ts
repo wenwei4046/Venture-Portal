@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ upload: vi.fn(), remove: vi.fn(), drawn: vi.fn() }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ storage: { from: () => ({ upload: mocks.upload, remove: mocks.remove }) } }) }))
 
-import { keepEdit, makeHome, takeBack } from './make'
+import { keepEdit, makeFront, makeHome, takeBack } from './make'
 
 const size = { w: 400, h: 300 }
 const asked = vi.fn()
@@ -53,6 +53,17 @@ describe('makeHome', () => {
     mocks.upload.mockReset().mockResolvedValueOnce({ error: null }).mockResolvedValueOnce({ error: { message: 'no' } })
     const r = await makeHome(photo())
     expect(r.ok && 'preview' in r.home).toBe(false)
+  })
+  // 2027-01-02: the photo its POS shows of a product, put up in Marketing alone (mig 20270109100000).
+  it('the one the POS’s catalogue shows: a JPG of its own, 1600 px at the most, its small picture beside it', async () => {
+    Object.assign(size, { w: 4000, h: 3000 })
+    const r = await makeFront(photo('image/png'), 'KABBIN.png')
+    expect(await sent()).toEqual([['product/<id>/front.jpg', '1600x1200', 'image/jpeg'], ['product/<id>/small.jpg', '640x480', 'image/jpeg']])
+    const id = mocks.upload.mock.calls[0][0].split('/')[1]
+    expect(r).toEqual({ ok: true, photo: { id, path: `product/${id}/front.jpg`, preview: `product/${id}/small.jpg`, name: 'KABBIN.png', mime: 'image/jpeg' } })
+    expect(await makeFront(photo('image/heic'))).toEqual({ ok: false, why: 'this browser cannot open it' })
+    mocks.upload.mockResolvedValueOnce({ error: { message: 'Too large.' } })
+    expect(await makeFront(photo())).toEqual({ ok: false, why: 'Too large.' })
   })
   it('one that was changed by hand is kept under a name of its own, which is never what customers see', async () => {
     const c = Object.assign(document.createElement('canvas'), { width: 300, height: 400 })

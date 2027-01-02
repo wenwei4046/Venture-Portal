@@ -75,6 +75,9 @@ export interface Shown { by: 'here' | 'pos'; series: string | null; story: boole
  * taken back and not gone yet, turned off in the POS; null: nothing is there, and nothing goes. `at`: when the POS asked last; `quiet`: a
  * while ago. */
 export interface Tablet { is: 'on' | 'way' | 'other' | 'leaving' | 'off' | null; at: string; quiet: boolean }
+/** Whether the POS's catalogue has the very photo that stands here — or none, where none stands here. `asked`: when the Houzs ERP, which the POS has its
+ * catalogue from, asked last; `quiet`: a while ago. */
+export interface PosPhotoIs { in: boolean; asked: string; quiet: boolean }
 
 /** A product as a list needs it. */
 export interface ProductRow {
@@ -99,10 +102,16 @@ export interface ProductRow {
   live: boolean
   /** null: nothing of it was published yet, or no tablet reads of it (typed here). */
   shown: Shown | null
+  /** The picture a list knows it by (`listed`); of a whole product, its story's (`faceOf`). */
   face: Shot | null
 }
 /** A product, whole. */
 export interface ProductDoc extends ProductRow {
+  /** The photo its POS shows of it in its catalogue (2027-01-02, mig 20270109100000): always a file of its own, and none of its story's. It waits for no
+   * *Publish*. One typed here is in no POS: it has none. */
+  posPhoto: Shot | null
+  /** null: nobody here ever said which, it is typed here, or the ERP is not told yet. */
+  posPhotoIs: PosPhotoIs | null
   options: Options
   items: StoryItem[]
   /** null: the long page lays itself out. */
@@ -200,6 +209,7 @@ const itemOf = (x: Row): StoryItem => ({ id: str(x.id), name: str(x.name), h: st
 const shownFrom = (v: unknown): Shown | null => (isObj(v) && (v.by === 'here' || v.by === 'pos') ? { by: v.by, series: str(v.series) || null, story: v.story === true, ...(v.held === true ? { held: true as const } : {}) } : null)
 const STANDS: readonly Tablet['is'][] = ['on', 'way', 'other', 'leaving', 'off']
 const tabletFrom = (v: unknown): Tablet | null => (isObj(v) ? { is: STANDS.find(x => x === v.is) ?? null, at: str(v.at), quiet: v.quiet === true } : null)
+const posPhotoFrom = (v: unknown): PosPhotoIs | null => (isObj(v) ? { in: v.in === true, asked: str(v.asked), quiet: v.quiet === true } : null)
 const LAYS: readonly Lay[] = ['text', 'wide', 'left', 'right']
 const secOf = (x: Row): Section => ({
   id: str(x.id), lay: LAYS.find(l => l === x.lay) ?? 'text', tint: x.tint === true, hide: x.hide === true,
@@ -244,6 +254,7 @@ export function productFromRow(v: unknown): ProductDoc | null {
     homes: rowsOf(v.homes).map(homeFromRow), homesOn: v.homesOn !== false, warranty: str(v.warranty),
     telling: str(v.telling), kept: rowsOf(v.kept).map((k): Aside => ({ id: str(k.id), at: str(k.at), by: calledName(str(k.by)) })),
     by: calledName(str(v.by)), at: str(v.at), pos: pos && str(pos.seen) ? { seen: str(pos.seen), at: str(pos.at), same: pos.same === true } : null, tablet: tabletFrom(v.tablet),
+    posPhoto: isObj(v.posPhoto) ? shotOf(v.posPhoto) : null, posPhotoIs: posPhotoFrom(v.posPhotoIs),
   }
   return { ...doc, story: storyOf(doc), face: faceOf(doc) }
 }
@@ -284,9 +295,11 @@ export function faceOf(d: Pick<ProductDoc, 'photos' | 'hero' | 'items'>): Shot |
   const drawn = (id: string | null) => { const f = shotBy(d, id); return f && !isFilm(f) ? f : null }
   return drawn(d.hero) ?? d.items.map(x => drawn(x.m)).find(Boolean) ?? d.photos.find(f => !isFilm(f)) ?? null
 }
+/** The picture a list knows it by: of 2990's the photo its POS shows — none there, none here —; of one typed here, which is in no POS, its main photo. */
+export const listed = (d: Pick<ProductDoc, 'posPhoto' | 'typed' | 'photos' | 'hero' | 'items'>): Shot | null => (d.typed ? faceOf(d) : d.posPhoto)
 /** What a list says of a product as it stands now. */
 export const rowOf = (d: ProductDoc): ProductRow => ({
-  key: d.key, name: d.name, kind: d.kind, code: d.code, on: d.on, typed: d.typed, skus: d.skus, series: d.series, asks: d.asks, rev: d.rev, told: toldOf(d), story: storyOf(d), live: d.live, shown: d.shown, face: faceOf(d),
+  key: d.key, name: d.name, kind: d.kind, code: d.code, on: d.on, typed: d.typed, skus: d.skus, series: d.series, asks: d.asks, rev: d.rev, told: toldOf(d), story: storyOf(d), live: d.live, shown: d.shown, face: listed(d),
 })
 
 /** At most this many (`mkt_product_shots`, `mkt_product_items`). */
@@ -367,6 +380,13 @@ export function tabletWords(d: ProductDoc, all: readonly Series[], when: (at: st
     case 'off': return ['Off in the POS', '']
     default: return null
   }
+}
+
+/** What is said of its photo while the POS has another one: that it is on its way — or, while nobody asks for it, that it is not there, and since when (`tip`). */
+export const photoWords = (d: Pick<ProductDoc, 'posPhotoIs'>, when: (at: string) => string): { words: string; tip?: string } | null => {
+  const is = d.posPhotoIs
+  if (!is || is.in) return null
+  return !is.quiet ? { words: 'Photo on its way' } : { words: 'Photo not in the POS yet', ...(is.asked ? { tip: `Last asked ${when(is.asked)}` } : {}) }
 }
 
 /** What stands under a product's name while it is looked for. */

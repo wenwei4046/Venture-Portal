@@ -1,10 +1,11 @@
--- 20270108100000_marketing_pos_photo.sql
+-- 20270109100000_marketing_pos_photo.sql
 -- 2027-01-02 — Marketing › Product: the photo the 2990 POS shows of a product in its catalogue is put up here, and nowhere else. Loo: "POS system 是从 Marketing View 这边来 upload 那个 product 的照片。
 -- 原本 House ERP 那边 upload 照片，你就给它 sync 就好 … 以后换照片只能从 Marketing 这边换". Until now it was sent up in the Houzs ERP (product_models.photo_url), which the POS reads.
 --
 --   mkt_product_stories.pos_photo, .pos_photo_at   NEW   that photo, and when it was last put, changed or taken off here (NULL: nobody here ever said, and the ERP keeps what it has). IT IS NOT ONE
 --                                                        OF THE STORY'S: a sofa on white in the catalogue, a room in its story. Another telling in the story's place leaves it, it makes no draft,
---                                                        it waits for no Publish, and it goes alone — no word of a draft with it, none of the story's photos
+--                                                        it waits for no Publish, and it goes alone — no word of a draft with it, none of the story's photos. A product typed here
+--                                                        (Carres's) has no POS, so it has none: its main photo is its picture, as before
 --   mkt_pos_photos, mkt_pos_photos_feed            NEW   what the ERP was told of each product, and what it says it has put in; whether it is answered at all (open_since) and when it asked last
 --   erp_pos_photos_asked(text, text[])             NEW   GET /api/erp/v1/product-photos: the whole list, or that nothing changed. The service role's alone
 --   erp_pos_photo_file(text)                       NEW   …/<photoId>: where that one is, while a product has it. The service role's alone
@@ -18,7 +19,6 @@
 --                                                                                  one the ERP took off its list does not stay for a photo's sake
 --   mkt_product_save(text,text,integer,jsonb)   fa93001bf2f3c2c2ca7526ef829bff42   + posPhoto: a JPG, PNG or WebP of its own, 4 MB at the most, or null
 --   mkt_product_seen(jsonb)                     8a06bca320c9f158be0353913a3d83e6   + posPhotoIs
---   mkt_product_sweep()                         4dcee7b2ea94de41e7bd9282341850cb   one deleted for good takes it along
 --   mkt_lib_unfiled(text)                       d00679ab5d1fc2687576e556e93962c4   its file is in use: nobody takes it away from under it
 --   lead_ai_catalogue(uuid,text)                0c47b66cf4e870c15a36b60e26644d80   it is none of what Lead View's AI reads
 -- No row policy is made or changed. Safe to run twice; the app of before goes on working over it. PGlite: tests/member-sql/validate-marketing-pos-photo.mjs.
@@ -123,14 +123,17 @@ SELECT pg_temp.swap_check('public.mkt_product_rows(uuid, text, text[], boolean)'
   $q$'photos', x.photos, 'hero', x.hero, 'homes', x.homes,$q$, $q$'photos', x.photos, 'hero', x.hero, 'posPhoto', x.pos_photo, 'posPhotoAt', x.pos_photo_at, 'homes', x.homes,$q$);
 SELECT pg_temp.swap_check('public.mkt_product_rows(uuid, text, text[], boolean)',
   $q$ELSE jsonb_build_object('face', f.v) END$q$,
-  $q$-- Its own photo; of one typed here without one, its story's.
-                ELSE jsonb_build_object('face', CASE WHEN x.pos_photo IS NOT NULL THEN jsonb_strip_nulls(jsonb_build_object('path', x.pos_photo -> 'path', 'preview', x.pos_photo -> 'preview'))
-                                                     WHEN x.typed THEN f.v END) END$q$);
+  $q$-- What its POS shows; of one typed here, which has none, its story's.
+                ELSE jsonb_build_object('face', CASE WHEN x.typed THEN f.v
+                                                     WHEN x.pos_photo IS NOT NULL THEN jsonb_strip_nulls(jsonb_build_object('path', x.pos_photo -> 'path', 'preview', x.pos_photo -> 'preview')) END) END$q$);
 
 SELECT pg_temp.swap_check('public.mkt_product_save(text, text, integer, jsonb)',
   $q$-- What names a photo follows the photos: one taken off is named nowhere.$q$,
   $q$-- The one its POS shows: no photo of its story's, and no word of it.
   IF p_patch ? 'posPhoto' THEN
+    IF v_r.typed THEN
+      RAISE EXCEPTION 'This product is in no POS.' USING ERRCODE = '22023';
+    END IF;
     v_out := public.mkt_product_shots(CASE WHEN jsonb_typeof(p_patch -> 'posPhoto') = 'object' THEN jsonb_build_array(p_patch -> 'posPhoto') ELSE '[]'::jsonb END,
                CASE WHEN v_r.pos_photo IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(v_r.pos_photo) END, v_r.gone, false);
     IF v_out #> '{now,0}' IS NOT NULL
@@ -156,8 +159,6 @@ SELECT pg_temp.swap_check('public.mkt_product_seen(jsonb)',
     'posPhotoIs', public.mkt_pos_photo_is(p_doc),
     'copy',$q$);
 
-SELECT pg_temp.swap_check('public.mkt_product_sweep()',
-  $q$s.photos || s.homes || s.gone || public.mkt_product_aside(s.kept) AS files$q$, $q$s.photos || s.homes || s.gone || coalesce(s.pos_photo, '[]'::jsonb) || public.mkt_product_aside(s.kept) AS files$q$);
 SELECT pg_temp.swap_check('public.mkt_lib_unfiled(text)',
   $q$jsonb_array_elements(ps.photos || ps.homes || ps.gone || public.mkt_product_aside(ps.kept)) pf$q$,
   $q$jsonb_array_elements(ps.photos || ps.homes || ps.gone || coalesce(ps.pos_photo, '[]'::jsonb) || public.mkt_product_aside(ps.kept)) pf$q$);

@@ -16,7 +16,7 @@ import { rowsOf } from './board'
  * product's story, spec, photos and homes, only the parts that changed, on the version they were read; products put in a
  * series; a series; a product typed here; the names an item is offered, the warranty of a kind. No price: 2990's are its POS's alone. Nothing is sent to the
  * POS: it asks (api/pos/v1/products), and a tablet reads the photos of what is published from the public copies made here
- * (story-copies.ts). A refusal answers in words
+ * (story-copies.ts). The photo its catalogue shows the Houzs ERP asks for (api/erp/v1/product-photos). A refusal answers in words
  * (production masks a thrown message) — `bad`: a part of what was sent is not taken, sent again it would not be either; `lost`: the
  * photo that is not there —; a change made on a version somebody has moved on from answers with how it stands now.
  *
@@ -47,7 +47,7 @@ const refusal = (error: { code?: string; message?: string; details?: string } | 
   ok: false as const, reason: words(error, UNSAVED),
   ...(error?.code === '22023' || (error?.code === 'P0002' && error.message !== gone) ? { bad: true } : {}), ...(isId(error?.details) ? { lost: error.details } : {}),
 })
-const PRODUCT_KEYS = ['telling', 'name', 'kind', 'on', 'series', 'photos', 'homes', 'hero', 'items', 'secs', 'rows', 'off', 'homesOn'] as const
+const PRODUCT_KEYS = ['telling', 'name', 'kind', 'on', 'series', 'photos', 'homes', 'hero', 'items', 'secs', 'rows', 'off', 'homesOn', 'posPhoto'] as const
 /** Published, or back to a draft; `out`: the series it stood in for whoever pressed Publish, '' for none. */
 const pubOf = (live: unknown) => (live === '' || isId(live) ? { pub: true, out: live } : typeof live === 'boolean' ? { pub: live } : {})
 

@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
   brandOf, kindName, meantBy, priceWords, productHref, rowOf, shortSeries, waits, wordFor,
-  type Brand, type BrandId, type ProductDoc, type ProductRow, type Series, type Shop as ShopData, type Warranties,
+  type Brand, type BrandId, type ProductDoc, type ProductRow, type Series, type Shop as ShopData, type Shot, type Warranties,
 } from '@/lib/marketing/stories'
-import { NEW_SERIES, newSeries, type ProductPatch } from '@/lib/marketing/story-edit'
+import { fileOf, NEW_SERIES, newSeries, type ProductPatch } from '@/lib/marketing/story-edit'
 import { dropMktProduct, dropMktSeries, nameMktItem, putMktProducts, saveMktProduct, saveMktSeries, type StoryDone } from '@/lib/marketing/story-actions'
 import { useEscape } from '@/components/hrv/overlay'
+import { useTell } from '../campaign/useTell'
 import Deliveries from '../deliveries/Deliveries'
 import { useFrame } from '../frame/Bar'
 import CoMark from '../frame/CoMark'
@@ -28,6 +29,7 @@ import s from './shop.module.css'
 import { covered, forget, forgetSeries, keepDoc, keepSeries, known, knownDoc, readDoc, warmDoc } from './store'
 import p from './story.module.css'
 import { UNSAVED } from './useKept'
+import { usePosPhoto } from './usePosPhoto'
 import { useProductAt, type ProductAt } from './useProductAt'
 import { calm } from './view'
 import WarrantyWindow from './WarrantyWindow'
@@ -225,8 +227,19 @@ export default function ProductPage({ shops, first, can }: {
       void dropMktProduct(b, r.key, true).catch(failed).then(x => { if (!x.ok) { off(); say(x.reason) } })
     })
   }
+  // ── The photo its POS shows, put up without opening it ──
+  const tell = useTell(say, 'Product')
+  const setPhoto = async (r: ProductRow, photo: Shot | null) => {
+    const was = (await readDoc(id, r.key))?.posPhoto ?? null
+    const to = (on: ProductRow, shot: Shot | null) => write(on, { posPhoto: shot && fileOf(shot) })
+    const done = await to(r, photo)
+    if (!done.ok) return tell(done.reason)
+    tell(photo ? `${r.name} has ${was ? 'another' : 'its'} photo` : `The photo of ${r.name} is deleted`, () => void to(rowOf(done.doc), was).then(x => { if (!x.ok) tell(x.reason) }))
+  }
+  const photo = usePosPhoto<ProductRow>({ co: shop.co || null, tell, onPhoto: (r, shot) => void setPhoto(r, shot) })
   const menu = (r: ProductRow): DropItem[] => [
     { name: 'Open', icon: 'right', do: () => open(r) },
+    ...(can && !r.typed ? [{ name: r.face ? 'Change photo' : 'Add photo', icon: 'camera' as const, way: 'next' as const, off: photo.busy(r.key), do: (next: (l: DropList) => void) => next({ label: `Photo of ${r.name}`, items: photo.lines(r, r.face) }) }] : []),
     ...(can ? [{ name: 'Series', icon: 'side' as const, do: (next: (l: DropList) => void) => next(seriesList(list.series, r.series, to => void put([r.key], to), () => beginSeries([r.key]))) }] : []),
     ...(can && r.typed ? [
       { name: r.on ? 'Take off sale' : 'Put on sale', icon: r.on ? 'eyeoff' as const : 'eye' as const, do: () => void write(r, { on: !r.on }).then(x => { if (!x.ok) say(x.reason) }) },
@@ -286,6 +299,7 @@ export default function ProductPage({ shops, first, can }: {
           <Shop
             brand={brand} shop={list} look={look} onLook={onLook} can={can} onOpen={open} onPoint={r => warmDoc(brand.id, r.key)} onSeries={to => openSeries(to)}
             onPut={(keys, to) => void put(keys, to)} onNewSeries={beginSeries} onAddTo={() => setAdding(true)} onNew={can && !shop.feed ? () => setNaming('new') : null} onWarranty={() => setCovering('')} menu={menu}
+            photo={can && shop.feed ? { busy: photo.busy, lines: r => photo.lines(r, r.face) } : null}
             deliveries={id === '2990' ? toPhotos : null}
             band={series ? (
               <SeriesBand
@@ -296,6 +310,7 @@ export default function ProductPage({ shops, first, can }: {
           />
         )}
       </div>
+      {model || looking ? null : photo.parts}
       {adding && brand && series && !model ? (
         <PutWindow brand={brand} rows={shop.rows} series={series} all={list.series} onAdd={keys => { setAdding(false); void put(keys, series.id) }} onClose={() => setAdding(false)} />
       ) : null}

@@ -1,22 +1,22 @@
-// Local PostgreSQL regression for 20270108100000 (2027-01-02 — Marketing › Product: the photo the 2990 POS's catalogue shows is put up there alone). Under test: it stands apart from the
+// Local PostgreSQL regression for 20270109100000 (2027-01-02 — Marketing › Product: the photo the 2990 POS's catalogue shows is put up there alone). Under test: it stands apart from the
 // product's story — no draft, no Publish, another telling leaves it, nothing of it in the POS's story feed —; its Undo, its files, and what is refused; the list shows what the POS shows; and
 // the ERP, which asks: held off, the whole list, nothing new, what it could not put in, one taken off, one sold no more. Marketing's migrations run in production's order
 // (marketing-db.mjs), then this one, twice. Every product here is made up. No live I/O.
 import { id, marketingDb, STAFF, U, VIEW } from './marketing-db.mjs'
 
-const MIG = '20270108100000_marketing_pos_photo.sql'
+const MIG = '20270109100000_marketing_pos_photo.sql'
 const m = await marketingDb({ before: MIG })
 const { db, q, one, peek, peek1, as, asSystem, check, refuses } = m
 const J = JSON.stringify
 
-const CHANGED = ['mkt_product_rows(uuid, text, text[], boolean)', 'mkt_product_save(text, text, integer, jsonb)', 'mkt_product_seen(jsonb)', 'mkt_product_sweep()', 'mkt_lib_unfiled(text)']
+const CHANGED = ['mkt_product_rows(uuid, text, text[], boolean)', 'mkt_product_save(text, text, integer, jsonb)', 'mkt_product_seen(jsonb)', 'mkt_lib_unfiled(text)']
 const sums = () => Promise.all(CHANGED.map(f => peek1(`SELECT md5(replace(prosrc, chr(13), '')) FROM pg_proc WHERE oid = 'public.${f}'::regprocedure`)))
 const was = await sums()
 await m.run(MIG)
 const once = await sums()
 await m.run(MIG)
 check(await sums(), once, 'the same however often it runs')
-check(CHANGED.filter((_, i) => once[i] === was[i]), [], 'each of the five changed')
+check(CHANGED.filter((_, i) => once[i] === was[i]), [], 'each of the four changed')
 
 // ── The portal round it: the ERP's list and the POS's feed stand in, with the columns production has ────────────────
 await db.exec(`
@@ -110,9 +110,11 @@ check((await doc()).posPhoto.id, F(1), 'it stands as it did')
 const sofa = id(9201)
 await as(U.mei, STAFF)
 await q(SAVE, ['CAR', sofa, 0, J({ name: 'Made up 1', kind: 'SOFA' })])
-await save(sofa, { photos: [await sent(11, { name: 'room.jpg' })], hero: F(11) }, 'CAR')
-check(await face('Made up 1', 'CAR'), small(11), 'it has no POS: its story’s photo is its picture')
-check([(await save(sofa, { posPhoto: await sent(12) }, 'CAR')).posPhotoIs ?? null, await face('Made up 1', 'CAR')], [null, small(12)], '…until it has one of its own')
+const typed = await save(sofa, { photos: [await sent(11, { name: 'room.jpg' })], hero: F(11) }, 'CAR')
+check([typed.posPhoto, typed.posPhotoIs ?? null, await face('Made up 1', 'CAR')], [null, null, small(11)], 'it has no POS: its main photo is its picture')
+await sent(12)
+await as(U.mei, STAFF)
+await refuses(SAVE, ['CAR', sofa, typed.rev, J({ posPhoto: { id: F(12), path: `product/${F(12)}/front.jpg` } })], /This product is in no POS/, 'and none is taken for it')
 
 // ── The ERP asks ────────────────────────────────────────────────────────────────────────────────────────────────────
 const ask = async (have = null, not = []) => { await as(null, [], 'service_role'); return one(`SELECT public.erp_pos_photos_asked($1, $2)`, [have, not]) }
@@ -156,12 +158,6 @@ check([(await ask()).photos.map(p => p.modelId), (await list()).map(r => r.name)
 await asSystem()
 await q(`UPDATE public.erp_product_models SET removed_at = NULL WHERE erp_id = $1`, [K.lotti])
 check([(await ask()).photos.map(p => [p.modelId, p.photoId]), (await list()).map(r => r.name)], [[[K.kabbin, F(14)], [K.lotti, null]], ['KABBIN', 'LOTTI', 'XAMMAR']], 'back on it, as it stood')
-
-// ── One typed here, deleted for good ────────────────────────────────────────────────────────────────────────────────
-await asSystem()
-await q(`UPDATE public.mkt_product_stories SET deleted_at = now() - interval '31 days' WHERE model_key = $1`, [sofa])
-await q(`SELECT public.mkt_product_sweep()`)
-check((await files()).filter(n => n.includes(F(12))), [], 'takes its photo along')
 
 // ── Whose it is to ask ──────────────────────────────────────────────────────────────────────────────────────────────
 for (const role of ['anon', 'authenticated']) {

@@ -18,10 +18,10 @@ export function sheet(w: number, h: number, most = Infinity) {
 }
 
 /** Drawn afresh, so that nothing a phone hides in a photo is in it. Null: this browser cannot open it. */
-export async function pictureOf(from: Blob): Promise<HTMLCanvasElement | null> {
+export async function pictureOf(from: Blob, most = MOST): Promise<HTMLCanvasElement | null> {
   const pic = await createImageBitmap(from, { imageOrientation: 'from-image' }).catch(() => null)
   if (!pic || !pic.width || !pic.height) return null
-  const [c, g] = sheet(pic.width, pic.height, MOST)
+  const [c, g] = sheet(pic.width, pic.height, most)
   if (!g) return null
   g.fillStyle = 'white'
   g.fillRect(0, 0, c.width, c.height)

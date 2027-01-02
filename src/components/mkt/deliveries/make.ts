@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { MadeHome } from '@/lib/marketing/delivery-actions'
+import type { Shot } from '@/lib/marketing/stories'
 import { createClient } from '@/lib/supabase/client'
 import { jpgOf, pictureOf, sheet } from './picture'
 
@@ -9,11 +10,14 @@ import { jpgOf, pictureOf, sheet } from './picture'
 
 /** `why`: what comes after "KABBIN, photo 2, is not in use:" or "sofa.jpg is not added:". */
 export type Made = { ok: true; home: MadeHome } | { ok: false; why: string }
+export type MadePhoto = { ok: true; photo: Shot } | { ok: false; why: string }
 
 /** Our own logo, white: an address on this page. Not here yet (TODOS.md): until it is, the versions are made without. */
 const LOGO: string | null = null
 /** The longest side of its small picture. */
 const SMALL = 640
+/** …and of the photo the POS's catalogue shows: the POS makes its tiles of it. */
+const FRONT = 1600
 
 const UNREAD = 'this browser cannot open it'
 const UNSENT = 'it could not be saved. Please try again'
@@ -38,23 +42,33 @@ async function sign(c: HTMLCanvasElement) {
   g.restore()
 }
 
-/** `name`: what its file was called, where somebody gave it a name. */
-export async function makeHome(from: Blob, name?: string): Promise<Made> {
-  const no = (why: string): Made => ({ ok: false, why })
-  const c = await pictureOf(from)
-  if (!c) return no(UNREAD)
-  await sign(c)
+/** Put into the bucket under an id of its own, its small picture beside it — or why it could not be. `name`: what its file was called, where somebody gave it a name. */
+async function keep(c: HTMLCanvasElement, file: string, name?: string): Promise<MadeHome | string> {
   const jpg = await jpgOf(c, 0.88)
-  if (!jpg) return no(UNREAD)
+  if (!jpg) return UNREAD
   const [little, l] = sheet(c.width, c.height, SMALL)
   l?.drawImage(c, 0, 0, little.width, little.height)
   const small = l ? await jpgOf(little, 0.82) : null
 
-  const id = crypto.randomUUID(), path = `product/${id}/home.jpg`, preview = `product/${id}/small.jpg`
+  const id = crypto.randomUUID(), path = `product/${id}/${file}`, preview = `product/${id}/small.jpg`
   const sent = await put(path, jpg)
-  if (sent.error) return no(sent.error.message || UNSENT)
+  if (sent.error) return sent.error.message || UNSENT
   const kept = small && !(await put(preview, small)).error
-  return { ok: true, home: { id, path, ...(kept ? { preview } : {}), ...(name ? { name } : {}) } }
+  return { id, path, ...(kept ? { preview } : {}), ...(name ? { name } : {}) }
+}
+
+export async function makeHome(from: Blob, name?: string): Promise<Made> {
+  const c = await pictureOf(from)
+  if (c) await sign(c)
+  const home = c ? await keep(c, 'home.jpg', name) : UNREAD
+  return typeof home === 'string' ? { ok: false, why: home } : { ok: true, home }
+}
+/** The photo of a product in its POS's catalogue (2027-01-02): a file of its own whatever it is made of, for the POS has it from nowhere else — at most 1600 px, on white where
+ * nothing is round it, nothing of what a phone hides in it. */
+export async function makeFront(from: Blob, name?: string): Promise<MadePhoto> {
+  const c = await pictureOf(from, FRONT)
+  const photo = c ? await keep(c, 'front.jpg', name) : UNREAD
+  return typeof photo === 'string' ? { ok: false, why: photo } : { ok: true, photo: { ...photo, mime: 'image/jpeg' } }
 }
 /** One that was made for nothing: taken out of the bucket again. */
 export const takeBack = (h: MadeHome) => bucket().remove([h.path, ...(h.preview ? [h.preview] : [])]).then(() => undefined, () => undefined)

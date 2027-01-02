@@ -32,6 +32,18 @@ export function Pic({ shot, none = 'camera', className = '' }: { shot: Shot | nu
   )
 }
 
+/** …to be pressed, for another one: its sign says so, and turns while that is on its way. */
+export function PicButton({ shot, label, busy, menu = true, onPress, className = '' }: { shot: Shot | null; label: string; busy: boolean; menu?: boolean; onPress: (e: MouseEvent<HTMLButtonElement>) => void; className?: string }) {
+  const src = srcOf(shot, true)
+  const sign = <Icon name={busy ? 'repeat' : 'camera'} />
+  return (
+    <button type="button" className={`${s.pic} ${s.picBtn} ${className}`} title={busy ? 'On its way' : label} aria-label={label} aria-haspopup={menu ? 'menu' : undefined} data-busy={busy || undefined} onClick={onPress}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- the product's own photo, in the bucket or at the POS's address */}
+      {src ? <><img src={src} alt="" loading="lazy" draggable={false} /><i className={s.picSign} aria-hidden="true">{sign}</i></> : sign}
+    </button>
+  )
+}
+
 export const Dot = ({ series, className = '' }: { series: Series; className?: string }) => <i className={`${s.seriesDot} ${className}`} data-pv={tileOf(series)} aria-hidden="true" />
 
 /** The series one may be put in, with what each costs; `add` makes a new one. */
