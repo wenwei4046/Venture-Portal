@@ -21,7 +21,11 @@ export default function VoiceFix({ fix, phone = false, onSave, onClose }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const box = useRef<HTMLInputElement>(null)
-  useEffect(() => { box.current?.focus({ preventScroll: true }); box.current?.select() }, [])
+  // A frame later: the window is hidden until it knows where it stands, and what is hidden takes no cursor.
+  useEffect(() => {
+    const soon = requestAnimationFrame(() => { box.current?.focus({ preventScroll: true }); box.current?.select() })
+    return () => cancelAnimationFrame(soon)
+  }, [])
   const word = tidy(typed), now = corrected(fix.words, fix.span, typed), may = listenable(typed), heed = listen && may
   const idle = busy || !word || (now === fix.words && !heed)
   const save = async () => {

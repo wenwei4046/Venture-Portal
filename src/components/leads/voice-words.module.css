@@ -10,8 +10,9 @@
 /* …in a small window at the pointer, or in the phone's sheet (VoiceFix.tsx). */
 .fix { display: flex; flex-direction: column; gap: 10px; padding: 8px; }
 .fix[data-phone] { gap: 14px; padding: 0; }
-.fixBox { width: 100%; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid rgb(var(--lv-line)); border-radius: 9px; outline: none; background: rgb(var(--lv-surface)); font: inherit; font-size: 14px; color: rgb(var(--lv-fg)); }
-.fixBox:focus { border-color: rgb(var(--lv-focus-line)); }
+/* Two classes each: the phone app takes every button and box its looks away. */
+.fix .fixBox { width: 100%; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid rgb(var(--lv-line)); border-radius: 9px; outline: none; box-shadow: none; background: rgb(var(--lv-surface)); font: inherit; font-size: 14px; color: rgb(var(--lv-fg)); }
+.fix:not([data-phone]) .fixBox:focus { border-color: rgb(var(--lv-accent)); }
 .fix[data-phone] .fixBox { height: 48px; padding: 0 14px; border-radius: 14px; font-size: 16px; }
 .fixTick { display: flex; align-items: center; gap: 8px; font-size: 13px; color: rgb(var(--lv-fg)); cursor: pointer; }
 .fix[data-phone] .fixTick { min-height: 32px; font-size: 15px; }
@@ -19,7 +20,7 @@
 .fixTick[data-off] { color: rgb(var(--lv-fg-4)); cursor: default; }
 .fixError { font-size: 12px; line-height: 1.45; color: rgb(var(--lv-accent)); }
 .fixFoot { display: flex; justify-content: flex-end; gap: 8px; }
-.fixNo, .fixYes { height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid rgb(var(--lv-line)); background: rgb(var(--lv-surface)); font: inherit; font-size: 13px; font-weight: 500; color: rgb(var(--lv-fg)); cursor: pointer; }
-.fixYes { border-color: transparent; background: rgb(var(--lv-accent)); color: rgb(var(--lv-surface)); }
-.fixYes:disabled { background: rgb(var(--lv-disabled)); cursor: default; }
+.fix .fixNo, .fix .fixYes { display: inline-flex; align-items: center; justify-content: center; height: 30px; padding: 0 12px; border: 1px solid rgb(var(--lv-line)); border-radius: 8px; background: rgb(var(--lv-surface)); font: inherit; font-size: 13px; font-weight: 500; color: rgb(var(--lv-fg)); cursor: pointer; }
+.fix .fixYes { border-color: transparent; background: rgb(var(--lv-accent)); color: rgb(var(--lv-surface)); }
+.fix .fixYes:disabled { background: rgb(var(--lv-disabled)); cursor: default; }
 .fix[data-phone] .fixNo, .fix[data-phone] .fixYes { flex: 1; height: 48px; border-radius: 24px; font-size: 15px; }
