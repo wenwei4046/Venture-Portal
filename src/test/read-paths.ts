@@ -74,6 +74,12 @@ export const GUARDS: Readonly<Record<string, Gate>> = {
     { wants: ['service_role'], text: 'every read goes through the leads route’s adminClient(), once the feed’s key is held — Lead Gen OS’s server, no session' },
   'src/lib/leadgen-feed/leads-read.ts#readPeople':
     { wants: ['service_role'], text: 'every read goes through the people route’s adminClient(), once the feed’s key is held — Lead Gen OS’s server, no session' },
+  // 2027-01-02 — once an hour the hourly cron (api/member-queue, Vercel's own secret) asks which Pages and numbers are connected, and when what sends
+  // by itself last came (lib/system-health/connections.ts): a handful of rows, of which the watch is told names of our own and a code each.
+  'src/lib/system-health/connections.ts#ofMeta':
+    { wants: ['service_role'], text: 'every read goes through the hourly cron’s adminClient() — no session' },
+  'src/lib/system-health/connections.ts#whoSends':
+    { wants: ['service_role'], text: 'every read goes through the hourly cron’s adminClient() — no session' },
 }
 
 /**

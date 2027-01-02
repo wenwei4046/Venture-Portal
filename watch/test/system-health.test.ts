@@ -36,7 +36,10 @@ async function said(job: string, minute: number, ms: number, more: object) {
   expect(res.status).toBe(204)
 }
 /** What Venture is connected to, an hour ago and now: one put right by itself, one cut off, one nothing came from, one that did not answer. */
-const NAMES = { 'lead-page-1000001': 'Carres · Messenger', 'lead-ig-1000002': '@carres · Instagram', 'crm-page-1000003': 'The Conts · Messenger', 'crm-wa-1000004': 'The Conts · WhatsApp', 'orders-houzs': 'Houzs orders', 'orders-2990': '2990 orders', 'erp-lists': 'Products, prices, Sales Attending, photos', pos: 'Product stories' }
+const NAMES = {
+  'lead-page-1000001': 'Carres · Messenger', 'lead-ig-1000002': '@carres · Instagram', 'crm-form-1000003': 'The Conts · Facebook forms', 'crm-wa-1000004': 'The Conts · WhatsApp', 'from-messenger': 'Messenger · what comes in',
+  'from-whatsapp': 'WhatsApp · what comes in', 'orders-houzs': 'Houzs orders', 'orders-2990': '2990 orders', 'erp-lists': 'Products, prices, Sales Attending', pos: 'Product stories',
+}
 const looked = (minute: number, wrong: Record<string, string>, ring: Record<string, string> = {}, every = EVERY) =>
   said('connections', minute, 2400, { every, steps: { ...Object.fromEntries(Object.keys(NAMES).map((key) => [key, 'ok'])), ...wrong }, once: Object.keys(NAMES), names: NAMES, ring })
 /** How long a place took to answer is the one thing a test cannot know. A job says itself how long it took. */
@@ -63,7 +66,7 @@ describe('what the portal’s page is told', () => {
     for (const minute of [14, 19, 24]) await ran('chats', minute, 31_000, { chats: 'no-answer' })
     await ran('conts-orders', 25, 1900, { read: 'failed' })
     await ran('hourly', 17, 41_000, { 'conts-skus': 'skipped' })
-    await looked(17, { 'lead-page-1000001': 'switched-off', 'lead-ig-1000002': 'skipped', 'crm-page-1000003': 'mended', 'orders-2990': 'quiet' }, { 'lead-page-1000001': 'Meta 关掉了讯息通知，系统开不回' })
+    await looked(17, { 'lead-page-1000001': 'no-access', 'lead-ig-1000002': 'skipped', 'crm-form-1000003': 'mended', 'orders-2990': 'quiet' }, { 'lead-page-1000001': 'Meta 不再让我们用' })
     await ran('sheets', 23, 3200)
     await ran('follow-ups', 22, 300, { 'follow-ups-sent': 'skipped' })
     w.answers.auth = late

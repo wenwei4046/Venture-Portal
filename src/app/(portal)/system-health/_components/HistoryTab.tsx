@@ -23,7 +23,7 @@ export default function HistoryTab({ reading, today }: { reading: Reading; today
   const days = versionsByDay(said?.releases ?? [])
   const wrong = [
     { title: 'Connections that failed', list: connectionHistory(said?.troubles ?? []) },
-    { title: 'Jobs that failed', list: jobHistory(said?.troubles ?? []) },
+    { title: 'Jobs that failed', list: jobHistory(said?.troubles ?? []).map(t => ({ ...t, long: 'exact' as const })) },
   ]
   const shown = stops.find(p => p.id === open)
   return (
@@ -51,7 +51,7 @@ export default function HistoryTab({ reading, today }: { reading: Reading; today
               <GridRow key={t.id} cols={STOPS} zebra={i % 2 === 1}>
                 <span role="cell" className={`${s.cell} ${s.figure}`}>{stamp(t.from, today)}</span>
                 <span role="cell" className={`${s.cell} ${s.part}`}>{t.what}</span>
-                <span role="cell" className={s.cell}>{t.code === 'mended' ? `At most ${span(t.to - t.from).toLowerCase()}` : span(t.to - t.from)}</span>
+                <span role="cell" className={s.cell}>{t.long === 'unknown' ? 'Not known' : t.long === 'most' ? `At most ${span(t.to - t.from).toLowerCase()}` : span(t.to - t.from)}</span>
                 <span role="cell" className={s.cell}>{t.why}</span>
               </GridRow>
             ))}

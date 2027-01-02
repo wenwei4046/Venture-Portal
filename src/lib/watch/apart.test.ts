@@ -70,7 +70,7 @@ describe('the portal and the watch stand apart', () => {
     // It reads, and changes one thing anywhere: that Meta hands its messages to our app.
     expect(text).not.toMatch(/\.(insert|update|upsert|delete|rpc)\(/)
     expect(text.match(/method: '[A-Z]+'/g)).toEqual(["method: 'POST'"])
-    expect([...text.matchAll(/ask\(`([^`?]*)[^`]*`, \w+, fetchImpl, \{/g)].map((m) => m[1])).toEqual(['${at}/subscribed_apps', '${at}/subscribed_apps'])
+    expect([...text.matchAll(/ask\(`([^`?]*)[^`]*`, \w+, ways, \{/g)].map((m) => m[1])).toEqual(['${at}/subscribed_apps', '${at}/subscribed_apps'])
   }, 30_000)
 
   it('the door has one address, and the key to it is read there alone: never by a name a browser’s code would carry', () => {

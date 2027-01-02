@@ -1,8 +1,8 @@
 -- What Venture is connected to (2027-01-02): looked at once an hour, and told as one more job whose steps are the connections. What is new of
--- it is the names, which only the portal knows, and that the phone is told when customers cannot reach us. Names of our own Pages and
+-- it is the names, which only the portal knows, and that the phone is told when customers and we cannot reach each other. Names of our own Pages and
 -- numbers, and codes: no customer, no message, no order's number. Times as in 0003.
 
--- The steps the report names itself, and how each was at the last run, in its order: [{ key, name, how }].
+-- The steps the report names itself, how each was at the last run and when it was last seen well, in its order: [{ key, name, how, well }].
 ALTER TABLE jobs ADD COLUMN links TEXT;
 
 ALTER TABLE job_troubles ADD COLUMN name TEXT;       -- the step's name then: a Page may have been taken off since

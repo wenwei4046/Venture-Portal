@@ -60,8 +60,8 @@ export interface JobNow {
   began: number | null
   ms: number | null
   wrong: number | null
-  /** The steps that have not gone well since they last failed. */
-  failing: string[]
+  /** The steps that have not gone well since they last failed. Null: the watch does not say. */
+  failing: string[] | null
   links: Link[]
   /** Since when it should have come. Null: it came, or still may. */
   late: number | null
@@ -158,7 +158,7 @@ const job = (v: unknown): JobNow => {
   return {
     job: text(j.job), every: num(j.every), came: or(num)(j.came), began: or(num)(j.began), ms: or(num)(j.ms), wrong: or(num)(j.wrong), late: or(num)(j.late),
     // A watch from before the connections says neither.
-    failing: list(text)(j.failing ?? []), links: list(linked)(j.links ?? []),
+    failing: or(list(text))(j.failing ?? null), links: list(linked)(j.links ?? []),
   }
 }
 const trouble = (v: unknown): Trouble => {

@@ -271,8 +271,8 @@ describe('what Venture is connected to', () => {
       'The Conts · ordersThe Conts ERPFailed last time11:08',
       // It gave no answer this hour.
       '@carres · InstagramMetaNot known11:00',
-      'The Conts · MessengerMetaConnected11:00', 'The Conts · WhatsAppMetaConnected11:00', 'Houzs ordersHouzs ERPConnected11:00',
-      'Products, prices, Sales Attending, photosHouzs ERPConnected11:00', 'Product stories2990 POSConnected11:00',
+      'The Conts · Facebook formsMetaConnected11:00', 'The Conts · WhatsAppMetaConnected11:00', 'Messenger · what comes inMetaConnected11:00', 'WhatsApp · what comes inMetaConnected11:00',
+      'Houzs ordersHouzs ERPConnected11:00', 'Products, prices, Sales AttendingHouzs ERPConnected11:00', 'Product stories2990 POSConnected11:00',
       'The Conts · products and pricesThe Conts ERPConnected11:00',
       // At 11:18 the job that reads them should have run again.
       'Showroom sheetsGoogleNot known11:06',
@@ -293,20 +293,22 @@ describe('what Venture is connected to', () => {
     expect(rows('Connections').every(r => r!.endsWith('Not known—'))).toBe(true)
   })
 
-  it('Problems says which is cut off, right after what is down, and what to do; with a prompt where the code may be at fault', async () => {
+  it('Problems says which is cut off, and where to press: with a prompt only where the code may be at fault', async () => {
     const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
     show(well({ troubles: said.troubles }))
     expect(screen.getAllByRole('article').map(a => a.getAttribute('aria-label'))).toEqual(['Carres · Messenger: cut off', '2990 orders: nothing came', 'Messenger and Instagram chats: failing'])
     const it = within(screen.getByRole('article', { name: 'Carres · Messenger: cut off' }))
-    for (const words of ['Last check 11:00', 'Customer Service. What customers write to this Page does not come into Lead View.']) expect(it.getByText(words)).toBeInTheDocument()
-    await act(async () => { fireEvent.click(it.getByRole('button', { name: 'Copy prompt' })) })
-    expect(copied).toHaveBeenCalledWith(expect.stringContaining('Venture 跟 Meta 的连接有问题：Carres · Messenger'))
+    for (const words of ['Last check 11:00', 'Customer Service. Nobody can answer its customers from Lead View, and what they write may not come in.']) expect(it.getByText(words)).toBeInTheDocument()
+    expect(it.getByRole('link', { name: /^Meta Business Settings › Accounts/ })).toHaveAttribute('href', 'https://business.facebook.com/settings')
+    expect(it.queryByRole('button', { name: 'Copy prompt' })).toBeNull()
+    await act(async () => { fireEvent.click(within(screen.getByRole('article', { name: '2990 orders: nothing came' })).getByRole('button', { name: 'Copy prompt' })) })
+    expect(copied).toHaveBeenCalledWith(expect.stringContaining('Venture 跟 Houzs ERP 的连接有问题：2990 orders'))
   })
 
   it('History says what the portal put right by itself, and that it was off for no longer than an hour', () => {
     show(well())
     tab(/History/)
-    expect(rows('Connections that failed')).toEqual(['10:00The Conts · MessengerAt most 1 hourMeta had stopped handing its messages over. The portal switched that on again by itself.'])
+    expect(rows('Connections that failed')).toEqual(['10:00The Conts · Facebook formsAt most 1 hourMeta had stopped handing over what comes in. The portal switched that on again by itself.'])
   })
 })
 

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { BY_JOBS, CONNECTIONS, EVERY, isWrong, keyOf, kindOf, KINDS, MEANS, type KindKey, type Wrong } from './connection-list'
+import { BY_JOBS, CONNECTIONS, EVERY, isWrong, keyOf, kindIs, kindOf, KINDS, MEANS, pressOf, ringOf, type KindKey, type Wrong } from './connection-list'
 import { connectionFixes, connectionHistory, connectionRows } from './connection-words'
 import { jobFixes, jobHistory } from './job-words'
 import { JOBS, PACES, stepOf } from './job-list'
@@ -37,64 +37,104 @@ describe('the list of what Venture is connected to', () => {
     for (const { job: its, steps } of BY_JOBS) for (const step of steps) expect(stepOf(its, step), `${its} ${step}`).toBeDefined()
   })
 
-  it('each has its words, and each thing wrong with one', () => {
-    for (const kind of KIND) expect(KINDS[kind].affects, kind).toMatch(/^[A-Z].*\.$/)
-    for (const code of WRONG) {
-      const { title, why, press, ring } = MEANS[code]
-      expect([title, why], code).toEqual([expect.stringMatching(/^[a-z]/), expect.stringMatching(/^[A-Z].*\.$/)])
-      expect(press.length, code).toBeGreaterThan(0)
-      // As the watch takes the words a phone is told (watch/src/jobs.ts).
-      if (ring) expect(ring).toMatch(/^[^\p{Cc}\p{Cf}<>]{1,80}$/u)
+  it('each has its words, and something to do for each thing that can be wrong with it', () => {
+    for (const kind of KIND) {
+      for (const words of Object.values(kindIs(kind).affects)) expect(words, kind).toMatch(/^[A-Z].*\.$/)
+      for (const code of WRONG) {
+        expect(pressOf(kind, code).length, `${kind} ${code}`).toBeGreaterThan(0)
+        const ring = ringOf(kind, code)
+        // As the watch takes the words a phone is told (watch/src/jobs.ts).
+        if (ring) expect(ring).toMatch(/^[^\p{Cc}\p{Cf}<>]{1,80}$/u)
+      }
     }
-    // A customer cannot reach us: of these alone the phone is told.
-    expect(WRONG.filter(code => MEANS[code].ring)).toEqual(['not-set', 'key-refused', 'no-access', 'switched-off', 'number-off'])
+    for (const code of WRONG) expect([MEANS[code].title, MEANS[code].why], code).toEqual([expect.stringMatching(/^[a-z]/), expect.stringMatching(/^[A-Z].*\.$/)])
+  })
+
+  // The owner, 2 January 2027: where customers' messages cannot come in, and of nothing else.
+  it('the phone is told where customers and we cannot reach each other, and nobody fetches what is missed', () => {
+    const rings = (kind: KindKey) => WRONG.filter(code => ringOf(kind, code))
+    expect(rings('crm-form')).toEqual(['not-set', 'key-refused', 'no-access', 'switched-off', 'number-off'])
+    expect(rings('lead-wa')).toContain('switched-off')
+    for (const kind of ['lead-page', 'lead-ig'] as const) expect(rings(kind)).toEqual(['not-set', 'key-refused', 'no-access', 'number-off'])
+    expect(KIND.filter(kind => ringOf(kind, 'quiet'))).toEqual(['from-messenger'])
   })
 })
 
 describe('a connection that is wrong', () => {
   it('is said with its name, since when, why, whom it touches, and what to do', () => {
-    const [fix] = fixes([cut('lead-page-1000001', 'switched-off', { name: 'Carres · Messenger', times: 2 })])
+    const [fix] = fixes([cut('crm-form-1000003', 'switched-off', { name: 'The Conts · Facebook forms', times: 2 })])
     expect(fix).toMatchObject({
-      title: 'Carres · Messenger: cut off', chip: 'Last check 11:00', tone: 'danger', since: at - 18 * MIN,
-      why: ['Meta stopped handing its messages over, and did not take that up again when the portal asked.'],
-      affects: 'Customer Service. What customers write to this Page does not come into Lead View.',
-      evidence: [{ what: 'Meta', words: 'checked every hour · 2 checks in a row · code switched-off' }],
+      title: 'The Conts · Facebook forms: switched off by Meta', chip: 'Last check 11:00', tone: 'danger', since: at - 18 * MIN,
+      why: ['Meta stopped handing over what comes in, and did not take that up again when the portal asked.'],
+      affects: 'Salespeople. Whoever fills in a form on this Page does not come into the CRM.',
+      evidence: [{ what: 'Meta', words: 'checked every hour · seen 2 times in a row · code switched-off' }],
     })
-    expect(fix.prompt).toContain('哪一条：lead-page-1000001（')
+    expect(fix.press.map(p => p.words)).toEqual(['Copy the prompt and paste it into the terminal', 'Meta Business Suite › Leads Center: whoever filled in a form meanwhile is kept there'])
+    expect(fix.prompt).toContain('哪一条：crm-form-1000003（')
     expect(fix.prompt).toContain('第一次看到：1 Jan 2027 11:00（马来西亚时间）\n到 1 Jan 2027 11:18 为止还没好。')
-    expect(fix.prompt).toContain('.claude/rules/leads/lead-view.md')
+    expect(fix.prompt).toContain('.claude/rules/revenue/crm.md')
     expect(fix.prompt).toContain('先停下来问我')
   })
 
-  it.each(['not-set', 'key-refused', 'no-access', 'number-off', 'blocked'] as const)('%s is nothing code repairs: there is no prompt, and where to press', code => {
+  it.each(['not-set', 'key-refused', 'no-access', 'number-off', 'blocked', 'held'] as const)('%s is nothing code repairs: there is no prompt, and where to press', code => {
     const [fix] = fixes([cut('crm-wa-1000004', code)])
     expect(fix.prompt).toBeNull()
-    expect(fix.press.some(p => p.href?.startsWith('https://'))).toBe(true)
+    expect(fix.press.map(p => p.words).join()).not.toContain('prompt')
+    expect(fix.evidence[0].words).toContain('seen once')
+  })
+
+  // Each was shown a sentence that was not so: a number that may not send "does not come into the CRM", a Page was "this number", a silent POS sent one to Houzs ERP.
+  it('says what it does to whom: what cannot go out, what cannot come in, and what only comes late, are three', () => {
+    const says = (key: string, code: Wrong) => fixes([cut(key, code)])[0]
+    expect(says('crm-wa-1000004', 'blocked').affects).toBe('Salespeople. What they answer its customers from the CRM does not go out.')
+    expect(says('crm-wa-1000004', 'number-off').affects).toBe('Salespeople. Nobody can answer its customers from the CRM, and what they write may not come in.')
+    expect(says('lead-page-1000001', 'switched-off')).toMatchObject({ affects: 'Customer Service. What customers write to this Page comes into Lead View up to five minutes late.', tone: 'alert' })
+    expect(says('lead-page-1000001', 'held').why.join()).not.toContain('WhatsApp')
+    expect(says('pos', 'quiet').press.map(p => p.words).join()).not.toContain('Houzs')
+    expect(says('orders-houzs', 'refused').press[0].words).toBe('Houzs ERP › Venture Portal Feed: press Test connection, and look under Not delivered')
   })
 
   it('why nothing came, and what Instagram’s owner alone can press, are each one’s own', () => {
-    const [houzs, pos, ig, page] = fixes([cut('orders-houzs', 'quiet'), cut('pos', 'quiet'), cut('lead-ig-1000002', 'no-access'), cut('crm-page-1000003', 'no-access')])
-    expect([houzs.why, pos.why]).toEqual([['No order has come for a day. Possibly nobody was selling: a holiday.'], ['The POS has not asked for two hours. It asks every 30 seconds.']])
-    expect(houzs.prompt).toContain('24 小时没有一张 Houzs 的单进来')
+    const [houzs, pos, messenger, ig, page] = fixes([cut('orders-houzs', 'quiet'), cut('pos', 'quiet'), cut('from-messenger', 'quiet'), cut('lead-ig-1000002', 'no-access'), cut('crm-page-1000003', 'no-access')].map((t, i) => ({ ...t, from: at - (40 - i) * MIN }))).sort((a, b) => a.since! - b.since!)
+    expect([houzs, pos, messenger].map(f => f.why[0])).toEqual([
+      'No order has come for a day or more. Possibly nobody was selling: a holiday.', 'The POS has not asked for two hours or more. It asks every 30 seconds.', 'Nothing at all has come from Messenger for six hours or more. In two months it was never five.',
+    ])
+    expect(houzs.prompt).toContain('24 小时以上没有一张 Houzs 的单进来')
     expect(pos.prompt).toContain('docs/pos-sync/contract.md')
     expect(ig.press[0].words).toMatch(/^In the Instagram app: Settings /)
     expect(page.press[0].words).toMatch(/^Meta Business Settings/)
-    expect([houzs.tone, ig.tone]).toEqual(['alert', 'danger'])
+    expect([houzs.tone, messenger.tone, ig.tone]).toEqual(['alert', 'danger', 'danger'])
     // Of a key Meta does not take its owner knows nothing.
     expect(fixes([cut('lead-ig-1000002', 'key-refused')])[0].press.map(p => p.words).join()).not.toContain('Instagram')
   })
 
   it('more than three in the same way are one card, of the side they have in common; the others stay by themselves', () => {
-    const many = ['lead-page-1000001', 'lead-page-1000005', 'crm-page-1000003', 'crm-wa-1000004'].map((key, i) => cut(key, 'key-refused', { from: at - (30 - i) * MIN }))
+    const many = ['lead-page-1000001', 'lead-page-1000005', 'crm-form-1000003', 'crm-wa-1000004'].map((key, i) => cut(key, 'key-refused', { from: at - (30 - i) * MIN }))
     const [all, ...rest] = fixes([...many, cut('orders-2990', 'quiet')])
-    expect(all).toMatchObject({
-      title: 'Meta: 4 connections cut off', since: at - 30 * MIN, tone: 'danger', prompt: null,
-      affects: 'Customer Service and the salespeople. What customers write to these does not come into Venture.',
-    })
+    expect(all).toMatchObject({ title: 'Meta: 4 connections cut off', since: at - 30 * MIN, tone: 'danger', prompt: null })
+    // Each sentence once, and each thing to do.
+    expect(all.affects).toBe([
+      'Customer Service. Nobody can answer its customers from Lead View, and what they write may not come in.', 'Salespeople. Whoever fills in a form on this Page does not come into the CRM.',
+      'Salespeople. Nobody can answer its customers from the CRM, and what they write may not come in.',
+    ].join(' '))
+    expect(all.press).toHaveLength(3)
     expect(all.evidence[1]).toEqual({ what: 'Which', words: many.map(t => t.name).join(', ') })
     expect(rest.map(f => f.title)).toEqual(['Name of orders-2990: nothing came'])
     expect(fixes(many.slice(0, 3)).map(f => f.title)).toHaveLength(3)
     expect(new Set([all, ...rest].map(f => f.key)).size).toBe(2)
+  })
+
+  // Switched on again every hour, and lost again every hour, it read Connected.
+  it('put right by itself twice in a day, it does not stay so, and is a card: once, or longer ago, it is not', () => {
+    const mended = (hours: number, step = 'crm-form-1000003') => ({ ...cut(step, 'quiet'), code: 'mended', from: at - (hours + 1) * 60 * MIN, to: at - hours * 60 * MIN })
+    expect(fixes([mended(1)])).toEqual([])
+    expect(fixes([mended(1), mended(25)])).toEqual([])
+    expect(fixes([mended(1), mended(3, 'crm-page-1000003')])).toEqual([])
+    const [fix] = fixes([mended(1), mended(5), mended(9)])
+    expect(fix).toMatchObject({ title: 'Name of crm-form-1000003: keeps being switched off', chip: '3 times in a day', tone: 'alert', since: at - 600 * MIN })
+    expect(fix.prompt).toContain('一天里 Meta 关掉了 3 次')
+    // Cut off by now, it has that card.
+    expect(fixes([cut('crm-form-1000003', 'switched-off'), mended(1), mended(5)]).map(f => f.title)).toEqual(['Name of crm-form-1000003: switched off by Meta'])
   })
 
   it('what is over, and a key or a code nothing here knows, is no card; and no job’s card tells it a second time', () => {
@@ -140,6 +180,8 @@ describe('how each is now', () => {
     expect([conts({ failing: [] }), conts({}), conts({ failing: [], came: at - 11 * MIN }), conts({ came: null, began: null, failing: [] })]).toEqual(['well', 'missed', 'unknown', 'unknown'])
     expect(conts({}, [{ ...cut('read', 'quiet'), job: 'conts-orders', code: '57014' }])).toBe('failing')
     expect(connectionRows({ ...said, jobs: [job('conts-orders')], troubles: [{ ...cut('read', 'quiet'), job: 'conts-orders' }] }, false, at).find(r => r.key === 'conts-orders')!.state).toBe('unknown')
+    // A watch from before the connections does not say which step failed.
+    expect([conts({ failing: null }), conts({ failing: null, wrong: 0 })]).toEqual(['unknown', 'well'])
     // Another step of the same job says nothing of it.
     const voices = connectionRows({ ...said, jobs: [job('chats', { came: at - MIN, began: at - 2 * MIN, failing: ['comments'] })], troubles: [] }, true, at)
     expect(voices.find(r => r.key === 'voices')!.state).toBe('well')
@@ -153,10 +195,14 @@ describe('how each is now', () => {
 
 describe('what was', () => {
   it('each that is over, the latest first: what was put right by itself says so, and an old key no longer on the list keeps its name', () => {
-    const list = [cut('lead-page-1000001', 'no-access', { from: at - 300 * MIN, to: at - 60 * MIN }), { ...cut('crm-page-1000003', 'quiet', { to: at }), code: 'mended' }, cut('pos', 'quiet'), { ...cut('pos', 'quiet', { to: at }), code: 'new-word' }]
-    expect(connectionHistory(list).map(t => [t.what, t.why])).toEqual([
-      ['Name of crm-page-1000003', 'Meta had stopped handing its messages over. The portal switched that on again by itself.'],
-      ['Name of lead-page-1000001', MEANS['no-access'].why],
+    const mended = (key: string, over: Partial<Trouble>) => ({ ...cut(key, 'quiet', over), code: 'mended' })
+    const list = [cut('lead-page-1000001', 'no-access', { from: at - 300 * MIN, to: at - 60 * MIN }), mended('crm-page-1000003', { to: at }), mended('crm-form-1000003', { from: at - 400 * MIN, to: at - 400 * MIN }), cut('pos', 'quiet'), { ...cut('pos', 'quiet', { to: at }), code: 'new-word' }]
+    const why = 'Meta had stopped handing over what comes in. The portal switched that on again by itself.'
+    expect(connectionHistory(list).map(t => [t.what, t.why, t.long])).toEqual([
+      ['Name of crm-page-1000003', why, 'most'],
+      ['Name of lead-page-1000001', MEANS['no-access'].why, 'exact'],
+      // On the first look of all it had never been seen well.
+      ['Name of crm-form-1000003', why, 'unknown'],
     ])
   })
 })

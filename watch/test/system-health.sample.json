@@ -154,42 +154,62 @@
         {
           "key": "lead-page-1000001",
           "name": "Carres · Messenger",
-          "how": "switched-off"
+          "how": "no-access",
+          "well": 1798768800000
         },
         {
           "key": "lead-ig-1000002",
           "name": "@carres · Instagram",
-          "how": "skipped"
+          "how": "skipped",
+          "well": 1798768800000
         },
         {
-          "key": "crm-page-1000003",
-          "name": "The Conts · Messenger",
-          "how": "mended"
+          "key": "crm-form-1000003",
+          "name": "The Conts · Facebook forms",
+          "how": "mended",
+          "well": 1798772400000
         },
         {
           "key": "crm-wa-1000004",
           "name": "The Conts · WhatsApp",
-          "how": "ok"
+          "how": "ok",
+          "well": 1798772400000
+        },
+        {
+          "key": "from-messenger",
+          "name": "Messenger · what comes in",
+          "how": "ok",
+          "well": 1798772400000
+        },
+        {
+          "key": "from-whatsapp",
+          "name": "WhatsApp · what comes in",
+          "how": "ok",
+          "well": 1798772400000
         },
         {
           "key": "orders-houzs",
           "name": "Houzs orders",
-          "how": "ok"
+          "how": "ok",
+          "well": 1798772400000
         },
         {
           "key": "orders-2990",
           "name": "2990 orders",
-          "how": "quiet"
+          "how": "quiet",
+          "well": 1798768800000
         },
         {
           "key": "erp-lists",
-          "name": "Products, prices, Sales Attending, photos",
-          "how": "ok"
+          "name": "Products, prices, Sales Attending",
+          "how": "ok",
+          "well": 1798772400000
         },
         {
           "key": "pos",
           "name": "Product stories",
-          "how": "ok"
+          "how": "ok",
+          "well": 1798772400000
         }
       ],
       "late": null
@@ -271,7 +291,7 @@
       "from": 1798772400000,
       "to": null,
       "times": 1,
-      "code": "switched-off",
+      "code": "no-access",
       "name": "Carres · Messenger",
       "rang": true
     },
@@ -289,12 +309,12 @@
     {
       "id": 4,
       "job": "connections",
-      "step": "crm-page-1000003",
+      "step": "crm-form-1000003",
       "from": 1798768800000,
       "to": 1798772400000,
       "times": 1,
       "code": "mended",
-      "name": "The Conts · Messenger",
+      "name": "The Conts · Facebook forms",
       "rang": false
     },
     {

@@ -13,8 +13,9 @@ describe('what the watch says, read', () => {
   it('is the sample, every field of it', () => {
     const { now, ...rest } = sample()
     expect(now).toBeGreaterThan(0)
-    // But for whether a phone was told: the page does not say it.
-    expect(readSaid(SAMPLE, at)).toEqual({ ...rest, troubles: rest.troubles.map(({ rang: _, ...t }) => t) })
+    // But for whether a phone was told, and when a connection was last seen well: the page says neither.
+    const jobs = rest.jobs.map(j => ({ ...j, links: (j.links as Json[]).map(({ well: _, ...l }) => l) }))
+    expect(readSaid(SAMPLE, at)).toEqual({ ...rest, jobs, troubles: rest.troubles.map(({ rang: _, ...t }) => t) })
   })
 
   it('leaves behind what the page does not know: a newer watch is still read', () => {

@@ -195,21 +195,29 @@ export async function takeReport(request: Request, env: Env, now: number): Promi
 
   const before = was ? (JSON.parse(was.failing) as Record<string, Failing>) : {}
   const failing: Record<string, Failing> = {}
+  const linked = linksOf(was)
   const mine = all.filter((t) => t.job === said.job)
   for (const [step, how] of Object.entries(said.steps)) {
     const trouble = mine.find((t) => t.step === step)
     const once = said.once.includes(step)
     const so = Object.hasOwn(before, step) ? before[step] : undefined
+    // What has a name of its own is somebody else's, asked outright: what it says is so whether or not Venture was down, and where it says
+    // nothing it is as it was.
+    const other = Object.hasOwn(said.names, step)
     if (how === 'ok') {
       if (trouble) end(trouble.id, said.began)
     } else if (how === 'mended') {
-      // Wrong since some time after the last run, which knew nothing of it; and over. What goes on already ends like any other.
+      // Wrong since some time after it was last seen well, and over. What goes on already ends like any other.
       if (trouble) end(trouble.id, said.began)
-      else if (!twice) open(step, was?.began ?? said.began, now, said.began, 1, how)
-    } else if (how === 'skipped' || down) {
+      else if (!twice) open(step, linked.find((l) => l.key === step)?.well ?? said.began, now, said.began, 1, how)
+    } else if (how === 'skipped' || (down && !other)) {
       // Nothing to do this time, or Venture itself is down: that says nothing of the step. But what failed and is tried again would have been
       // there to do: so many runs without it, and somebody else has done it. What is tried once has had its day.
       if (!so) continue
+      if (other) {
+        failing[step] = so
+        continue
+      }
       const idle = so.idle + (down ? 0 : 1)
       const over = !down && (once ? said.began - so.last >= DAY : idle >= enough(every))
       if (!over) failing[step] = { ...so, idle }
@@ -224,7 +232,10 @@ export async function takeReport(request: Request, env: Env, now: number): Promi
   // A step the job no longer has.
   for (const t of mine) if (t.step !== null && !Object.hasOwn(said.steps, t.step)) drop(t.id)
 
-  const links = Object.entries(said.names).map(([key, name]): Link => ({ key, name, how: said.steps[key]! }))
+  const links = Object.entries(said.names).map(([key, name]): Link => {
+    const how = said.steps[key]!
+    return { key, name, how, well: how === 'ok' || how === 'mended' ? said.began : (linked.find((l) => l.key === key)?.well ?? null) }
+  })
   writes.push(db.prepare('UPDATE jobs SET came = ?, began = ?, ms = ?, wrong = ?, failing = ?, links = ? WHERE job = ?')
     .bind(now, said.began, said.ms, Object.values(said.steps).filter((how) => !WELL.includes(how)).length, JSON.stringify(failing), JSON.stringify(links), said.job))
   await db.batch(writes)
@@ -251,11 +262,12 @@ export interface Trouble {
   /** A phone is told of it. */
   rang: boolean
 }
-/** A step the report named itself, and how it was at the last run. */
+/** A step the report named itself, how it was at the last run, and when it was last seen well. */
 export interface Link {
   key: string
   name: string
   how: string
+  well: number | null
 }
 export interface JobNow {
   job: string
@@ -272,6 +284,7 @@ export interface JobNow {
   late: { since: number; known: number } | null
 }
 
+const linksOf = (job: JobRow | undefined): Link[] => (job?.links ? (JSON.parse(job.links) as Link[]) : [])
 const trouble = (t: TroubleRow): Trouble => ({ id: t.id, job: t.job, step: t.step, from: t.started_at, known: t.opened_at, to: t.ended_at, times: t.times, code: t.code, name: t.name, rang: t.ring !== null })
 
 /** Each job as it stands, and what went wrong: what goes on, then the latest that are over. */
@@ -283,7 +296,7 @@ export async function readJobs(db: D1Database, now: number): Promise<{ jobs: Job
   return {
     jobs: await Promise.all((jobs!.results as unknown as JobRow[]).map(async (j) => ({
       job: j.job, every: j.every, came: j.came, began: j.began, ms: j.ms, wrong: j.wrong, late: await lateFor(db, j, stops, now),
-      failing: Object.keys(JSON.parse(j.failing) as object), links: j.links === null ? [] : (JSON.parse(j.links) as Link[]),
+      failing: Object.keys(JSON.parse(j.failing) as object), links: linksOf(j),
     }))),
     troubles: [...open!.results, ...over!.results].map((t) => trouble(t as unknown as TroubleRow)),
   }
@@ -291,42 +304,38 @@ export async function readJobs(db: D1Database, now: number): Promise<{ jobs: Job
 
 // ── What the phone is told ────────────────────────────────────────────────────────────────────────────────────────────
 
-interface Cut {
-  name: string
-  why: string
-  from: number
-  to: number | null
-}
 const only = (list: readonly string[]) => [...new Set(list)]
 /** Three names, and how many there are. */
-const called = (cuts: readonly Cut[]) => `${cuts.slice(0, 3).map((c) => c.name).join('、')}${cuts.length > 3 ? ` 等 ${cuts.length} 条` : ''}`
+const called = (list: readonly TroubleRow[]) => `${list.slice(0, 3).map((t) => t.name ?? t.step ?? t.job).join('、')}${list.length > 3 ? ` 等 ${list.length} 条` : ''}`
 
-const cutWords = (cuts: readonly Cut[], at: number): Words => ({
-  title: '客人的讯息进不来',
-  body: `${only(cuts.map((c) => c.why)).map((why) => `${called(cuts.filter((c) => c.why === why))}：${why}`).join('；')}。${stamp(cuts[0]!.from, at)} 发现。要按哪里，看 System Health。`,
-})
-const backWords = (cuts: readonly Cut[], at: number): Words => {
-  const [from, to] = [Math.min(...cuts.map((c) => c.from)), Math.max(...cuts.map((c) => c.to!))]
-  return { title: '客人的讯息又进得来了', body: `${called(cuts)}。断了 ${span(to - from)}（${stamp(from, at)}–${stamp(to, at)}），这段时间的讯息可能有漏。` }
+/** What is cut now, all of it, whether or not it was told before; and what is back. */
+const cutWords = (cut: readonly TroubleRow[], back: readonly TroubleRow[], at: number): Words => {
+  const times = only(cut.map((t) => stamp(t.started_at, at)))
+  return {
+    title: '跟客人的连接断了',
+    body: `${only(cut.map((t) => t.ring!)).map((why) => `${called(cut.filter((t) => t.ring === why))}：${why}`).join('；')}。${times.length > 1 ? `最早 ${times[0]}` : times[0]} 发现。${back.length ? `恢复了：${called(back)}。` : ''}怎样做，看 System Health。`,
+  }
+}
+const backWords = (back: readonly TroubleRow[], at: number): Words => {
+  const [from, to] = [Math.min(...back.map((t) => t.started_at)), Math.max(...back.map((t) => t.ended_at!))]
+  return { title: '跟客人的连接恢复了', body: `${called(back)}。断了 ${span(to - from)}（${stamp(from, at)}–${stamp(to, at)}），这段时间进来的可能有漏。` }
 }
 
 /**
- * That customers cannot reach us through a Page or a number, once as it is known; and that they can again, once (the owner, 2 January 2027:
- * of these alone). Whatever is to be told in the same minute is one notice. Until one phone has taken it, each minute again.
+ * That customers and we cannot reach each other through a Page or a number, once as it is known; and that we can again, once (the owner, 2
+ * January 2027: of these alone). The phone keeps the last notice alone, so each says how all of it stands. Until one phone has taken it,
+ * each minute again.
  */
 export async function ringCut(env: Env, at: number, fetcher: typeof fetch = fetch): Promise<void> {
   const db = env.DB
-  // Begun and nobody told, or over and only told that it began.
-  const { results } = await db.prepare('SELECT * FROM job_troubles WHERE ring IS NOT NULL AND eased_at IS NULL AND (ended_at IS NULL) = (told_at IS NULL) ORDER BY id').all<TroubleRow>()
-  for (const [rows, words, mark, id] of [
-    [results.filter((t) => t.ended_at === null), cutWords, 'told_at', 'cut'],
-    [results.filter((t) => t.ended_at !== null), backWords, 'eased_at', 'back'],
-  ] as const) {
-    const first = rows[0]
-    if (!first) continue
-    const cuts = rows.map((t) => ({ name: t.name ?? t.step ?? t.job, why: t.ring!, from: t.started_at, to: t.ended_at }))
-    if ((await tellAll(env, words(cuts, at), `${id}-${first.id}`, 'watch-cut', at, fetcher, first.ended_at ?? first.opened_at)) > 0) {
-      await db.batch(rows.map((t) => db.prepare(`UPDATE job_troubles SET ${mark} = ? WHERE id = ?`).bind(at, t.id)))
-    }
+  // What goes on, and what is over and was told: of what nobody heard nobody is told that it is over.
+  const { results } = await db.prepare('SELECT * FROM job_troubles WHERE ring IS NOT NULL AND eased_at IS NULL AND (ended_at IS NULL OR told_at IS NOT NULL) ORDER BY started_at, id').all<TroubleRow>()
+  const cut = results.filter((t) => t.ended_at === null)
+  const back = results.filter((t) => t.ended_at !== null)
+  const news = [...cut.filter((t) => t.told_at === null), ...back]
+  if (!news.length) return
+  const made = Math.max(...news.map((t) => t.ended_at ?? t.opened_at))
+  if ((await tellAll(env, cut.length ? cutWords(cut, back, at) : backWords(back, at), `cut-${news.map((t) => t.id).join('.')}`, 'watch-cut', at, fetcher, made)) > 0) {
+    await db.batch(news.map((t) => db.prepare(`UPDATE job_troubles SET ${t.ended_at === null ? 'told_at' : 'eased_at'} = ? WHERE id = ?`).bind(at, t.id)))
   }
 }
