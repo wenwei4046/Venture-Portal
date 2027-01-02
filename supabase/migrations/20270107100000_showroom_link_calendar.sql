@@ -172,6 +172,7 @@ BEGIN
   SELECT * INTO k FROM lead_bookings WHERE id = p_booking AND shop = b.id;
   IF k.id IS NULL OR p_id IS NULL THEN RAISE EXCEPTION 'That booking is gone.' USING ERRCODE = 'P0002'; END IF;
   IF k.visit_id <> p_id THEN RAISE EXCEPTION 'That visit is logged already, by %.', coalesce((SELECT nullif(y.sales_person, '') FROM lead_visits y WHERE y.id = k.visit_id), 'somebody else') USING ERRCODE = '22023'; END IF;
+  IF EXISTS (SELECT 1 FROM lead_bookings z WHERE z.visit_id = p_id AND z.id <> k.id) THEN RAISE EXCEPTION 'That visit came of another booking.' USING ERRCODE = '22023'; END IF;
   IF k.state = 'cancelled' THEN RAISE EXCEPTION 'That visit was cancelled.' USING ERRCODE = '22023'; END IF;
   IF (k.starts_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date > (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date THEN
     RAISE EXCEPTION 'They come on %. That day has not begun.', lead_when(k.starts_at) USING ERRCODE = '22023';
@@ -206,6 +207,8 @@ DECLARE
   b showroom_log_shops := showroom_log_calendar_of(s);
   k lead_bookings;
 BEGIN
+  -- After a 来了 that is being saved, never in the middle of it.
+  PERFORM pg_advisory_xact_lock(hashtext('showroom_log ' || b.id));
   SELECT * INTO k FROM lead_bookings WHERE id = p_id AND shop = b.id;
   IF k.id IS NULL THEN RAISE EXCEPTION 'That booking is gone.' USING ERRCODE = 'P0002'; END IF;
   IF p_state = 'no_show' AND k.state = 'came' THEN RAISE EXCEPTION 'Somebody has said that they came.' USING ERRCODE = '22023'; END IF;

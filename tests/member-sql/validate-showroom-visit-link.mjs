@@ -874,10 +874,24 @@ await boss("SELECT showroom_log_shop_set('CKJ', 'link')")
   // ── Whether a number is somebody's is not told for nothing (the whole of it, behind the four the link shows) ──
   {
     await booked(2043, at(0, '00:00'), { name: 'Any' }); await booked(2044, at(1, '14:00'), { name: 'Tomorrow’s' }); await booked(2045, at(0, '00:00'), { name: 'Cancelled', state: 'cancelled' })
-    const says = async (booking, form) => { try { return JSON.stringify(await came(id(booking), id(3019), form)) } catch (e) { return e.message } }
-    for (const [booking, form, what] of [[2043, { name: '' }, 'a form that is not finished'], [2043, { status: '' }, 'nor without its result'], [2044, {}, 'a booking of tomorrow'], [2045, {}, 'one that was cancelled'], [2041, {}, 'one that is logged']])
-      check(await says(booking, { ...form, phone: '0188889999' }) === await says(booking, { ...form, phone: '0180009999' }), true, `${what}: the same words for a number that is there and one that is not`)
+    await booked(2047, at(0, '00:00'), { name: 'Did not come', state: 'no_show' }); await booked(2048, at(0, '00:00'), { name: 'Came, says the office', state: 'came' })
+    await save(J, 3017, { name: 'James’s, of no booking', phone: '0177776666' }); await save(E, 3018, { name: 'Elvis’s, of no booking', phone: '' })
+    const says = async (booking, form) => { try { return JSON.stringify(await came(id(booking), id(3020), form)) } catch (e) { return e.message } }
     const counted = async () => (await q("SELECT count(*)::int n FROM showroom_log_numbers WHERE branch = 'PJ'"))[0].n, n0 = await counted()
+    // Every booking with every visit, somebody's number and nobody's with the same four at the end, each call taken back: the same words, or a visit for everybody to see and a number counted.
+    const asks = async (booking, visit, form) => {
+      await db.exec("BEGIN; SET LOCAL test.uid = ''; SET LOCAL test.can = ''; SET LOCAL ROLE anon")
+      let r
+      try { r = [JSON.stringify(await q('SELECT showroom_log_came($1, $2, $3, $4, $5) x', [link.code, E, id(booking), id(visit), JSON.stringify({ ...base, name: 'x', ...form })]))]; await db.exec('RESET ROLE'); r.push(await counted() > n0) } catch (e) { r = [e.message, false] }
+      await db.exec('ROLLBACK')
+      return r
+    }
+    const told = []
+    for (const booking of [2041, 2042, 2043, 2044, 2045, 2047, 2048]) for (const visit of [3011, 3013, 3017, 3018, 3019]) for (const form of [{}, { same: 'true' }, { name: '' }, { status: '' }]) for (const [theirs, nobodys] of [['0177776666', '0170006666'], ['0188889999', '0180009999']]) {
+      const yes = await asks(booking, visit, { ...form, phone: theirs }), no = await asks(booking, visit, { ...form, phone: nobodys })
+      if (yes[0] !== no[0] && !no[1]) told.push([booking, visit, form, yes[0].slice(0, 60), no[0].slice(0, 60)])
+    }
+    check(told, [], 'whose a number is, told and nothing left behind')
     await came(id(2043), id(3019), { name: 'A wrong guess', phone: '0180009999' })
     check([await counted() - n0, (await kept(2043)).state], [1, 'came'], 'a finished one that is wrong is a visit for everybody to see, and a number counted')
     await q("INSERT INTO showroom_log_numbers SELECT 'PJ' FROM generate_series(1, 40)")
