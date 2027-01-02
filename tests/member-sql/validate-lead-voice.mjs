@@ -1,4 +1,5 @@
-// Local PostgreSQL check of 20270109100000 (2027-01-02 — Lead View: a voice note in words) and 20270110110000 (its words put right by a person). Run verbatim, twice, over production's own bodies of the three
+// Local PostgreSQL check of 20270109100000 (2027-01-02 — Lead View: a voice note in words), 20270110110000 (its words put right by a person) and
+// 20270110120000 (which the AI is told). Run verbatim, twice, over production's own bodies of the three
 // functions it puts a statement into (lead-voice-production.sql, md5 checked) and stand-ins for what they call. Under test: that a voice joins the queue
 // whichever way it came, and one from before only when asked for; that each is handed out once, the newest first, and none past the limits; that one that
 // failed is tried twice more and no oftener; that what ElevenLabs still has to delete is never forgotten; that the words go with the message, to nobody who
@@ -226,6 +227,21 @@ await as('leads.edit', { closed: '/leads' }); await refuses('SELECT public.lead_
 await as(ALL, { role: 'anon' }); await refuses('SELECT public.lead_voice_correct(80, $1, $2)', ['queen size 3 pieces', 'x'], /permission denied/, 'nor the publishable key')
 await owner(); await q(`SELECT set_config('test.mute', '1', false)`); await as('leads.edit'); check((await put(80, 'queen size 3 pieces', 'queen size')).words, 'queen size', 'saved also where nobody can be told')
 await owner(); await q(`SELECT set_config('test.mute', '', false)`)
+
+// ── …and the AI is told what was put right (20270110120000) ──
+const told = await read('../../supabase/migrations/20270110120000_lead_voice_checked.sql')
+const may = () => q(`SELECT proname, md5(prosrc), prosecdef, proacl::text FROM pg_proc WHERE proname IN ('lead_thread', 'lead_ai_context', 'lead_ai_earlier') ORDER BY 1`)
+const was = await may(); await owner(); await db.exec(told); const once = await may(); await db.exec(told)
+check([once.every((f, i) => f.md5 !== was[i].md5), await may()], [true, once], 'the three readers, changed once however often it runs')
+check(once.map(f => [f.prosecdef, f.proacl]), was.map(f => [f.prosecdef, f.proacl]), 'and as open, or shut, as they were')
+const both = { label: 'ok', words: 'queen size', heard: 'queen ⟦side⟧ ⟦tree⟧ pieces' }
+await as('leads.view'); check((await one('SELECT public.lead_thread($1)', [C.one])).messages.map(m => m.voice ?? null), [both, null, { label: 'wait', words: '' }, null], 'an opened chat has what was heard beside it, where a person put it right, and nowhere else')
+await as('leads.create'); check((await one('SELECT public.lead_ai_context($1)', [C.one])).messages.map(m => m.voice ?? null), [both, null, { label: 'wait', words: '' }, null], 'the AI too')
+const ofOther = async () => { await as('leads.view'); return (await one('SELECT public.lead_ai_earlier($1)', [C.one]))[0].messages[0].voice }
+check(await ofOther().then(v => [v.words.length, v.heard]), [500, undefined], 'of their other chats, one that nobody put right is cut as before')
+await owner(); await q("UPDATE public.lead_media_words SET heard = $1, words = $2 WHERE message_id = 83", ['y'.repeat(900), `6 feet ${'y'.repeat(893)}`])
+check(await ofOther().then(v => [v.words.length, v.heard.length]), [900, 900], 'one that was put right comes whole, for where two cut texts end nobody can say what is different')
+await owner(); await q("UPDATE public.lead_media_words SET heard = NULL WHERE message_id = 83")
 
 // The live database refuses an API call's UPDATE without a WHERE (safeupdate): a change on the page was not saved. PGlite does not, so the text is read.
 const changes = (await q(`SELECT proname, prosrc FROM pg_proc WHERE proname LIKE 'lead\\_voice%' OR proname = 'lead_save_voice'`)).flatMap(f => [...f.prosrc.replace(/--[^\n]*/g, '').matchAll(/\b(?:UPDATE|DELETE FROM) public\.[^;]*/g)].map(m => [f.proname, /\sWHERE\s/.test(m[0])]))

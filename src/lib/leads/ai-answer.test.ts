@@ -110,6 +110,18 @@ describe('a voice note the AI has to answer', () => {
     expect(askModel.mock.calls[1][1]).toContain('only heard in a voice note')
     expect(calls.find(c => c[0] === 'lead_ai_answered')?.[1]).toMatchObject({ p_body: 'Your budget is RM3,000, is that right?' })
   })
+  it('a figure that a person put right is stated at once; another of the same voice is not', async () => {
+    const put = { ...voice('ok', 'a 6 feet wall, budget 3,000'), voice: { label: 'ok', words: 'a 6 feet wall, budget 3,000', heard: 'a 9 feet wall, budget 3,000' } }
+    says('For a 6 feet wall a 2 seater fits.')
+    const one = fakeClient({ messages: [[put]] })
+    expect(await run(one.client)).toBe(1)
+    expect(askModel).toHaveBeenCalledTimes(1)
+    expect(askModel.mock.calls[0][1]).toContain('[Customer] [Voice note] a 6 feet(checked) wall, budget 3,000(?)')
+    expect(one.calls.find(c => c[0] === 'lead_ai_answered')?.[1]).toMatchObject({ p_body: 'For a 6 feet wall a 2 seater fits.' })
+    says('With RM3,000 you are fine.', 'Your budget is RM3,000, is that right?')
+    expect(await run(fakeClient({ messages: [[put]] }).client)).toBe(1)
+    expect(askModel).toHaveBeenCalledTimes(3)
+  })
   it('a card may have said the figure; the page’s own settings are no such source', async () => {
     const more = { system: '- after 7 of your replies in one conversation', settings: { maxOn: false }, factsOff: false }
     const chat = { messages: [[voice('ok', 'do you have 7 feet')]] }

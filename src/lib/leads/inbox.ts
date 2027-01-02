@@ -272,7 +272,8 @@ export function visitShown(value: string): string {
 /** Who an outgoing message is from, as the bubble's byline reads: "CS · Mei Ling", "Template · Size question", "✦ AI Agent". */
 export function bylineOf(m: Pick<LeadMessage, 'sender' | 'byName'>): string {
   if (m.sender === 'cs') return `CS · ${m.byName}`
-  if (m.sender === 'ai') return '✦ AI Agent'
+  // A visit's reminder says so, with what the team calls its agent (lib/bookings/remind-send.ts): "✦ Nino · Reminder".
+  if (m.sender === 'ai') return `✦ ${m.byName.endsWith(' · Reminder') ? m.byName : 'AI Agent'}`
   if (m.sender === 'campaign') return `Campaign · ${m.byName}`
   if (m.sender === 'page') return `Page · ${m.byName || 'Business Suite'}`
   return `Template · ${m.byName}`

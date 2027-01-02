@@ -27,6 +27,7 @@ export interface Job {
 const PHONES = 'Everybody with the app. What the portal tells their phones comes late, or never.'
 const SHEETS = 'Sales & Marketing Report and Showroom visits. They show what the sheets said before.'
 const FOLLOW_UPS = 'Customers who have not replied. They get no follow-up.'
+const BOOKED = 'Customers with a visit booked. Nobody reminds them.'
 const ORDERS = 'IR and DC. Commission Calculation misses their newest orders.'
 /** A Bin that is not emptied hurts nobody that day; but what it holds was to be gone. */
 const KEPT = 'Nobody today. Files that should be gone are still kept.'
@@ -53,8 +54,10 @@ export const JOBS = {
     },
   },
   'follow-ups': {
-    name: 'Lead follow-ups', path: '/api/lead-follow-up', every: 5, affects: FOLLOW_UPS,
+    name: 'Lead follow-ups', path: '/api/lead-follow-up', every: 5, affects: 'Customers who have not replied, or have a visit booked. They get no follow-up and no reminder.',
     steps: {
+      reminders: { name: 'Visit reminders', affects: BOOKED, zh: '找出今天要提醒的预约，叫 AI Agent 看聊天、写提醒' },
+      'reminders-sent': { name: 'Visit reminders', affects: BOOKED, zh: '把预约提醒送去 Messenger 或 Instagram', once: true, byHand: 'Lead View › Calendar › Remind by hand: whom, and why' },
       'follow-ups': { name: 'Lead follow-ups', affects: FOLLOW_UPS, zh: '找出今天要 follow-up 的顾客，写进对话' },
       'follow-ups-sent': { name: 'Lead follow-ups', affects: FOLLOW_UPS, zh: '把 follow-up 送去 Messenger 或 Instagram', once: true, byHand: 'Lead View › Reply rules › Follow-up: how many failed, and what Meta said last' },
     },
