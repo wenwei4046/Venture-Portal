@@ -189,6 +189,27 @@ describe("the engine's reads take turns", () => {
     expect(Math.max(one.out.most, two.out.most)).toBeLessThanOrEqual(6);
   });
 
+  it("reads that never come back give their turns up: another opening goes on without them", async () => {
+    vi.useFakeTimers();
+    try {
+      const never: object = new Proxy({}, { get: (_, key) => (key === "then" ? () => undefined : () => never) });
+      const stuck = { from: () => ({ select: () => never }) } as unknown as SupabaseClient;
+      for (let i = 0; i < 6; i++) void liveWorkbench(stuck, SUB, MONTH);
+      let came = false;
+      const next = earned(server(), SELLER).then(month => { came = true; return month; });
+      await vi.advanceTimersByTimeAsync(9_000);
+      expect(came).toBe(false);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect((await next)?.commission).toBe(266.67);
+      // Their turns were given up once, not once more as they end: still no more than six.
+      const after = slow();
+      const all = Promise.all([earned(after.db, SELLER), earned(after.db, SELLER)]);
+      await vi.advanceTimersByTimeAsync(2_000);
+      await all;
+      expect(after.out.most).toBe(6);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("a read that failed hands its turn on: the next opening is not kept waiting", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     broken = "comm_schemes";

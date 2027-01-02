@@ -86,18 +86,28 @@ export async function earnedInMonth(admin: SupabaseClient, subDepartmentId: stri
  * database that has 1.8 GB.
  */
 const AT_ONCE = 6;
+/** The database gives a read up after eight seconds: one not back by now may never come, and its turn goes on without it. */
+const TURN_MS = 10_000;
 let asking = 0;
 const waiting: (() => void)[] = [];
 async function inTurn<T>(read: () => PromiseLike<T>): Promise<T> {
-  // Whoever is done hands its turn on, so nobody who comes meanwhile takes it.
   if (asking < AT_ONCE) asking++;
   else await new Promise<void>(go => waiting.push(go));
-  try {
-    return await read();
-  } finally {
+  // Handed to whoever waits longest, so nobody who comes meanwhile takes it.
+  let held = true;
+  const handOn = () => {
+    if (!held) return;
+    held = false;
     const next = waiting.shift();
     if (next) next();
     else asking--;
+  };
+  const late = setTimeout(handOn, TURN_MS);
+  try {
+    return await read();
+  } finally {
+    clearTimeout(late);
+    handOn();
   }
 }
 
