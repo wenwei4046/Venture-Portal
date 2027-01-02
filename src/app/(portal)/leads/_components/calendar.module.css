@@ -92,6 +92,11 @@
 .add { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 13px; color: rgb(var(--lv-accent)); cursor: pointer; }
 .add:hover { background: rgb(var(--lv-surface-sel)); }
 
+/* One thing to do by hand: who, why, and what to press */
+.task { flex: none; display: flex; flex-direction: column; gap: 7px; padding-bottom: 8px; }
+.task .acts { align-items: center; }
+.task + .task { border-top: 1px solid rgb(var(--lv-line-2)); padding-top: 10px; }
+
 /* One visit */
 .visit { display: flex; flex-direction: column; gap: 10px; }
 .visitName { margin: 0; font-family: var(--lv-font-title); font-size: 20px; font-weight: 400; overflow-wrap: anywhere; }
@@ -103,7 +108,7 @@
 .facts { margin: 0; display: flex; flex-direction: column; gap: 7px; font-size: 13px; }
 .facts > div { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 8px; }
 .facts dt { color: rgb(var(--lv-fg-3)); }
-.facts dd { margin: 0; overflow-wrap: anywhere; }
+.facts dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
 .story { list-style: none; margin: 0; padding: 10px 0 0; border-top: 1px solid rgb(var(--lv-line-2)); display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: rgb(var(--lv-fg-2)); }
 .story b { font-weight: 600; }
 .acts { display: flex; flex-wrap: wrap; gap: 7px; }
@@ -144,6 +149,29 @@
 .hoursHead { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 8px 16px; min-height: 46px; }
 .hoursSpecial { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 28px; align-items: center; gap: 14px; padding: 9px 12px 9px 16px; border-top: 1px solid rgb(var(--lv-line-2)); }
 
+/* A showroom's reminders: the three, and what its agent writes to made-up customers beside the chat it read */
+.rem { display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
+.remTop, .remStep, .tryHead { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.remMost { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; color: rgb(var(--lv-fg-3)); font-size: 13px; }
+.remMost select, .remStep select { width: auto; height: 34px; padding: 0 8px; font-size: 13.5px; }
+.remStep { padding: 11px 14px; border: 1px solid rgb(var(--lv-line)); border-radius: 12px; }
+.remStep b { min-width: 110px; font-weight: 600; }
+.remStep small, .triedHead small, .triedSaid small { color: rgb(var(--lv-fg-3)); font-size: 12.5px; }
+.tryHead { justify-content: space-between; }
+.triedList { display: flex; flex-direction: column; gap: 10px; max-height: max(320px, calc(100dvh - 300px)); overflow-y: auto; }
+.tried { flex: none; border: 1px solid rgb(var(--lv-line)); border-radius: 12px; overflow: hidden; }
+.triedHead { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 9px 14px; border-bottom: 1px solid rgb(var(--lv-line-2)); }
+.triedBody { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.triedChat, .triedSaid { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; }
+.triedChat { background: rgb(var(--lv-surface-sel)); }
+.triedChat .bubble { font-size: 12.5px; padding: 6px 10px; }
+.triedSaid { gap: 10px; }
+.triedSaid .bubble { background: rgb(var(--lv-surface-sel)); }
+.bubble { align-self: flex-start; max-width: 92%; margin: 0; padding: 9px 12px; border-radius: 15px; background: rgb(var(--lv-surface)); font-size: 13px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.bubble[data-mine] { align-self: flex-end; background: rgb(var(--lv-pos-tint)); }
+.remButtons { display: flex; flex-wrap: wrap; gap: 6px; }
+.remButtons span { padding: 5px 12px; border: 1px solid rgb(var(--lv-accent-line)); border-radius: 999px; background: rgb(var(--lv-surface)); color: rgb(var(--lv-accent)); font-size: 12.5px; font-weight: 500; }
+
 @media (pointer: coarse) {
   .act, .pickDay, .pickTime { height: 46px; }
 }
@@ -158,6 +186,6 @@
   .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .week thead th:first-child, .week tbody th { width: 62px; padding-right: 6px; }
   .slot { padding: 0 6px; }
-  .hoursRow, .hoursWhere { grid-template-columns: minmax(0, 1fr); }
+  .hoursRow, .hoursWhere, .triedBody { grid-template-columns: minmax(0, 1fr); }
   .label input, .label select, .label textarea { font-size: 16px; }
 }
