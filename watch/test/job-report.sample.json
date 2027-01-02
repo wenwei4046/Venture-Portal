@@ -5,7 +5,8 @@
   "steps": {
     "chats": "57014",
     "comments": "ok",
-    "photos": "skipped"
+    "photos": "skipped",
+    "voices": "ok"
   },
   "once": [],
   "every": {

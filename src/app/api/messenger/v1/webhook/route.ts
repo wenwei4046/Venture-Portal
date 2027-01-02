@@ -17,7 +17,7 @@ import { parseInstagramDelivery, takeInstagram } from '@/lib/leads/instagram'
 import { leadPageEvents } from '@/lib/leads/page-events'
 import { fillHistory, keepMore } from '@/lib/leads/meta-sync'
 import { eachAlone, metaMid } from '@/lib/leads/more-files'
-import { keepMedia } from '@/lib/leads/media-keep'
+import { keepAndHear } from '@/lib/leads/voice/hear'
 
 /**
  * /api/messenger/v1/webhook — the Callback URL for our Facebook Pages'
@@ -166,8 +166,8 @@ export async function POST(request: Request) {
         .then(() => answerLeads(client(), contacts, process.env.META_SYSTEM_USER_TOKEN?.trim())).then(() => undefined))
       // A conversation Lead View has never filled in gets its earlier messages from Meta (lib/leads/meta-sync.ts).
       // …then the other files of a message that came with several; then every photo, video and file still only at Meta's
-      // address is copied into lead-media (lib/leads/media-keep.ts).
-      if (contacts.length) after(() => fillHistory(client(), contacts, process.env.META_SYSTEM_USER_TOKEN?.trim()).then(() => keepMore(client(), leadEvents.more)).then(() => keepMedia(client())).then(() => undefined))
+      // address is copied into lead-media (lib/leads/media-keep.ts), and a voice note written down (lib/leads/voice/hear.ts).
+      if (contacts.length) after(() => fillHistory(client(), contacts, process.env.META_SYSTEM_USER_TOKEN?.trim()).then(() => keepMore(client(), leadEvents.more)).then(() => keepAndHear(client())).then(() => undefined))
     }
   }
   // The Page's own replies, after its customers' messages (a reply joins a conversation Lead View already has).
@@ -176,7 +176,7 @@ export async function POST(request: Request) {
     if (replies.error) {
       console.error('lead_ingest_page_replies failed:', replies.error.message)
       leadsFailed = true
-    } else after(() => keepMedia(client()).then(() => undefined))
+    } else after(() => keepAndHear(client()).then(() => undefined))
   }
 
   // Delivered / read ticks (mig 20261027190000): worth no retry, so a failure only warns.

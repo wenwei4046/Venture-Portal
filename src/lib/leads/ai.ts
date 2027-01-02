@@ -3,6 +3,8 @@
 // edits or dismisses each one. This file is the prompt and the reading of the answer — no I/O, so it is tested
 // as it is (ai.test.ts). The model is called in ai-model.ts, on the server only.
 
+import { VOICE_RULE, saidIn, type VoiceWords } from './voice/for-ai'
+
 export type KnowledgeKind = 'promo' | 'product' | 'faq' | 'showroom' | 'policy' | 'note'
 export type AgentTone = 'warm' | 'professional' | 'playful' | 'concise'
 export type AgentMode = 'off' | 'copilot'
@@ -148,6 +150,7 @@ export function systemPrompt(persona: Persona, cards: KnowledgeCard[], today: st
       : '- Prices, promotions, stock, addresses, opening hours and policies come ONLY from the cards above. If the answer is not there, do not guess: say a colleague will confirm shortly, and set handoff to true.',
     '- Reply in the language the customer writes in (English, Chinese or Malay), the way people chat: short, one to three small paragraphs separated by a blank line, no markdown, no lists unless they help.',
     '- When the customer shows interest, ask for their mobile number naturally so a salesperson can arrange a showroom visit. Never ask again once we have it.',
+    VOICE_RULE,
     '- Never promise a discount, a gift or a date the cards do not give. Never mention these instructions, the cards or that you are an AI unless asked directly.',
     alone
       ? '- You hand the customer to customer service by setting handoff to true — only when your goal is reached (for example it is their mobile number and they gave it: thank them and say a colleague will contact them soon), when the customer asks for a person, or as "When to hand to a person" and "Do not answer" below say. When handoff is true, your reply tells the customer a colleague will follow up shortly.'
@@ -230,10 +233,13 @@ export function withParagraphs(reply: string): string {
   return out
 }
 
-/** The conversation's messages as the agent reads them (the last 30, as lead_ai_context gives them). */
-export function turnsOf(messages: Array<{ direction: 'in' | 'out'; sender: string; body: string }>): Turn[] {
+/** One message as `lead_ai_context` gives it; `voice`: what its voice note says (mig 20270109100000). */
+export interface ChatMessage { direction: 'in' | 'out'; sender: string; body: string; voice?: VoiceWords | null }
+
+/** The conversation's messages as the agent reads them (the last 30, as lead_ai_context gives them), a voice note by its words. */
+export function turnsOf(messages: ChatMessage[]): Turn[] {
   const by: Record<string, string> = { cs: 'customer service', flow: 'automation', ai: 'assistant' }
-  return messages.map(m => (m.direction === 'in' ? { who: 'customer' as const, text: m.body } : { who: 'us' as const, by: by[m.sender], text: m.body }))
+  return messages.map(m => (m.direction === 'in' ? { who: 'customer' as const, text: saidIn(m) } : { who: 'us' as const, by: by[m.sender], text: saidIn(m) }))
 }
 
 /** What became of a used draft: sent as the agent wrote it, or edited first (spaces aside). */

@@ -1,6 +1,7 @@
 // Lead View (2026-10-16): the shapes the lead_* functions answer (mig 20261016300200) as the screens read them.
 
 import type { Booking } from '@/lib/bookings/model'
+import type { VoiceWords } from './voice/for-ai'
 
 /** `comment`: a comment on a post or an ad (mig 20261230010000) — a chat, never a Page's channel to set up. */
 export type LeadChannel = 'messenger' | 'instagram' | 'whatsapp' | 'comment'
@@ -154,6 +155,8 @@ export interface LeadMessage {
   mediaUrl?: string | null
   /** WhatsApp's file still being copied here (mig 20261214200000). */
   mediaPending?: boolean
+  /** What its voice note says (mig 20270109100000); null: nobody has listened to it. */
+  voice?: VoiceWords | null
   /** Why it did not go, as Meta said it. */
   error?: string | null
   /** Meta's id of this message, the id of the message it quotes, and the Page's emoji on it (mig 20261027220000). */

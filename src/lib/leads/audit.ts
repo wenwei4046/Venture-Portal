@@ -38,6 +38,7 @@ export const AUDIT_MODULES: Readonly<Record<string, { module: string; href: stri
   lead_outlets: { module: 'Settings', href: '/leads/settings' },
   lead_team: { module: 'Settings', href: '/leads/settings' },
   lead_team_outlets: { module: 'Settings', href: '/leads/settings' },
+  lead_voice_settings: { module: 'Settings', href: '/leads/settings' },
   lead_ad_outlets: { module: 'Reply rules', href: '/leads/rules' },
 }
 export const AUDIT_TABLES = Object.keys(AUDIT_MODULES)

@@ -48,6 +48,7 @@ paths:
 - **A run that is overdue is not well by its last** (*Overdue*), though it is a problem only once `late`: after a long outage that is an hour and a half.
 - **A code leaves the portal, never a word** (`codeOf`): an error's words carry customers' names and numbers, and would end in a prompt. They are in Vercel's log.
 - **No report is said as that**, never as *not running*: the watch may be what was not reached. That it does not run is *Possibly*. And each code's words are true whatever lay behind it (`MEANS`): *Meta did not answer* stood over an answer of 401, and over a database that had refused.
+- **A voice note's words (2027-01-02):** `voices` of `/api/lead-sync` (`leads/lead-view.md` › A VOICE NOTE IN WORDS) is wrong when ElevenLabs takes none of them — its key (`key-refused`), its credits (`no-credit`), itself (`down`) — when the database refuses, or when nothing that is still to be deleted there can be (`not-deleted`). A voice nobody can read is that one's trouble; the limit reached is none: Settings › Voice notes says it.
 - **More than three of one job's steps failing is one card**, the job's, with every step in its prompt.
 - The words, and the prompt, are the page's own (`job-words.ts`): the watch knows keys alone. The prompt warns that some jobs send to real customers and staff: Claude asks before it runs one by hand.
 
