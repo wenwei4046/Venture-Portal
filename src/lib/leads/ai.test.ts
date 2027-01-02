@@ -59,6 +59,7 @@ describe('reading the answer', () => {
     expect(d).toEqual({ reply: 'Hi! 你好', used: [{ id: 'k2', title: 'Card k2' }], handoff: true, note: 'Check stock' })
   })
   it('refuses what is not JSON or says nothing', () => {
+    expect(readDraft(JSON.stringify({ reply: '6 feet(checked) fits. Is it 7(?) feet?', usedCardIds: [], handoff: false, note: '' }), cards)!.reply).toBe('6 feet fits. Is it 7 feet?')
     expect(readDraft('Sure! Here is a reply', cards)).toBeNull()
     expect(readDraft(JSON.stringify({ reply: '  ', usedCardIds: [], handoff: false, note: '' }), cards)).toBeNull()
   })

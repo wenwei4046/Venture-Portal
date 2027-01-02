@@ -159,11 +159,11 @@ describe('one conversation', () => {
     expect(JSON.stringify(out)).not.toMatch(/fbcdn|psid/)
   })
 
-  it('a voice message comes with what was heard, its figures and doubtful words with (?) (2027-01-02)', async () => {
+  it('a voice message comes with what was heard, its figures and doubtful words with (?), what a person put right with (checked) (2027-01-02)', async () => {
     const note = (id: number, direction: string, voice: unknown) => ({ id, direction, sender: direction === 'in' ? 'customer' : 'page', byName: '', body: '[Voice message]', mediaPath: `chat/x/${id}.mp4`, mediaMime: 'video/mp4', delivery: 'sent', at: `2026-12-24T01:0${id}:00Z`, voice })
-    answers = { ...ANSWERS, lead_thread: { ...(ANSWERS.lead_thread as object), messages: [note(1, 'in', { label: 'ok', words: 'a ⟦grey⟧ one, 3,000' }), note(2, 'out', { label: 'unclear', words: '⟦hm⟧' }), note(3, 'in', null)] } }
+    answers = { ...ANSWERS, lead_thread: { ...(ANSWERS.lead_thread as object), messages: [note(1, 'in', { label: 'ok', words: 'a ⟦grey⟧ one, 3,000' }), note(2, 'out', { label: 'unclear', words: '⟦hm⟧' }), note(3, 'in', null), note(4, 'in', { label: 'ok', words: '6 feet, 3,000', heard: '9 feet, 3,000' })] } }
     const out = await ask('lead_conversation', { customer: '+60 12-338 4721' })
-    expect((out.messages as Array<{ words: string }>).map(m => m.words)).toEqual(['[Voice message] a grey(?) one, 3,000(?)', '[Voice message] hard to hear: hm(?)', '[Voice message]'])
+    expect((out.messages as Array<{ words: string }>).map(m => m.words)).toEqual(['[Voice message] a grey(?) one, 3,000(?)', '[Voice message] hard to hear: hm(?)', '[Voice message]', '[Voice message] 6 feet(checked), 3,000(?)'])
   })
 
   it('is asked back when two people share the name', async () => {
