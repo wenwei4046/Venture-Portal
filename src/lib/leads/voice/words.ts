@@ -10,7 +10,7 @@ import type { Product } from '../lookups/catalogue'
 /** Past a hundred words ElevenLabs charges every voice as 20 seconds at least. */
 export const WORDS_MAX = 100
 /** What a word handed to ElevenLabs may be: fifty letters, five words, none of its own marks. */
-const may = (w: string) => w.length > 1 && w.length < 50 && w.split(/\s+/).length <= 5 && !/[<>{}[\]\\]/.test(w)
+export const may = (w: string) => w.length > 1 && w.length < 50 && w.split(/\s+/).length <= 5 && !/[<>{}[\]\\]/.test(w)
 
 /** How a furniture showroom here talks, and the towns it is asked about. "几多镭" is how much money; PJ was heard as 皮件. */
 const TRADE = [
@@ -32,8 +32,10 @@ export function wordsFor(own: string, places: readonly string[], products: Reado
   const sold = products.filter(p => p.on && (p.kind === 'SOFA' || p.kind === 'MATTRESS' || p.kind === 'BEDFRAME'))
   // A number alone is heard as a number.
   const names = sold.flatMap(p => (lookalike(p) ? [] : [p.name, ...(p.code ? [p.code] : [])])).filter(n => !/^\d+$/.test(n))
+  // Nor where somebody put its name on our own list.
+  const alike = new Set(products.filter(lookalike).map(p => p.name.toLowerCase())), ours = ownWords(own).filter(w => !alike.has(w.toLowerCase()))
   const out = new Map<string, string>()
-  for (const w of [...ownWords(own), ...TRADE, ...places, ...names]) { const t = w.trim(); if (may(t) && !out.has(t.toLowerCase())) out.set(t.toLowerCase(), t) }
+  for (const w of [...ours, ...TRADE, ...places, ...names]) { const t = w.trim(); if (may(t) && !out.has(t.toLowerCase())) out.set(t.toLowerCase(), t) }
   return [...out.values()].slice(0, WORDS_MAX)
 }
 /** Settings › Voice notes › Our words, as they are typed: a line or a comma each. */
@@ -65,9 +67,17 @@ export function written(words: readonly Spoken[]): string {
   return out.replace(/\.{4,}/g, '…').replace(/\s+/g, ' ').trim()
 }
 
-export interface Piece { text: string; unsure: boolean }
+/** `at`: where its first letter stands in the whole. */
+export interface Piece { text: string; unsure: boolean; at: number }
 /** The text in pieces, to be drawn. */
-export const piecesOf = (words: string): Piece[] => words.split(/(⟦[^⟦⟧]*⟧)/).filter(Boolean).map(p => (p.startsWith(OPEN) ? { text: p.slice(1, -1), unsure: true } : { text: p, unsure: false }))
+export function piecesOf(words: string): Piece[] {
+  let end = 0
+  return words.split(/(⟦[^⟦⟧]*⟧)/).filter(Boolean).map(p => {
+    const at = end, unsure = p.startsWith(OPEN)
+    end += p.length
+    return unsure ? { text: p.slice(1, -1), unsure, at: at + 1 } : { text: p, unsure, at }
+  })
+}
 /** The words alone. */
 export const bare = (words: string) => words.replace(/[⟦⟧]/g, '')
 

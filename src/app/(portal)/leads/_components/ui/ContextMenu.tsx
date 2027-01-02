@@ -9,11 +9,13 @@ import u from './ui.module.css'
  * transparent layer behind it closes it on a click and on a right-click. A sub-mode ("Move to ›", a delete's confirm)
  * replaces the menu's content in place — the caller swaps `children`.
  */
-export default function ContextMenu({ at, onClose, children, width }: {
+export default function ContextMenu({ at, onClose, children, width, form }: {
   at: { x: number; y: number } | null
   onClose: () => void
   children: ReactNode
   width?: number
+  /** A small form stands in it, not rows to pick from: what it is for. */
+  form?: string
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
@@ -26,7 +28,7 @@ export default function ContextMenu({ at, onClose, children, width }: {
   return (
     <>
       <div className={u.catcher} onClick={onClose} onContextMenu={e => { e.preventDefault(); onClose() }} aria-hidden="true" />
-      <div ref={ref} className={u.menu} role="menu" style={{ left: pos?.left ?? at.x, top: pos?.top ?? at.y, minWidth: width, visibility: pos ? 'visible' : 'hidden' }}>
+      <div ref={ref} className={u.menu} role={form ? 'dialog' : 'menu'} aria-label={form} style={{ left: pos?.left ?? at.x, top: pos?.top ?? at.y, minWidth: width, visibility: pos ? 'visible' : 'hidden' }}>
         {children}
       </div>
     </>

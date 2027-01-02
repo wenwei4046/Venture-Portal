@@ -15,6 +15,11 @@ describe('the words ElevenLabs is told to listen for', () => {
   it('never a sofa named after an everyday word, a number, one that is not sold, or no furniture we are asked about', () => {
     for (const w of ['TAMMAN', 'PASSIR', 'TANNAH', 'LOBBI', 'KABBIN', '2376', '7218', 'OLDIE', 'DINING CHAIR']) expect(words).not.toContain(w)
   })
+  it('not even when its name is put on our own list: an address would be written with it', () => {
+    const own = wordsFor('Tamman, TAMMAN corner\nMeranti', [], LIST)
+    expect(own).not.toContain('Tamman')
+    expect(own.slice(0, 2)).toEqual(['TAMMAN corner', 'Meranti'])
+  })
   it('each once, a hundred at most: past that every voice costs as 20 seconds', () => {
     expect(new Set(words.map(w => w.toLowerCase())).size).toBe(words.length)
     expect(wordsFor('', [], Array.from({ length: 300 }, (_, i) => product(`Model ${i}x`, 'MATTRESS'))).length).toBe(WORDS_MAX)
@@ -43,7 +48,7 @@ describe('what was heard, written down', () => {
     expect(written(say('a⟦b⟧'))).toBe('ab')
   })
   it('comes apart again into what was heard and what was not', () => {
-    expect(piecesOf('a ⟦b⟧ c')).toEqual([{ text: 'a ', unsure: false }, { text: 'b', unsure: true }, { text: ' c', unsure: false }])
+    expect(piecesOf('a ⟦b⟧ c')).toEqual([{ text: 'a ', unsure: false, at: 0 }, { text: 'b', unsure: true, at: 3 }, { text: ' c', unsure: false, at: 5 }])
     expect(bare(`${OPEN}x${CLOSE} y`)).toBe('x y')
   })
   it('says how it came out', () => {

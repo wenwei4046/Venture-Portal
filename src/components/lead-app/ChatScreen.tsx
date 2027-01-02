@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
 import RichText from '@/app/(portal)/leads/_components/RichText'
 import { VoiceNote } from '@/components/member/crm/shared/voice-note'
-import VoiceWords from '@/components/leads/VoiceWords'
+import VoiceWords, { type Fix } from '@/components/leads/VoiceWords'
 import { recTime } from '@/components/member/crm/shared/voice'
 import { VOICE_OURS, VOICE_THEIRS } from '@/app/(portal)/leads/_components/voice-palette'
 import { Ic, type IconName } from './icons'
@@ -34,7 +34,7 @@ const STRIP: Record<StripVM['tone'], { bg: string; fg: string; dot: string }> = 
  * the time and how to let go; released, the note goes; slid off the button, it is dropped.
  */
 export default function ChatScreen({ open, name, ini, sub, strip, wall, links, menu, menuOpen, onToggleMenu, onCloseMenu, onBack, onInfo,
-  onConfirm, onNotPhone, onHand, draft, onDraft, onSend, onMicDown, onMicUp, onMicCancel, rec, onPickFile, onPickCamera, onEmoji, canReply, busy, listRef, boxRef }: {
+  onConfirm, onNotPhone, onHand, draft, onDraft, onSend, onMicDown, onMicUp, onMicCancel, rec, onPickFile, onPickCamera, onEmoji, onFix, canReply, busy, listRef, boxRef }: {
   open: boolean
   name: string
   ini: string
@@ -64,6 +64,8 @@ export default function ChatScreen({ open, name, ini, sub, strip, wall, links, m
   onPickFile: (file: File) => void
   onPickCamera: (file: File) => void
   onEmoji: () => void
+  /** A word of a message's voice note held: to be put right. Left out for whoever may not. */
+  onFix?: (messageId: number, fix: Fix) => void
   canReply: boolean
   busy: boolean
   listRef: RefObject<HTMLDivElement | null>
@@ -150,7 +152,7 @@ export default function ChatScreen({ open, name, ini, sub, strip, wall, links, m
             <span key={w.key} style={{ alignSelf: 'center', margin: '6px 0 2px', padding: '4px 10px', borderRadius: 12, background: lv('surface', 0.7), color: lv('fg-3'), fontSize: 11.2, fontWeight: 500, letterSpacing: '.08em', textTransform: 'uppercase' }}>{w.label}</span>
           ) : w.type === 'note' ? (
             <span key={w.key} style={{ alignSelf: 'center', maxWidth: '86%', textAlign: 'center', fontSize: 11.2, lineHeight: 1.45, color: lv('fg-3') }}>{w.text} · {w.at}</span>
-          ) : <Bubble key={w.id} m={w} links={links} />)}
+          ) : <Bubble key={w.id} m={w} links={links} onFix={onFix && (f => onFix(w.id, f))} />)}
         </div>
       </div>
 
@@ -213,7 +215,7 @@ export default function ChatScreen({ open, name, ini, sub, strip, wall, links, m
 const TICK: Record<string, CSSProperties> = { sent: { color: lv('fg-3') }, delivered: { color: lv('fg-3') }, read: { color: lv('read') } }
 
 /** One bubble: ours khaki on the right, the customer's white on the left; the time inline, floated right. */
-function Bubble({ m, links }: { m: BubbleVM; links: Record<string, string> }) {
+function Bubble({ m, links, onFix }: { m: BubbleVM; links: Record<string, string>; onFix?: (fix: Fix) => void }) {
   const side = m.mine ? 'flex-end' : 'flex-start'
   return (
     <div data-msg="" style={{ alignSelf: side, maxWidth: '80%', display: 'flex', flexDirection: 'column', alignItems: side, gap: 4, opacity: m.pending ? 0.6 : 1 }}>
@@ -225,7 +227,7 @@ function Bubble({ m, links }: { m: BubbleVM; links: Record<string, string> }) {
             <span style={{ ...ONE_LINE, display: 'block' }}>{m.quote.text}</span>
           </span>
         ) : null}
-        {m.media ? <Media m={m} links={links} /> : null}
+        {m.media ? <Media m={m} links={links} onFix={onFix} /> : null}
         {m.text ? (
           <p className={s.bubbleText} style={{ display: 'inline', margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 15, lineHeight: 1.45 }}>
             <RichText text={m.text} />
@@ -250,7 +252,7 @@ function Bubble({ m, links }: { m: BubbleVM; links: Record<string, string> }) {
 }
 
 /** A message's photo, video, voice note or file, as Messenger shows it. */
-function Media({ m, links }: { m: BubbleVM; links: Record<string, string> }) {
+function Media({ m, links, onFix }: { m: BubbleVM; links: Record<string, string>; onFix?: (fix: Fix) => void }) {
   const [gone, setGone] = useState(false)
   const media = m.media!
   const link = media.path ? links[media.path] : media.url ?? undefined
@@ -265,7 +267,7 @@ function Media({ m, links }: { m: BubbleVM; links: Record<string, string> }) {
     return <a href={link} target="_blank" rel="noopener noreferrer"><img src={link} alt={what} onError={() => setGone(true)} style={{ ...block, maxHeight: 320, objectFit: 'cover' }} /></a>
   }
   if (media.kind === 'video') return <video src={link} controls playsInline preload="metadata" onError={() => setGone(true)} style={{ ...block, maxHeight: 320 }} />
-  if (media.kind === 'audio') return <span style={{ display: 'block', marginBottom: m.text ? 4 : 0 }}><VoiceNote src={link} palette={m.mine ? VOICE_OURS : VOICE_THEIRS} onError={() => setGone(true)} /><VoiceWords voice={m.voice} /></span>
+  if (media.kind === 'audio') return <span style={{ display: 'block', marginBottom: m.text ? 4 : 0 }}><VoiceNote src={link} palette={m.mine ? VOICE_OURS : VOICE_THEIRS} onError={() => setGone(true)} /><VoiceWords voice={m.voice} onFix={onFix} /></span>
   return (
     <a href={link} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', fontSize: 14, color: lv('fg'), textDecoration: 'none' }}>
       <Ic name="file" size={18} />

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => '/leads' }))
@@ -9,7 +9,7 @@ vi.mock('@/lib/supabase/client', () => ({
   },
 }))
 vi.mock('@/lib/leads/actions', () => Object.fromEntries([
-  'assignLead', 'blockLead', 'draftLeadReply', 'forwardMessage', 'giveToAi', 'readAdChats', 'readRuleOf', 'leadAgents', 'leadMediaLinks', 'markUnread', 'readMoreChats',
+  'assignLead', 'blockLead', 'correctVoice', 'draftLeadReply', 'forwardMessage', 'giveToAi', 'readAdChats', 'readRuleOf', 'leadAgents', 'leadMediaLinks', 'markUnread', 'readMoreChats',
   'reactToMessage', 'readThread', 'replyToLead', 'replyToMessage', 'sendLeadMedia', 'setDraftOutcome', 'startOver', 'saveLeadCard', 'setContactOutlet', 'leadTemplates', 'sendLeadTemplate',
 ].map(k => [k, vi.fn(async () => ({ ok: true, data: k === 'replyToLead' ? { id: 1, notSent: null } : null }))])))
 
@@ -17,7 +17,7 @@ const visits = vi.hoisted(() => ({ readShowrooms: vi.fn(), bookVisit: vi.fn(), c
 vi.mock('@/lib/bookings/actions', () => visits)
 
 import { leadSample } from '@/components/lead-app/sample'
-import { readThread, replyToLead } from '@/lib/leads/actions'
+import { correctVoice, readThread, replyToLead } from '@/lib/leads/actions'
 import { officeTime } from '@/lib/office-time'
 import { openAcrossRelease, pass } from '@/test/new-version'
 import InboxView from './InboxView'
@@ -79,7 +79,26 @@ it('writes what a voice note says under it, the customer’s and ours, a doubtfu
     <InboxView config={config} contacts={contacts} initialThread={{ ...threads[open.id], messages: [note(901, 'in', 'a ⟦two⟧ seater'), note(902, 'out', 'come on Saturday')] }} canReply canEdit csName="Kai Yee" aiBrands={[]}
       aiConnected={false} info={null} labels={labels} outlets={outlets} />)
   expect([...container.querySelectorAll('audio')].map(a => a.closest('span')!.parentElement!.textContent)).toEqual([expect.stringContaining('a two? seater'), expect.stringContaining('come on Saturday')])
-  expect(screen.getByTitle('Not heard for sure').textContent).toBe('two?')
+  expect(screen.getByTitle(/^Not heard for sure/).textContent).toBe('two?')
+})
+// The same day, the user: "for the 虚线, i want can right click then put correction".
+it('a doubtful word is put right from its right button, and the chat read again; not by whoever may only look', async () => {
+  const { config, contacts, labels, outlets, threads } = leadSample('2026-11-27'), open = contacts[0]
+  const note = { ...threads[open.id].messages[0], id: 901, direction: 'in' as const, body: '[Voice message]', mediaPath: null, mediaMime: 'video/mp4', mediaUrl: 'https://video.xx.fbcdn.net/901.mp4', voice: { label: 'ok', words: 'a ⟦two⟧ seater' } }
+  const draw = (canEdit: boolean) => render(<InboxView config={config} contacts={contacts} initialThread={{ ...threads[open.id], messages: [note] }} canReply canEdit={canEdit} csName="Kai Yee" aiBrands={[]} aiConnected={false} info={null} labels={labels} outlets={outlets} />)
+  const looks = draw(false)
+  fireEvent.contextMenu(screen.getByTitle(/^Not heard for sure/))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  looks.unmount()
+  draw(true)
+  await act(async () => undefined)
+  vi.mocked(readThread).mockClear()
+  fireEvent.contextMenu(screen.getByTitle(/^Not heard for sure/))
+  fireEvent.change(screen.getByRole('textbox', { name: 'What is said' }), { target: { value: 'three' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+  expect(correctVoice).toHaveBeenCalledWith(901, 'a ⟦two⟧ seater', 'a three seater', '')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(readThread).toHaveBeenCalledWith(open.id)
 })
 
 // 2027-01-02, the owner: "Customer Service 可以直接约、改、取消" — what the customer is told waits in the reply box; nobody is written to by a booking.

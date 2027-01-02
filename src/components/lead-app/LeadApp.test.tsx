@@ -12,7 +12,7 @@ vi.mock('@/lib/supabase/client', () => ({
 }))
 // The live bundle's own Server Actions are never reached: every test hands in its own.
 vi.mock('@/lib/leads/actions', () => Object.fromEntries(
-  ['readThread', 'replyToLead', 'sendLeadMedia', 'leadMediaLinks', 'markUnread', 'readMoreChats', 'saveLeadCard', 'setContactOutlet', 'handLeadToGroup', 'readPhoneInsight', 'quickReplyUsed'].map(k => [k, vi.fn()])))
+  ['readThread', 'replyToLead', 'sendLeadMedia', 'leadMediaLinks', 'markUnread', 'readMoreChats', 'saveLeadCard', 'setContactOutlet', 'handLeadToGroup', 'correctVoice', 'readPhoneInsight', 'quickReplyUsed'].map(k => [k, vi.fn()])))
 vi.mock('@/lib/leads/clipboard', () => ({ copyText: mocks.copy }))
 vi.mock('@/components/layout/view-as-actions', () => ({ setViewAs: vi.fn() }))
 vi.mock('@/components/layout/ViewAsPersonPicker', () => ({ default: () => null }))
@@ -54,6 +54,7 @@ function fakeActions(threads: Record<string, LeadThread>) {
     saveLeadCard: vi.fn(() => ok(null)),
     setContactOutlet: vi.fn(() => ok(null)),
     handLeadToGroup: vi.fn(() => ok(null)),
+    correctVoice: vi.fn((_id: number, _was: string, now: string) => ok({ label: 'ok', words: now })),
     upload: vi.fn(async () => null),
     readInsight: vi.fn((period: PhonePeriod) => ok(pagesSample().insight[period])),
   } satisfies LeadAppActions
@@ -120,6 +121,28 @@ describe('a chat', () => {
     expect(bubbles).toHaveLength(4)
     expect(bubbles[3]).toContain('Sabtu ni boleh datang tengok?')
     expect(bubbles[1]).toContain('Sent by Welcome template ·')
+  })
+  // 2027-01-02, the user: "for the 虚线, i want can right click then put correction"; on a phone, held.
+  it('a doubtful word of a voice note held opens a sheet to put it right; the chat is read again', async () => {
+    const data = leadSample('2026-11-27'), chat = data.threads.nh
+    const thread = { ...chat, messages: [{ ...chat.messages[0], id: 901, body: '[Voice message]', mediaPath: null, mediaMime: 'video/mp4', mediaUrl: 'https://video.xx.fbcdn.net/901.mp4', voice: { label: 'ok', words: 'a ⟦two⟧ seater' } }] }
+    const actions = fakeActions({ ...data.threads, nh: thread })
+    setup({ actions })
+    await openChat('Nurul Huda')
+    const word = screen.getByTitle(/^Not heard for sure/)
+    document.elementFromPoint = () => word
+    vi.useFakeTimers()
+    fireEvent.touchStart(word, { touches: [{ clientX: 5, clientY: 5 }] })
+    act(() => { vi.advanceTimersByTime(600) })
+    vi.useRealTimers()
+    const sheet = within(screen.getByRole('dialog', { name: 'Put it right' }))
+    fireEvent.change(sheet.getByRole('textbox', { name: 'What is said' }), { target: { value: 'three' } })
+    actions.readThread.mockClear()
+    fireEvent.click(sheet.getByRole('button', { name: 'Save' }))
+    await flush()
+    expect(actions.correctVoice).toHaveBeenCalledWith(901, 'a ⟦two⟧ seater', 'a three seater', '')
+    expect(actions.readThread.mock.calls).toEqual([['nh']])
+    expect(screen.queryByRole('dialog', { name: 'Put it right' })).toBeNull()
   })
   it('sends the reply on Enter; an empty box asks to hold the mic', async () => {
     const { actions } = setup()
