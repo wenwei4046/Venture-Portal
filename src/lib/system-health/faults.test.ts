@@ -15,7 +15,12 @@ type Context = Parameters<Instrumentation.onRequestError>[2]
 const page = (over: Partial<Context> = {}): Context => ({ routerKind: 'App Router', routePath: '/(portal)/hr-costing/payroll/[period]/page', routeType: 'render', renderSource: 'react-server-components', revalidateReason: undefined, ...over })
 const action = page({ routeType: 'action', renderSource: 'react-server-components-payload' })
 let onRequestError: Instrumentation.onRequestError
-const broke = (error: unknown, context = page(), method = 'GET') => onRequestError(error, { path: '/hr-costing/payroll/2026-12?who=mr-tan', method, headers: { cookie: 'the-session' } }, context)
+let clock = 0
+/** Each a few minutes after the last: the same again within a second is the same. */
+const broke = (error: unknown, context = page(), method = 'GET') => {
+  vi.setSystemTime(clock += 4 * 60_000)
+  return onRequestError(error, { path: '/hr-costing/payroll/2026-12?who=mr-tan', method, headers: { cookie: 'the-session' } }, context)
+}
 const told = () => m.fetch.mock.calls.map(([, init]) => JSON.parse((init as { body: string }).body) as Record<string, unknown>)
 const codes = async (errors: readonly unknown[], context?: Context) => {
   m.fetch.mockClear()
@@ -24,6 +29,8 @@ const codes = async (errors: readonly unknown[], context?: Context) => {
 }
 
 beforeEach(async () => {
+  clock = Date.parse('2027-01-05T07:00:00Z')
+  vi.useFakeTimers({ now: clock, toFake: ['Date'] })
   m.after.mockReset()
   m.fetch.mockReset().mockImplementation(async () => new Response(null, { status: 204 }))
   vi.stubGlobal('fetch', m.fetch)
@@ -75,7 +82,10 @@ describe('what the server could not finish', () => {
       new Error('Could not find the function public.x in the schema cache'), new Error('column staff.nric does not exist'), new Error('permission denied for table x'),
       new Error('new row violates row-level security policy for table "x"'), new Error('duplicate key value violates unique constraint "x"'), new Error('invalid input syntax for type uuid: "x"'), new RangeError('x'),
       Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } }),
-    ])).toEqual(['42703', 'timeout', 'unreachable', 'timeout', 'database', 'database', 'database', 'database', 'database', 'database', 'RangeError', 'ECONNRESET'])
+      // PostgREST's own, as the portal hands them on: they pass by themselves, and are no question the database refused.
+      new Error('Could not query the database for the schema cache. Retrying.'), new Error('Database connection error. Retrying the connection.'), new Error('terminating connection due to administrator command'),
+      new Error('remaining connection slots are reserved for roles with the SUPERUSER attribute'), new Error('Timed out acquiring connection from connection pool.'),
+    ])).toEqual(['42703', 'timeout', 'unreachable', 'timeout', 'database', 'database', 'database', 'database', 'database', 'database', 'RangeError', 'ECONNRESET', 'unreachable', 'unreachable', 'unreachable', 'unreachable', 'timeout'])
   })
 
   // 1,116 places throw to tell whoever pressed that they may not, or what is missing.
@@ -101,30 +111,80 @@ describe('what the server could not finish', () => {
     expect(m.fetch).not.toHaveBeenCalled()
   })
 
-  it('the server stays up until it is said; and outside a request Next waits for it itself', async () => {
-    await broke(new TypeError('x'))
-    expect(m.after).toHaveBeenCalledWith(expect.any(Promise))
-    m.after.mockImplementation(() => { throw new Error('`after` was called outside a request scope') })
-    let answer = (_: Response) => undefined as void
-    m.fetch.mockImplementation(() => new Promise<Response>(go => { answer = go }))
-    let over = false
-    const said = Promise.resolve(broke(new TypeError('x'))).then(() => { over = true })
-    await vi.waitFor(() => expect(m.fetch).toHaveBeenCalledTimes(2))
-    expect(over).toBe(false)
-    answer(new Response(null, { status: 204 }))
-    await said
+  it('a form nobody of ours sent is no fault: whoever scans the web posts such to any address', async () => {
+    await broke(new TypeError('Failed to parse body as FormData.'), page({ renderSource: undefined }), 'POST')
+    expect(told()).toEqual([])
   })
 
-  it('thirty an hour from one server, and then no more', async () => {
-    vi.useFakeTimers({ now: Date.parse('2027-01-05T07:00:00Z'), toFake: ['Date'] })
-    for (let i = 0; i < 40; i++) await broke(new TypeError('x'))
-    expect(m.fetch).toHaveBeenCalledTimes(30)
-    vi.setSystemTime(Date.parse('2027-01-05T07:59:59Z'))
-    await broke(new TypeError('x'))
-    expect(m.fetch).toHaveBeenCalledTimes(30)
-    vi.setSystemTime(Date.parse('2027-01-05T08:00:00Z'))
-    await broke(new TypeError('x'))
-    expect(m.fetch).toHaveBeenCalledTimes(31)
+  describe('the server stays up until it is said, and nobody waits for it', () => {
+    /** A watch that does not answer yet. Is the page, or the 500, held up by it? */
+    const held = async () => {
+      let answer = (_: Response) => undefined as void
+      m.fetch.mockImplementation(() => new Promise<Response>(go => { answer = go }))
+      let over = false
+      const said = Promise.resolve(broke(new TypeError('x'))).then(() => { over = true })
+      await vi.waitFor(() => expect(m.fetch).toHaveBeenCalled())
+      await new Promise(go => setTimeout(go, 20))
+      const waited = !over
+      answer(new Response(null, { status: 204 }))
+      await said
+      return waited
+    }
+    const PLATFORM = Symbol.for('@next/request-context')
+    afterEach(() => { delete (globalThis as Record<symbol, unknown>)[PLATFORM] })
+
+    it('by `after`, where Next has the request still', async () => {
+      expect(await held()).toBe(false)
+      expect(m.after).toHaveBeenCalledWith(expect.any(Promise))
+    })
+    // A route that threw is no request of Next's any more, and its 500 had waited two seconds for a watch that did not answer.
+    it('by Vercel’s own, where it has not', async () => {
+      m.after.mockImplementation(() => { throw new Error('`after` was called outside a request scope') })
+      const waitUntil = vi.fn()
+      Object.assign(globalThis, { [PLATFORM]: { get: () => ({ waitUntil }) } })
+      expect(await held()).toBe(false)
+      expect(waitUntil).toHaveBeenCalledWith(expect.any(Promise))
+    })
+    it('and off Vercel it is waited for, or it would never be said', async () => {
+      m.after.mockImplementation(() => { throw new Error('`after` was called outside a request scope') })
+      expect(await held()).toBe(true)
+    })
+  })
+
+  describe('how much one server says', () => {
+    const NOW = Date.parse('2027-01-05T09:00:00Z')
+    const at = async (seconds: number, error: unknown = new TypeError('x'), context = page()) => {
+      vi.setSystemTime(NOW + seconds * 1000)
+      await onRequestError(error, { path: '/', method: 'GET', headers: {} }, context)
+    }
+    it('five parts of a page that wait for the same broken answer broke once', async () => {
+      for (const s of [0, 0, 0.1, 0.5, 0.999]) await at(s)
+      expect(told()).toHaveLength(1)
+      await at(1)
+      expect(told()).toHaveLength(2)
+    })
+    it('of one of them three in ten minutes, so that the others are heard too', async () => {
+      for (let s = 0; s < 600; s += 2) await at(s, new TypeError('x'), page({ routePath: '/api/x/route', routeType: 'route' }))
+      await at(600 - 1)
+      expect(told().map(t => t.name)).toEqual(['/api/x', '/api/x', '/api/x', 'Payroll · /hr-costing/payroll/[period]'])
+      await at(600, new TypeError('x'), page({ routePath: '/api/x/route', routeType: 'route' }))
+      expect(told()).toHaveLength(5)
+    })
+    it('and forty of all: a version that breaks everywhere does not drown the watch', async () => {
+      for (let i = 0; i < 60; i++) await at(i, new TypeError('x'), page({ routePath: `/p${i}/page` }))
+      expect(told()).toHaveLength(40)
+    })
+  })
+
+  // Its 500 is its own, and nothing was thrown: with the ingest broken, every message was turned away and nobody heard.
+  it('a webhook that answers 500 by itself is heard, and its answer is what it was', async () => {
+    const { heard } = await import('./faults')
+    const route = vi.fn(async (status: number) => Response.json({ ok: status < 400 }, { status }))
+    const POST = heard('/api/messenger/v1/webhook', route)
+    for (const status of [200, 401, 500]) expect((await POST(status)).status).toBe(status)
+    expect(route.mock.calls).toEqual([[200], [401], [500]])
+    await vi.waitFor(() => expect(told()).toEqual([{ kind: 'route', name: '/api/messenger/v1/webhook', code: 'answered-500', digest: null, build: 'd6799699c' }]))
+    for (const file of ['messenger', 'whatsapp']) expect(readFileSync(resolve(process.cwd(), `src/app/api/${file}/v1/webhook/route.ts`), 'utf8')).toContain(`export const POST = heard('/api/${file}/v1/webhook', receive)`)
   })
 
   // The watch takes a part that is missing for no report at all.

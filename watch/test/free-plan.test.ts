@@ -107,14 +107,15 @@ it('a day of the jobs’ reports does too, with a year of what went wrong behind
   console.log(`worst report: ${worst.read} rows read, ${worst.written} written; a day of them: ${worst.read * DAILY} / ${worst.written * DAILY}; read for a page: ${page}`)
 })
 
-// Twenty servers, and a version that breaks on every page for a whole day: each says thirty an hour (src/lib/system-health/faults.ts).
+// Twenty servers, and a version that breaks on every page for a whole day: each says forty in ten minutes (src/lib/system-health/faults.ts).
 it('what breaks does too, were it everything', async () => {
   const w = await makeWorld()
   const { sum, db } = counted(w.env.DB)
   const env = { ...w.env, DB: db }
   const fault = () => new Request('https://watch.example/feed/faults', { method: 'POST', body: JSON.stringify({ kind: 'page', name: '/x', code: 'TypeError', digest: null, build: null }) })
-  // Two months of sixty an hour behind it.
-  await w.env.DB.prepare(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 60 * 24 * 60) INSERT INTO faults (at, kind, name, code) SELECT ?1 - (86400 - i) * 60000, 'page', '/x', 'TypeError' FROM n`).bind(w.now).run()
+  // One of them has broken all day long for two months.
+  await w.env.DB.prepare(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 60 * 144) INSERT INTO faults (slot, kind, name, code, first_at, last_at, times)
+    SELECT ?1 / 600000 - i, 'page', '/x', 'TypeError', ?1 - i * 600000, ?1 - i * 600000 + 540000, 9 FROM n`).bind(w.now).run()
   const worst = { read: 0, written: 0 }
   for (let i = 0; i < 4; i++) {
     const was = { ...sum }
@@ -122,13 +123,14 @@ it('what breaks does too, were it everything', async () => {
     worst.read = Math.max(worst.read, sum.read - was.read)
     worst.written = Math.max(worst.written, sum.written - was.written)
   }
-  const DAILY = 20 * 30 * 24
+  const DAILY = 20 * 40 * 144
   expect(worst.read * DAILY).toBeLessThan(5_000_000 / 2)
-  // Sixty of them an hour are kept.
-  expect(worst.written * 60 * 24).toBeLessThan(100_000 / 10)
+  // The account is on Workers Paid (2027-01-02): a day of it writes more than the free plan's hundred thousand, and nothing stops.
+  expect(worst.written * DAILY).toBeLessThan(1_000_000)
   const before = sum.read
   await readFaults(db, w.now)
   const page = sum.read - before
-  expect(page * 74).toBeLessThan(5_000_000 / 10)
-  console.log(`worst fault: ${worst.read} rows read, ${worst.written} written; a day of everything: ${worst.read * DAILY}; read for a page: ${page}`)
+  // Read by Claude once an hour, and when somebody opens the page.
+  expect(page * 74).toBeLessThan(5_000_000 / 4)
+  console.log(`worst fault: ${worst.read} rows read, ${worst.written} written; a day of everything: ${worst.read * DAILY} / ${worst.written * DAILY}; read for a page: ${page}`)
 }, 30_000)

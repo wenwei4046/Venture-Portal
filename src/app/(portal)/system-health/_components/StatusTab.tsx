@@ -1,7 +1,7 @@
 import { Chip, GridEmpty, GridHead, GridRow, GridTable, SectHead, type ChipTone } from '@/components/hrv/kit'
 import { connectionRows, type ConnectionState } from '@/lib/system-health/connection-words'
 import { jobRows, pace, took, type JobState } from '@/lib/system-health/job-words'
-import { loadRow } from '@/lib/system-health/load-words'
+import { loadRow, type LoadState } from '@/lib/system-health/load-words'
 import { pageRows, type PageState } from '@/lib/system-health/page-words'
 import { PLACES, type Reading } from '@/lib/system-health/reading'
 import { NAME, stamp } from '@/lib/system-health/words'
@@ -24,7 +24,7 @@ const IS: Readonly<Record<ConnectionState, [string, ChipTone]>> = {
 
 const PAGES = 'minmax(260px, 1.6fr) minmax(120px, .6fr) minmax(300px, 2fr)'
 const OPENS: Readonly<Record<PageState, [string, ChipTone]>> = { well: ['Well', 'ledger'], slow: ['Slow', 'alert'], crashed: ['Breaks', 'danger'], unknown: ['Not known', 'plain'] }
-const LOAD: Readonly<Record<'easy' | 'busy' | 'unknown', [string, ChipTone]>> = { easy: ['At ease', 'ledger'], busy: ['Too busy', 'alert'], unknown: ['Unknown', 'plain'] }
+const LOAD: Readonly<Record<LoadState, [string, ChipTone]>> = { easy: ['At ease', 'ledger'], high: ['High', 'alert'], busy: ['Too busy', 'alert'], unknown: ['Unknown', 'plain'] }
 
 /**
  * Every part of Venture the watch asks, and the watch itself: how each is now. An old reading, a watch that has stopped, or none says so of

@@ -82,7 +82,8 @@ describe('the portal and the watch stand apart', () => {
     expect(text).not.toMatch(/'use server'|adminClient|door'|WATCH_|\bfetch\(|\.(insert|update|upsert|delete|rpc)\(/)
   }, 30_000)
   it('what broke is told where Next hands it over, and nowhere else: the database is not asked, for it may be what broke', () => {
-    expect(naming(/system-health\/faults'/)).toEqual(['src/instrumentation.ts'])
+    // And by Meta's two webhooks, which answer 500 by themselves.
+    expect(naming(/system-health\/faults'/)).toEqual(['src/app/api/messenger/v1/webhook/route.ts', 'src/app/api/whatsapp/v1/webhook/route.ts', 'src/instrumentation.ts'])
     const text = read('src/lib/system-health/faults.ts')
     expect(text).toMatch(/^import 'server-only'$/m)
     expect(text).not.toMatch(/'use server'|adminClient|createClient|supabase\/|door'|WATCH_|\bfetch\(|\.(path|headers|stack)\b/)

@@ -1,45 +1,74 @@
 import { navigationTimes, subscribeSkeletons, visibleSkeletons } from './nav-progress'
-import { logPageView } from './page-view'
+
+/**
+ * How long somebody waited for a page (2027-01-02: System Health, which page is slow): from the press — or, of the first page of a window,
+ * from its address being asked for — until nothing of it is on its way and it is drawn. It goes with the row the NEXT page writes of its
+ * opening (`lib/page-view.ts`): a page's own row is written as it is opened, before anybody can know how long it takes, and must not wait.
+ */
+export interface PageTime {
+  path: string
+  ms: number
+  first: boolean
+}
 
 /** Nobody waits longer: a computer that slept in between would say an hour. */
 const MOST = 60_000
 /** Left after this long and still not there, it was as slow as that at the least. */
 const GAVE_UP = 3_000
-/** What the last page was counted from: a press, or the window's own beginning. The address may change again without either. */
+/** In the tab, so that it is there after the F5 a slow page gets. */
+const KEPT = 'vp-page-time'
+/** What the last page was counted from. The address may change again without a press. */
 let counted: number | null = null
-/** Whether the window was opened with this page. Signed in, one goes on to another without a press, and it did not take as long as the typing. */
-function openedWith(pathname: string): boolean {
-  const [entry] = performance.getEntriesByType('navigation')
-  return entry !== undefined && new URL(entry.name).pathname === pathname.split('?')[0]
-}
+
+const pathOf = (address: string) => new URL(address, window.location.origin).pathname
 
 /**
- * Writes that somebody opened a page, and how long it took (2027-01-02: System Health, which page is slow): from the press — or, of the first
- * page of a window, from its address being asked for — until nothing of it is on its way (RouteSkeleton). One row, as before, only a moment
- * later. What nobody looked at says no time. Returns what to call once the page is left.
+ * When the wait for this page began: 0, as the window was opened with it, or the press that led to it. Null where nobody waited: a sign-in
+ * and a save go on to another page by themselves, and what was typed before that was no waiting.
  */
-export function logPageOpened(pathname: string): () => void {
-  const { startedAt } = navigationTimes()
-  const began = startedAt ?? (openedWith(pathname) ? 0 : null)
-  if (began === null || began === counted || document.visibilityState !== 'visible') {
-    logPageView(pathname)
-    return () => undefined
+function beganFor(path: string): number | null {
+  const { startedAt, startedFor } = navigationTimes()
+  if (startedAt !== null) return startedFor !== null && pathOf(startedFor) === path ? startedAt : null
+  const [opened] = performance.getEntriesByType('navigation')
+  return opened && pathOf(opened.name) === path ? 0 : null
+}
+
+/** What was waited for last, once. */
+export function takePageTime(): PageTime | null {
+  try {
+    const said = window.sessionStorage.getItem(KEPT)
+    window.sessionStorage.removeItem(KEPT)
+    return said ? (JSON.parse(said) as PageTime) : null
+  } catch {
+    return null
   }
+}
+
+/** Begins to wait for a page that is being opened. Returns what to call once it is left. */
+export function timePage(pathname: string): () => void {
+  const began = beganFor(pathOf(pathname))
+  if (began === null || began === counted || document.visibilityState !== 'visible') return () => undefined
   counted = began
   const since = () => performance.now() - began
   let open = true
-  const say = (ms: number | null) => {
+  const over = (ms: number) => {
     if (!open) return
     open = false
     stop()
-    document.removeEventListener('visibilitychange', away)
-    logPageView(pathname, ms === null || ms > MOST ? null : { ms: Math.round(ms), first: startedAt === null })
+    document.removeEventListener('visibilitychange', leave)
+    document.removeEventListener('DOMContentLoaded', look)
+    try {
+      if (ms <= MOST) window.sessionStorage.setItem(KEPT, JSON.stringify({ path: pathname, ms: Math.round(ms), first: began === 0 } satisfies PageTime))
+    } catch {
+      // A browser that keeps nothing: then nothing is known of this one.
+    }
   }
-  const away = () => say(null)
-  // Drawn, and not only there: a frame later.
-  const look = () => { requestAnimationFrame(() => { if (visibleSkeletons() === 0) say(since()) }) }
+  const leave = () => over(since() >= GAVE_UP ? since() : Infinity)
+  // The first page of a window comes as one long document, and React never sees the skeletons in it: it is there once that has ended.
+  const look = () => { requestAnimationFrame(() => { if (visibleSkeletons() === 0 && document.readyState !== 'loading') over(since()) }) }
   const stop = subscribeSkeletons(look)
-  document.addEventListener('visibilitychange', away)
+  document.addEventListener('visibilitychange', leave)
+  document.addEventListener('DOMContentLoaded', look)
   look()
-  return () => say(since() >= GAVE_UP ? since() : null)
+  return leave
 }

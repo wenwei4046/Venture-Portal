@@ -28,7 +28,7 @@ const WELL: readonly string[] = ['ok', 'skipped', 'mended']
 // ── A report ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Many times what the longest takes. */
-const MOST = 8_000
+const MOST = 20_000
 const KEY = /^[a-z][a-z0-9-]{0,39}$/
 /** An error's own name, and never its words: they carry the database's, and customers'. */
 export const CODE = /^[\w-]{1,40}$/
@@ -52,6 +52,8 @@ interface Report {
   ring: Record<string, string>
   /** Those that failed by silence alone, and how many hours of it are too many. */
   quiet: Record<string, number>
+  /** What it leaves out is not gone from the job: nothing is known of it (a page nobody opened), and it is as it was. */
+  same: boolean
   /** Every job there is, and its pace in minutes. */
   every: Record<string, number>
 }
@@ -71,14 +73,14 @@ export const someWords = (v: unknown): v is string => typeof v === 'string' && /
 function readReport(text: string, now: number): Report | null {
   if (text.length > MOST) return null
   try {
-    const { job, began, ms, steps, once = [], every, names = {}, notes = {}, ring = {}, quiet = {} } = JSON.parse(text) as Record<string, unknown>
+    const { job, began, ms, steps, once = [], every, names = {}, notes = {}, ring = {}, quiet = {}, same = false } = JSON.parse(text) as Record<string, unknown>
     // Its clock is Vercel's: a minute ahead of this one is no lie, an hour is.
     if (typeof job !== 'string' || !whole(began, now - 60 * MINUTE, now + MINUTE) || !whole(ms, 0, 60 * MINUTE)) return null
-    if (!named(steps, 60, (one): one is string => typeof one === 'string' && CODE.test(one))) return null
+    if (typeof same !== 'boolean' || !named(steps, 200, (one): one is string => typeof one === 'string' && CODE.test(one))) return null
     if (!Array.isArray(once) || !once.every((one): one is string => typeof one === 'string' && Object.hasOwn(steps, one))) return null
     if (!named(every, 40, (one): one is number => whole(one, 1, 7 * 1440)) || !Object.hasOwn(every, job)) return null
     if (!ofSteps(names, steps, someWords) || !ofSteps(notes, steps, someWords) || !ofSteps(ring, steps, someWords) || !ofSteps(quiet, steps, (one): one is number => whole(one, 1, 7 * 24))) return null
-    return { job, began, ms, steps, once, every, names, notes, ring, quiet }
+    return { job, began, ms, steps, once, every, names, notes, ring, quiet, same }
   } catch {
     return null
   }
@@ -243,8 +245,10 @@ export async function takeReport(request: Request, env: Env, now: number): Promi
       else if (f.times >= (once ? 1 : enough(every))) open(step, f.since, now, null, f.times, how)
     }
   }
-  // A step the job no longer has.
-  for (const t of mine) if (t.step !== null && !Object.hasOwn(said.steps, t.step)) drop(t.id)
+  // A step the job no longer has; or one it says nothing of this time. That is as it was, and after a week of it nobody knows any more.
+  const gone = (step: string) => !said.same || !before[step] || said.began - before[step].last > 7 * DAY
+  for (const [step, so] of Object.entries(before)) if (!Object.hasOwn(said.steps, step) && !gone(step)) failing[step] = so
+  for (const t of mine) if (t.step !== null && !Object.hasOwn(said.steps, t.step) && gone(t.step)) drop(t.id)
 
   const links = Object.entries(said.names).map(([key, name]): Link => {
     const how = said.steps[key]!

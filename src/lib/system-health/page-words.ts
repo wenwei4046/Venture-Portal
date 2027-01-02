@@ -1,5 +1,5 @@
 import { officeTime } from '@/lib/office-time'
-import { CRASHES, EVERY_PAGE, LATEST, PAGES, SLOW_FIRST_MS, SLOW_MS } from './page-list'
+import { CRASHES, EVERY_PAGE, LATEST, LATEST_OF_ALL, PAGES, SLOW_FIRST_MS, SLOW_MS } from './page-list'
 import type { Said, Trouble } from './reading'
 import type { Fix } from './to-fix'
 import { stamp } from './words'
@@ -22,20 +22,30 @@ const MEANS = {
   },
   every: {
     title: 'slow', tone: 'alert', affects: 'Everybody. They wait.',
-    why: `More than half of the last ${5 * LATEST} openings, of all pages together, took over ${LIMIT}.`,
-    zh: `每一页都很慢：最近 ${5 * LATEST} 次打开，超过一半${LIMIT_ZH}`,
+    why: `More than half of the last ${LATEST_OF_ALL} openings, of all pages together, took over ${LIMIT}.`,
+    zh: `每一页都很慢：最近 ${LATEST_OF_ALL} 次打开，超过一半${LIMIT_ZH}`,
     read: '.claude/rules/portal-wide/speed.md',
     look: '每一页都慢，通常不是哪一页的问题。先查资料库忙不忙（pg_stat_activity、pg_stat_statements）、Vercel 和 Supabase 的 status、每一页都会问的 current_caller()。也看开始之前有什么刚上线。',
   },
   crashed: {
-    title: 'breaks in the browser', tone: 'danger', affects: 'Whoever opens it. They see that the page did not load.',
-    why: `It broke off ${CRASHES} times or more within a day, in people’s own browsers.`,
+    title: 'breaks in the browser', tone: 'danger', affects: 'Whoever opens it, or presses something on it. They see that the page did not load.',
+    why: `It broke ${CRASHES} times or more within a day, in people’s own browsers.`,
     zh: `有一页在浏览器里坏掉：一天里至少 ${CRASHES} 次，大家看到的是这一页没有打开`,
-    read: 'src/lib/use-page-crash.ts',
-    look: '自己查证原因：server 那边是好的，坏在浏览器里，Vercel 的 log 不会有。看这一页的 client component，开始之前有什么刚上线。用 Playwright 打开，看 console，先重现再改。',
+    read: 'src/lib/page-crash.ts',
+    look: '自己查证原因：坏在浏览器里，Vercel 的 log 多半没有。看这一页的 client component（打开时，和按下去之后），开始之前有什么刚上线。用 Playwright 打开，看 console，先重现再改。',
+  },
+  frame: {
+    title: 'breaks in the browser', tone: 'danger', affects: 'Everybody. They see that the page did not load, wherever they go.',
+    why: 'Many pages broke within a day, in people’s own browsers. Likely it is what stands around them all: a menu, a bar, a shell.',
+    zh: '很多页一起在浏览器里坏掉，大家看到的是这一页没有打开',
+    read: 'src/app/global-error.tsx',
+    look: '很多页一起坏，多半不是哪一页的问题，是每一页外面都有的（menu、bar、shell、layout）。查开始之前有什么刚上线。用 Playwright 打开几页，看 console，先重现再改。',
   },
 } as const
-const meansOf = ({ step, code }: { step: string | null; code: string | null }) => (code === 'crashed' ? MEANS.crashed : code !== 'slow' ? null : step === EVERY_PAGE ? MEANS.every : MEANS.slow)
+const meansOf = ({ step, code }: { step: string | null; code: string | null }) => {
+  const all = step === EVERY_PAGE
+  return code === 'crashed' ? (all ? MEANS.frame : MEANS.crashed) : code !== 'slow' ? null : all ? MEANS.every : MEANS.slow
+}
 
 const full = (at: number) => officeTime(at).format('D MMM YYYY HH:mm')
 const TO_DO = [{ words: 'Copy the prompt and paste it into the terminal', href: null }]
@@ -87,10 +97,10 @@ export type PageState = 'well' | 'slow' | 'crashed' | 'unknown'
 export function pageRows(said: Said | null, known: boolean, at: number): { key: string; name: string; state: PageState; note: string | null }[] {
   const job = said?.jobs.find(j => j.job === PAGES)
   const fresh = known && !!job?.came && job.late === null && at - job.came <= GOOD_FOR
-  const rows = (job?.links ?? []).flatMap(({ key, name, how, note }) => {
+  const rows = (job?.links ?? []).map(({ key, name, how, note }) => {
     const code = said!.troubles.find(t => t.job === PAGES && t.to === null && t.step === key)?.code ?? how
-    // Opened too seldom to say, and nothing was wrong with it before.
-    return code === 'skipped' ? [] : [{ key, name, note, state: (!fresh ? 'unknown' : code === 'slow' || code === 'crashed' ? code : 'well') as PageState }]
+    // `skipped`: too few openings with a time to say anything of all of them.
+    return { key, name, note, state: (!fresh || code === 'skipped' ? 'unknown' : code === 'slow' || code === 'crashed' ? code : 'well') as PageState }
   })
   const order = (r: { key: string; state: PageState }) => (r.key === EVERY_PAGE ? 0 : r.state === 'crashed' ? 1 : r.state === 'slow' ? 2 : 3)
   return rows.sort((a, b) => order(a) - order(b))

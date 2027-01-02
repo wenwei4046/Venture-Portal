@@ -50,7 +50,7 @@ const timed = (said: Said): Said => JSON.parse(JSON.stringify(said, function (th
 const opened = (minute: number, every = EVERY) => said('pages', minute, 700, {
   every, once: [], steps: { 'every-page': 'ok', 'hr-costing-payroll-period': 'slow', payments: 'ok' },
   names: { 'every-page': 'Every page', 'hr-costing-payroll-period': 'Payroll · /hr-costing/payroll/[period]', payments: 'Payments · /payments' },
-  notes: { 'every-page': 'half within 0.8 s · nine in ten within 2.1 s · 1,704 opened in 24 hours', 'hr-costing-payroll-period': 'half within 4.2 s · nine in ten within 9.8 s · 31 opened in 24 hours' },
+  notes: { 'every-page': 'usually 0.8 s · 1 in 10 over 2.1 s · opened 1,704 times in 24 hours', 'hr-costing-payroll-period': 'usually 4.2 s · 1 in 10 over 9.8 s · opened 31 times in 24 hours' },
 })
 /** Its server could not finish something, so many minutes after T0. */
 async function broke(minute: number, more: object) {
@@ -65,7 +65,7 @@ describe('what the portal’s page is told', () => {
   // The same file is what the page's own test reads (src/lib/system-health/reading.test.ts): neither half changes alone.
   it('is the sample both halves are held to: one that is over, and one that goes on', async () => {
     w.env.WATCH_LOAD_KEY = 'the-key-of-the-load'
-    for (const minute of [-3000, -2990, -2975]) await broke(minute, { kind: 'route', name: '/t/[code]/f/[key]', code: 'timeout' })
+    for (const minute of [-3000, -2985, -2975]) await broke(minute, { kind: 'route', name: '/t/[code]/f/[key]', code: 'timeout' })
     await looked(-43, {}, {}, { connections: 60, pages: 60 })
     await opened(-42, { connections: 60, pages: 60 })
     await w.accepted(await makePhone())
@@ -82,7 +82,7 @@ describe('what the portal’s page is told', () => {
     await w.minutes(10)
     w.answers.load = busy({ used: 70 })
     await w.minutes(4)
-    for (const minute of [17, 18, 20]) await broke(minute, { kind: 'page', name: 'Payments · /payments/[id]', code: 'TypeError', digest: '2718281828', build: 'd6799699c' })
+    for (const minute of [-40, -36, -28]) await broke(minute, { kind: 'page', name: 'Payments · /payments/[id]', code: 'TypeError', digest: '2718281828', build: 'd6799699c' })
     // Venture's own jobs meanwhile: one that failed for a while, one that still does, one that failed once, and three that are well.
     for (const minute of [11, 16, 21]) await ran('push', minute, 2100, { send: 'PGRST003' })
     await ran('push', 26, 400)

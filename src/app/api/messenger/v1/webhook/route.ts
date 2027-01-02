@@ -18,6 +18,7 @@ import { leadPageEvents } from '@/lib/leads/page-events'
 import { fillHistory, keepMore } from '@/lib/leads/meta-sync'
 import { eachAlone, metaMid } from '@/lib/leads/more-files'
 import { keepAndHear } from '@/lib/leads/voice/hear'
+import { heard } from '@/lib/system-health/faults'
 
 /**
  * /api/messenger/v1/webhook — the Callback URL for our Facebook Pages'
@@ -73,7 +74,9 @@ export async function GET(request: Request) {
   return new Response(outcome.challenge, { status: 200, headers: { 'Content-Type': 'text/plain' } })
 }
 
-export async function POST(request: Request) {
+export const POST = heard('/api/messenger/v1/webhook', receive)
+
+async function receive(request: Request): Promise<Response> {
   const appSecret = process.env.META_APP_SECRET
   if (!appSecret) return NextResponse.json({ error: 'messenger webhook not configured' }, { status: 503 })
 

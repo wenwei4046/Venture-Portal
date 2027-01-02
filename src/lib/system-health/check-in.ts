@@ -48,6 +48,8 @@ export interface Report {
   notes?: Record<string, string>
   ring?: Record<string, string>
   quiet?: Record<string, number>
+  /** What it leaves out is not gone: it is as it was. */
+  same?: true
 }
 
 export const hand = (said: Report): Promise<void> => send('jobs', { ...said, every: EVERY })

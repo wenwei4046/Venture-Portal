@@ -11,10 +11,14 @@ const KINDS = {
   action: { title: 'a button on it fails', tone: 'alert', affects: 'Whoever presses it. What they did may not be saved.', zh: '有一个按钮出错', press: '在这一页按会保存的按钮' },
 } as const
 
+/** Meta's two webhooks: what those refuse is a customer's message. */
+const MESSAGES = /^\/api\/(messenger|whatsapp)\//
+
 /** What the code says for anybody. The code itself stands below it. */
 const CODES: readonly (readonly [RegExp, string])[] = [
   [/^(timeout|57014)$/, 'what it asked did not answer in time'],
   [/^(unreachable|E[A-Z_]+|UND_ERR_\w+|08\w{3}|PGRST00\d)$/, 'what it asked could not be reached'],
+  [/^answered-/, 'it answered with an error'],
   [/^(database|PGRST\w+|\d\w{4})$/, 'the database did not take the question'],
   [/^(Type|Range|Reference|Syntax)Error$/, 'its own code broke'],
 ]
@@ -24,10 +28,11 @@ const often = (f: Fault) => `At least ${f.times} times: ${CODES.find(([code]) =>
 
 /** The pages that do not open before what fails on them; the longest first. */
 export const faultFixes = ({ faults }: Said, at: number, today: number): Fix[] => faults.filter(f => f.to === null).sort((a, b) => a.from - b.from).map((f): Fix => {
-  const { title, tone, affects, zh, press } = KINDS[f.kind]
+  const { title, zh, press, ...kind } = KINDS[f.kind]
+  const { tone, affects } = MESSAGES.test(f.name) ? { tone: 'danger' as const, affects: 'Customers. What they write does not come in. Meta sends it again, for a while only.' } : kind
   return {
-    key: `fault-${f.id}`, title: `${f.name}: ${title}`, chip: `Since ${stamp(f.from, today)}`, tone, since: f.from, affects,
-    why: [`${often(f)}. The last was at ${stamp(f.last, today)}.`],
+    key: `fault-${f.id}`, title: `${f.name}: ${title}`, chip: `Last at ${stamp(f.last, today)}`, tone, since: f.from, affects,
+    why: [`${often(f)}.`],
     press: [{ words: 'Copy the prompt and paste it into the terminal', href: null }],
     evidence: [{ what: 'Error', words: [f.code, ...(f.digest ? [`reference ${f.digest}`] : []), ...(f.build ? [`first in version ${f.build}`] : [])].join(' · ') }],
     prompt: [
@@ -35,7 +40,7 @@ export const faultFixes = ({ faults }: Said, at: number, today: number): Fix[] =
       '',
       `哪里：${f.name}`,
       `第一次：${time(f.from)}（马来西亚时间）；最后一次：${time(f.last)}；至少 ${f.times} 次`,
-      `到 ${time(at)} 为止，过去一天里还有发生。先查现在好了没有。`,
+      `现在是 ${time(at)}。可能已经有人修了：先查现在好了没有。`,
       '',
       '证据（Venture 的 server 自己报的）：',
       `- 错误：${f.code}`,

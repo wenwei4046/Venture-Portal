@@ -78,9 +78,9 @@ describe('the door of /feed/jobs', () => {
       over({ steps: undefined }), over({ steps: {} }), over({ steps: ['ok'] }), over({ steps: { 'Send now': 'ok' } }), over({ steps: { send: null } }),
       // An error's words, which a code never is.
       over({ steps: { send: 'duplicate key value violates "customers_phone_key"' } }), over({ steps: { send: 'a@b.com' } }), over({ steps: { send: '' } }), over({ steps: { send: 'x'.repeat(41) } }),
-      over({ steps: Object.fromEntries(Array.from({ length: 61 }, (_, i) => [`s${i}`, 'ok'])) }),
+      over({ steps: Object.fromEntries(Array.from({ length: 201 }, (_, i) => [`s${i}`, 'ok'])) }),
       over({ every: undefined }), over({ every: {} }), over({ every: { push: 0 } }), over({ every: { push: 5.5 } }), over({ every: { push: 5, '<b>': 5 } }),
-      over({ words: 'x'.repeat(8000) }), over({ once: 'send' }), over({ once: ['another'] }), over({ once: [7] }),
+      over({ words: 'x'.repeat(20_000) }), over({ once: 'send' }), over({ once: ['another'] }), over({ once: [7] }),
     ]
     for (const body of none) expect(await hand(body), JSON.stringify(body)).toBe(400)
     expect(await everythingKept(w.env.DB)).toBe(before)

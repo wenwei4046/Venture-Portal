@@ -84,19 +84,22 @@ export interface Trouble {
 }
 /** How hard the database worked. */
 export interface Load {
+  /** Connections held, of as many as it takes. */
   used: number
-  /** As many connections as it takes. */
   most: number
-  /** How long the longest read had taken. */
+  /** Questions being answered, of as many at once as the portal and the apps can have. */
+  busy: number
+  pool: number
+  /** How long the longest of them had taken. */
   slowMs: number
 }
-/** Too much for too long. `to` null: it goes on. `share`: how full the fuller of its two sets of connections was, in a hundred. */
+/** Too much for too long. `to` null: it goes on. */
 export interface Strain {
   id: number
   from: number
   to: number | null
   why: ('full' | 'slow')[]
-  worst: Load & { share: number }
+  worst: Load
   prompt: string
 }
 /** What the server could not finish, again and again. `to` null: it goes on. */
@@ -125,8 +128,8 @@ export interface Said {
   problems: Problem[]
   jobs: JobNow[]
   troubles: Trouble[]
-  /** Null: the watch does not say. `now` null: it has no look of the last minutes. */
-  load: { now: (Load & { at: number }) | null; strains: Strain[] } | null
+  /** Null: the watch does not say. `now` null: it has no look of the last minutes; `high`: that one was too much, and may be a moment's. */
+  load: { now: (Load & { at: number; high: boolean }) | null; strains: Strain[] } | null
   faults: Fault[]
 }
 
@@ -208,15 +211,15 @@ const trouble = (v: unknown): Trouble => {
 
 const worked = (v: unknown): Load => {
   const l = its(v)
-  return { used: num(l.used), most: num(l.most), slowMs: num(l.slowMs) }
+  return { used: num(l.used), most: num(l.most), busy: num(l.busy), pool: num(l.pool), slowMs: num(l.slowMs) }
 }
 const strain = (v: unknown): Strain => {
   const s = its(v)
-  return { id: num(s.id), from: num(s.from), to: or(num)(s.to), why: list(among(['full', 'slow'] as const))(s.why), worst: { ...worked(s.worst), share: num(its(s.worst).share) }, prompt: text(s.prompt) }
+  return { id: num(s.id), from: num(s.from), to: or(num)(s.to), why: list(among(['full', 'slow'] as const))(s.why), worst: worked(s.worst), prompt: text(s.prompt) }
 }
 const load = (v: unknown): NonNullable<Said['load']> => {
   const l = its(v)
-  return { now: l.now === null ? null : { ...worked(l.now), at: num(its(l.now).at) }, strains: list(strain)(l.strains) }
+  return { now: l.now === null ? null : { ...worked(l.now), at: num(its(l.now).at), high: yes(its(l.now).high) }, strains: list(strain)(l.strains) }
 }
 
 const fault = (v: unknown): Fault => {

@@ -15,11 +15,11 @@ describe('what the server could not finish', () => {
   it('is said with its name, since when, how often and the last time, and what the error was called; the prompt by commit and number', () => {
     const [fix] = faultFixes(said, at, at)
     expect(fix).toMatchObject({
-      title: 'Payments · /payments/[id]: does not open', chip: 'Since 11:00', tone: 'danger', why: ['At least 3 times: its own code broke. The last was at 11:03.'],
+      title: 'Payments · /payments/[id]: does not open', chip: 'Last at 10:15', tone: 'danger', since: said.faults[0].from, why: ['At least 3 times: its own code broke.'],
       affects: 'Whoever opens it. They see that the page did not load.', evidence: [{ what: 'Error', words: 'TypeError · reference 2718281828 · first in version d6799699c' }],
     })
     for (const words of [
-      'Venture 有一页打不开\n\n哪里：Payments · /payments/[id]\n第一次：1 Jan 2027 11:00（马来西亚时间）；最后一次：1 Jan 2027 11:03；至少 3 次\n到 1 Jan 2027 11:18 为止',
+      'Venture 有一页打不开\n\n哪里：Payments · /payments/[id]\n第一次：1 Jan 2027 10:03（马来西亚时间）；最后一次：1 Jan 2027 10:15；至少 3 次\n现在是 1 Jan 2027 11:18。可能已经有人修了',
       '- 错误：TypeError\n- Reference（Vercel log 里的 digest）：2718281828\n- 第一次发生时的版本：commit d6799699c', '先重现（打开这一页），再改', '先停下来问我',
     ]) expect(fix.prompt).toContain(words)
   })
@@ -30,6 +30,15 @@ describe('what the server could not finish', () => {
     expect(route.prompt).toMatch(/^Venture 有一个地址出错/)
     expect(route.prompt).not.toMatch(/Reference|commit|digest|null/)
     expect([action.title, action.affects]).toEqual(['Payments · /payments/[id]: a button on it fails', 'Whoever presses it. What they did may not be saved.'])
+  })
+
+  // What the two webhooks turn away is a customer's message.
+  it('where customers’ messages come in, it is theirs, and red', () => {
+    for (const name of ['/api/messenger/v1/webhook', '/api/whatsapp/v1/webhook']) {
+      expect(fixes(fault({ kind: 'route', name, code: 'answered-500' }))[0]).toMatchObject({
+        title: `${name}: fails`, tone: 'danger', affects: 'Customers. What they write does not come in. Meta sends it again, for a while only.', why: ['At least 3 times: it answered with an error.'],
+      })
+    }
   })
 
   it.each([

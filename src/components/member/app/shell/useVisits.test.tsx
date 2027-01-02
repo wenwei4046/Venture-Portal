@@ -18,6 +18,7 @@ const setVisibility = (state: "hidden" | "visible") => {
 beforeEach(() => {
   logPageView.mockReset();
   vi.spyOn(performance, "getEntriesByType").mockReturnValue([]);
+  window.sessionStorage.clear();
   vi.useFakeTimers();
 });
 afterEach(() => {
@@ -25,17 +26,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** The first visit is written once the app is drawn, with how long that took (lib/page-time.ts). */
-const drawn = () => act(() => { vi.advanceTimersByTime(50); });
-
 describe("useVisits", () => {
   it("writes a visit when the app opens, and one for every page it moves to", () => {
     const { rerender } = renderHook(({ path }) => useVisits(path, true), { initialProps: { path: "/member" } });
-    expect(logPageView).toHaveBeenCalledWith("/member");
+    expect(logPageView).toHaveBeenCalledWith("/member", null);
     rerender({ path: "/member" });
     expect(logPageView).toHaveBeenCalledTimes(1);
     rerender({ path: "/member?page=quote" });
-    expect(logPageView).toHaveBeenLastCalledWith("/member?page=quote");
+    expect(logPageView).toHaveBeenLastCalledWith("/member?page=quote", null);
     expect(logPageView).toHaveBeenCalledTimes(2);
     rerender({ path: "/member" });
     expect(logPageView).toHaveBeenCalledTimes(3);
@@ -46,12 +44,19 @@ describe("useVisits", () => {
     expect(logPageView).toHaveBeenCalledTimes(1);
   });
 
-  it("the app's own opening is written once it is drawn, with how long that took", () => {
-    vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name: "https://portal.example/member?page=quote" } as PerformanceEntry]);
-    renderHook(() => useVisits("/member?page=quote", true));
-    expect(logPageView).not.toHaveBeenCalled();
-    drawn();
-    expect(logPageView.mock.calls).toEqual([["/member?page=quote", { ms: expect.any(Number), first: true }]]);
+  it("says with a visit how long the app took to open before it, and with the one after a while away", () => {
+    vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name: `${window.location.origin}/member` } as PerformanceEntry]);
+    const { rerender } = renderHook(({ path }) => useVisits(path, true), { initialProps: { path: "/member" } });
+    act(() => { vi.advanceTimersByTime(50); });
+    rerender({ path: "/member?page=quote" });
+    expect(logPageView.mock.calls).toEqual([["/member", null], ["/member?page=quote", { path: "/member", ms: expect.any(Number), first: true }]]);
+    window.sessionStorage.setItem("vp-page-time", JSON.stringify({ path: "/member", ms: 5000, first: true }));
+    act(() => {
+      setVisibility("hidden");
+      vi.advanceTimersByTime(VISIT_AGAIN_MS);
+      setVisibility("visible");
+    });
+    expect(logPageView).toHaveBeenLastCalledWith("/member?page=quote", { path: "/member", ms: 5000, first: true });
   });
 
   it("writes nothing while off — the preview's demo and fixtures", () => {
@@ -77,7 +82,7 @@ describe("useVisits", () => {
       vi.advanceTimersByTime(VISIT_AGAIN_MS);
       setVisibility("visible");
     });
-    expect(logPageView).toHaveBeenCalledWith("/member?page=account&view=memos");
+    expect(logPageView).toHaveBeenCalledWith("/member?page=account&view=memos", null);
     expect(logPageView).toHaveBeenCalledTimes(1);
   });
 
@@ -87,7 +92,7 @@ describe("useVisits", () => {
     window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: false }));
     expect(logPageView).not.toHaveBeenCalled();
     window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
-    expect(logPageView).toHaveBeenCalledWith("/member?page=arena");
+    expect(logPageView).toHaveBeenCalledWith("/member?page=arena", null);
   });
 
   it("back out of the page cache after a long time away: one visit, though both events come", () => {

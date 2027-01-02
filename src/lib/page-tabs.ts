@@ -280,16 +280,16 @@ export const OPEN_PAGES: ReadonlySet<string> = new Set([
   '/team/roles',
 ])
 
-const ROUTES = Object.keys(PAGE_TABS) as PageRoute[]
-const SPLIT = new Map(ROUTES.map(r => [r, r.split('/').filter(Boolean)]))
+const split = (route: string) => route.split('/').filter(Boolean)
+const TABBED = Object.keys(PAGE_TABS).map(split)
+const EVERY = [...TABBED, ...[...OPEN_PAGES].map(split)]
 
-/** The registry's route for a path (`/fund-in/9f2c…/edit` → `/fund-in/[id]/edit`), the most specific one; null when none. */
-export function routeOf(pathname: string): PageRoute | null {
-  const parts = pathname.split('?')[0].split('/').filter(Boolean)
-  let best: PageRoute | null = null
+/** The route among these a path is of (`/fund-in/9f2c…/edit` → `/fund-in/[id]/edit`), the most specific one; null when none. */
+function match(pathname: string, routes: readonly string[][]): string | null {
+  const parts = split(pathname.split('?')[0])
+  let best: string[] | null = null
   let bestScore = -1
-  for (const route of ROUTES) {
-    const segs = SPLIT.get(route)!
+  for (const segs of routes) {
     if (segs.length !== parts.length) continue
     let score = 0
     let ok = true
@@ -298,10 +298,15 @@ export function routeOf(pathname: string): PageRoute | null {
       if (segs[i] !== parts[i]) { ok = false; break }
       score++
     }
-    if (ok && score > bestScore) { best = route; bestScore = score }
+    if (ok && score > bestScore) { best = segs; bestScore = score }
   }
-  return best
+  return best && `/${best.join('/')}`
 }
+
+/** The registry's route for a path. */
+export const routeOf = (pathname: string): PageRoute | null => match(pathname, TABBED) as PageRoute | null
+/** The same of every page of the portal, those that ask no tab among them (System Health counts them all). */
+export const pageOf = (pathname: string): string | null => match(pathname, EVERY)
 
 /** Does someone with these tabs open this page? An account with no tabs worked out (a value built before 8b) is not asked. */
 export function opensPage(tabs: readonly string[] | undefined, route: PageRoute): boolean {

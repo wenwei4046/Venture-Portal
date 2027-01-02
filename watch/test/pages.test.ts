@@ -23,10 +23,10 @@ const hand = async (body: object, now: number) => {
   vi.spyOn(Date, 'now').mockReturnValue(now)
   return (await knock(w, '/feed/jobs', await token(), { method: 'POST', body: JSON.stringify({ every: { pages: 60 }, ...body }) })).status
 }
-/** So many minutes after T0: what is not named is well. */
-const count = async (minute: number, how: Record<string, string> = {}, once: string[] = []) => {
-  const steps = { 'every-page': 'ok', payments: 'ok', ...how }
-  expect(await hand({ job: 'pages', began: at(minute), ms: 300, steps, once, names: Object.fromEntries(Object.keys(steps).map((key) => [key, `Name of ${key}`])), notes: { payments: `${minute} s` } }, at(minute) + 300)).toBe(204)
+/** So many minutes after T0: what is not named is well, and what is `null` was not opened. */
+const count = async (minute: number, how: Record<string, string | null> = {}, once: string[] = []) => {
+  const steps = Object.fromEntries(Object.entries({ 'every-page': 'ok', payments: 'ok', ...how }).filter(([, one]) => one !== null))
+  expect(await hand({ job: 'pages', began: at(minute), ms: 300, same: true, steps, once, names: Object.fromEntries(Object.keys(steps).map((key) => [key, `Name of ${key}`])), notes: 'payments' in steps ? { payments: `${minute} s` } : {} }, at(minute) + 300)).toBe(204)
 }
 interface Said {
   jobs: { job: string; links: { key: string; how: string; note: string | null }[] }[]
@@ -43,19 +43,49 @@ describe('the pages', () => {
     expect(await hand(report, report.began + 300)).toBe(204)
     const { jobs, troubles } = await told((report.began - T0) / MIN + 1)
     const names: Record<string, string> = report.names, steps: Record<string, string> = report.steps, notes: Record<string, string> = report.notes
+    // One that is well and not among the slowest is told without a name: it is no row, and ends what was wrong with it.
     expect(jobs[0]!.links).toEqual(Object.keys(names).map((key) => ({ key, name: names[key], how: steps[key], note: notes[key], well: steps[key] === 'ok' ? report.began : null })))
     // What breaks is one at once. What is slow must be so an hour later too.
     expect(troubles.map((t) => [t.step, t.code])).toEqual([['marketing-calendar', 'crashed']])
   })
 
-  it('slow twice in a row is a problem, until it is well; opened too seldom to say, it stays as it was', async () => {
+  it('slow twice in a row is a problem, until it is well; not opened, it stays as it was, and so does the count', async () => {
     await count(0, { payments: 'slow' })
     expect((await told(1)).troubles).toEqual([])
-    await count(60, { payments: 'slow' })
-    await count(120, { payments: 'skipped' })
-    expect((await told(121)).troubles).toMatchObject([{ step: 'payments', from: at(0), to: null, times: 2, code: 'slow', rang: false }])
-    await count(180)
-    expect((await told(181)).troubles).toMatchObject([{ to: at(180) }])
+    await count(60, { payments: null })
+    await count(120, { payments: 'slow' })
+    await count(180, { payments: null })
+    expect((await told(181)).troubles).toMatchObject([{ step: 'payments', from: at(0), to: null, times: 2, code: 'slow', rang: false }])
+    await count(240)
+    expect((await told(241)).troubles).toMatchObject([{ to: at(240) }])
+    await count(300, { payments: null })
+    expect((await told(301)).troubles).toHaveLength(1)
+  })
+
+  // Nobody opened it at the weekend: its card was gone, History said that it was over, and on Monday it was a new one.
+  it('over a weekend nobody opened it, and it is the same problem still; after a week nobody knows any more', async () => {
+    const HOUR = 60, DAY = 24 * HOUR
+    await count(0, { payments: 'slow' })
+    await count(HOUR, { payments: 'slow' })
+    // Counted once a day here, and not once an hour: that it came late is another trouble, and has no step.
+    const its = async (minute: number) => (await told(minute)).troubles.filter((t) => t.step === 'payments')
+    for (let day = 1; day <= 7; day++) await count(day * DAY, { payments: null })
+    expect(await its(7 * DAY + 1)).toMatchObject([{ from: at(0), to: null }])
+    await count(8 * DAY, { payments: null })
+    expect(await its(8 * DAY + 1)).toMatchObject([{ from: at(0), to: at(8 * DAY) + 300 }])
+  })
+
+  it('of any other job a step that is left out is gone', async () => {
+    const steps = (names: string[]) => Object.fromEntries(names.map((name) => [name, 'timeout']))
+    await hand({ job: 'hourly', began: at(0), ms: 300, steps: steps(['a', 'b']), once: ['a', 'b'], every: { hourly: 60 } }, at(0) + 300)
+    await hand({ job: 'hourly', began: at(60), ms: 300, steps: steps(['a']), once: ['a'], every: { hourly: 60 } }, at(60) + 300)
+    expect((await told(61)).troubles.map((t) => [t.step, t.to === null])).toEqual([['a', true], ['b', false]])
+  })
+
+  it('two hundred of them in one report, and no more', async () => {
+    const steps = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`page-${i}`, 'ok']))
+    const all = (n: number, more: object = {}) => hand({ job: 'pages', began: at(0), ms: 300, same: true, steps: steps(n), names: {}, ...more }, at(0) + 300)
+    expect([await all(201), await all(200, { same: 'yes' }), await all(200)]).toEqual([400, 400, 204])
   })
 
   it('what is measured is the last count’s, and is words of one line', async () => {

@@ -1,165 +1,179 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const logPageView = vi.hoisted(() => vi.fn())
-vi.mock('./page-view', () => ({ logPageView }))
-
-// System Health › which page is slow: one row for each opening, as before, and with it how long it took — where somebody saw it come.
+// System Health › which page is slow: how long somebody waited for a page, kept for the row the next one writes. Each rule here was seen in
+// a real browser first (2027-01-02, an independent read of it): what a skeleton in a streamed page is to React, and what a save goes on to.
 let clock: number
 let frames: (() => void)[]
 let nav: typeof import('./nav-progress')
-let logPageOpened: typeof import('./page-time').logPageOpened
+let time: typeof import('./page-time')
 const frame = () => { const now = frames; frames = []; now.forEach(f => f()) }
-const openedWith = (path: string) => vi.spyOn(performance, 'getEntriesByType').mockImplementation(type => (type === 'navigation' ? [{ name: `https://portal.example${path}` } as PerformanceEntry] : []))
 const look = (state: 'visible' | 'hidden') => {
   Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
   document.dispatchEvent(new Event('visibilitychange'))
 }
+const coming = (state: 'loading' | 'interactive' | 'complete') => Object.defineProperty(document, 'readyState', { value: state, configurable: true })
+const openedWith = (path: string) => vi.spyOn(performance, 'getEntriesByType').mockImplementation(type => (type === 'navigation' ? [{ name: `${window.location.origin}${path}` } as PerformanceEntry] : []))
+const press = (url: string) => nav.navigationStarted({ url, how: 'push' })
 
 beforeEach(async () => {
-  logPageView.mockReset()
   clock = 0
   frames = []
+  window.sessionStorage.clear()
   vi.spyOn(performance, 'now').mockImplementation(() => clock)
   vi.stubGlobal('requestAnimationFrame', (f: () => void) => frames.push(f))
   openedWith('/fund-in')
   look('visible')
+  coming('complete')
   vi.resetModules()
   nav = await import('./nav-progress')
-  ;({ logPageOpened } = await import('./page-time'))
+  time = await import('./page-time')
 })
 
 describe('how long a page took to open', () => {
-  it('from the press until nothing of it is on its way, and it is drawn', () => {
+  it('from the press until nothing of it is on its way, and it is drawn; told once', () => {
     clock = 1000
-    nav.navigationStarted()
+    press('/payments?status=paid')
     clock = 1100
     nav.skeletonShown()
-    logPageOpened('/fund-in')
+    time.timePage('/payments')
     frame()
-    expect(logPageView).not.toHaveBeenCalled()
+    expect(time.takePageTime()).toBeNull()
     clock = 2400
     nav.skeletonHidden()
     clock = 2416
     frame()
-    expect(logPageView.mock.calls).toEqual([['/fund-in', { ms: 1416, first: false }]])
-  })
-
-  it('the first page of a window from its address being asked for', () => {
-    clock = 2345.6
-    logPageOpened('/fund-in')
-    frame()
-    expect(logPageView.mock.calls).toEqual([['/fund-in', { ms: 2346, first: true }]])
-  })
-
-  it('the Revenue app’s too, whatever is asked of it', () => {
-    openedWith('/member?page=quote')
-    clock = 1800
-    logPageOpened('/member?page=quote')
-    frame()
-    expect(logPageView.mock.calls).toEqual([['/member?page=quote', { ms: 1800, first: true }]])
-  })
-
-  // The portal's sign-in is an action that goes on to the Overview: forty seconds of typing were its "first page".
-  it('a page a sign-in goes on to was not waited for since the window opened, nor one the first page is come back to', () => {
-    openedWith('/login')
-    clock = 40_000
-    logPageOpened('/dashboard')
-    openedWith('/dashboard')
-    frame()
-    expect(logPageView.mock.calls).toEqual([['/dashboard']])
-  })
-  it('the window’s own first page is that once', () => {
-    clock = 900
-    logPageOpened('/fund-in')
-    frame()
-    clock = 30_000
-    logPageOpened('/fund-in')
-    frame()
-    expect(logPageView.mock.calls).toEqual([['/fund-in', { ms: 900, first: true }], ['/fund-in']])
+    expect(time.takePageTime()).toEqual({ path: '/payments', ms: 1416, first: false })
+    expect(time.takePageTime()).toBeNull()
   })
 
   it('a second skeleton in the same opening is waited for too', () => {
-    nav.navigationStarted()
+    clock = 10
+    press('/payments')
     nav.skeletonShown()
-    logPageOpened('/fund-in')
+    time.timePage('/payments')
     nav.skeletonHidden()
     nav.skeletonShown()
     frame()
-    expect(logPageView).not.toHaveBeenCalled()
-    clock = 900
+    expect(time.takePageTime()).toBeNull()
+    clock = 910
     nav.skeletonHidden()
     frame()
-    expect(logPageView.mock.calls).toEqual([['/fund-in', { ms: 900, first: false }]])
+    expect(time.takePageTime()).toMatchObject({ ms: 900 })
   })
 
-  it('is written once, whatever comes after', () => {
+  // Nine seconds of a page were written as 131 ms: React takes over the frame while the rest still comes, and never sees its skeletons.
+  it('the first page of a window from its address being asked for until the whole of it has come', () => {
+    coming('loading')
+    clock = 130
+    time.timePage('/fund-in')
+    frame()
+    expect(time.takePageTime()).toBeNull()
+    clock = 9100
+    coming('interactive')
+    document.dispatchEvent(new Event('DOMContentLoaded'))
+    frame()
+    expect(time.takePageTime()).toEqual({ path: '/fund-in', ms: 9100, first: true })
+  })
+  it('the Revenue app’s too, whatever is asked of it', () => {
+    openedWith('/member?page=quote')
+    clock = 1800
+    time.timePage('/member?page=quote')
+    frame()
+    expect(time.takePageTime()).toEqual({ path: '/member?page=quote', ms: 1800, first: true })
+  })
+
+  it('is settled once, and nothing of it stays behind', () => {
     const on = vi.spyOn(document, 'addEventListener'), off = vi.spyOn(document, 'removeEventListener')
-    const leave = logPageOpened('/fund-in')
+    clock = 50
+    const leave = time.timePage('/fund-in')
     frame()
-    // And nothing of it stays behind, however many pages a day.
     expect(off.mock.calls).toEqual(on.mock.calls)
+    clock = 9000
     leave()
     look('hidden')
     nav.skeletonShown()
     nav.skeletonHidden()
     frame()
-    expect(logPageView).toHaveBeenCalledTimes(1)
+    expect(time.takePageTime()).toMatchObject({ ms: 50 })
   })
+})
 
-  it('left before it was there says no time; left after three seconds it took as long as that at the least', () => {
-    const open = (ms: number) => {
-      clock = 0
-      nav.navigationStarted()
-      nav.skeletonShown()
-      // Each press is another.
-      const leave = logPageOpened('/fund-in')
-      clock = ms
-      leave()
-      nav.skeletonHidden()
-      frame()
-    }
-    open(2999)
-    clock = 5
-    nav.navigationStarted()
-    nav.skeletonShown()
-    const leave = logPageOpened('/fund-out')
-    clock = 3005
-    leave()
-    expect(logPageView.mock.calls).toEqual([['/fund-in', null], ['/fund-out', { ms: 3000, first: false }]])
-  })
-
-  it('what nobody looked at says no time, and is written at once: opened in another tab, or left for one', () => {
-    look('hidden')
-    logPageOpened('/fund-in')
-    expect(logPageView.mock.calls).toEqual([['/fund-in']])
-    look('visible')
-    clock = 1
-    nav.navigationStarted()
-    logPageOpened('/fund-out')
-    look('hidden')
-    expect(logPageView).toHaveBeenLastCalledWith('/fund-out', null)
-    look('visible')
+describe('who was not waiting says no time', () => {
+  // The portal's sign-in is an action that goes on to the Overview: forty seconds of typing were its "first page".
+  it('a page a sign-in goes on to', () => {
+    openedWith('/login')
+    clock = 40_000
+    time.timePage('/dashboard')
     frame()
-    expect(logPageView).toHaveBeenCalledTimes(2)
+    expect(time.takePageTime()).toBeNull()
   })
 
-  it('an address that changes without a press is not counted from the last one', () => {
+  // A filter pressed, twelve seconds of a form, Save: the page it goes on to had taken twelve seconds.
+  it('a page a save goes on to, whatever was pressed before', () => {
     clock = 100
-    nav.navigationStarted()
-    logPageOpened('/fund-in')
+    press('/payments/new?mode=loan_repayment')
+    clock = 12_243
+    time.timePage('/fund-out/3f0e8a52')
     frame()
-    clock = 50_000
-    logPageOpened('/fund-in/edit')
-    expect(logPageView).toHaveBeenLastCalledWith('/fund-in/edit')
+    expect(time.takePageTime()).toBeNull()
+    nav.navigationStarted()
+    time.timePage('/fund-out/3f0e8a52')
+    frame()
+    expect(time.takePageTime()).toBeNull()
   })
 
-  it('over a minute is a computer that slept', () => {
-    nav.navigationStarted()
+  it('an address that changes again without a press', () => {
+    clock = 100
+    press('/payments')
+    time.timePage('/payments')
+    frame()
+    time.takePageTime()
+    clock = 50_000
+    time.timePage('/payments')
+    frame()
+    expect(time.takePageTime()).toBeNull()
+  })
+
+  it('a tab nobody looks at', () => {
+    look('hidden')
+    time.timePage('/fund-in')
+    look('visible')
+    frame()
+    expect(time.takePageTime()).toBeNull()
+  })
+
+  it('a computer that slept', () => {
+    clock = 1
+    press('/payments')
     nav.skeletonShown()
-    logPageOpened('/fund-in')
-    clock = 60_001
+    time.timePage('/payments')
+    clock = 60_002
     nav.skeletonHidden()
     frame()
-    expect(logPageView.mock.calls).toEqual([['/fund-in', null]])
+    expect(time.takePageTime()).toBeNull()
   })
+})
+
+describe('left before it was there', () => {
+  const wait = (ms: number, gone: (leave: () => void) => void) => {
+    clock = 10
+    press('/payments')
+    nav.skeletonShown()
+    const leave = time.timePage('/payments')
+    clock = 10 + ms
+    gone(leave)
+    return time.takePageTime()
+  }
+  it('within three seconds says nothing', () => expect(wait(2999, leave => leave())).toBeNull())
+  it('after three it took as long as that at the least: for another page,', () => expect(wait(3000, leave => leave())).toEqual({ path: '/payments', ms: 3000, first: false }))
+  // The browser hides the page it reloads; what was waited for is there for the next one to tell.
+  it('and by the F5 a slow page gets', () => expect(wait(4200, () => look('hidden'))).toEqual({ path: '/payments', ms: 4200, first: false }))
+})
+
+it('a browser that keeps nothing says nothing, and nothing breaks', () => {
+  const none = vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => { throw new DOMException('no', 'SecurityError') })
+  time.timePage('/fund-in')
+  expect(() => frame()).not.toThrow()
+  expect(time.takePageTime()).toBeNull()
+  none.mockRestore()
 })

@@ -48,8 +48,10 @@ const LOST = 15
 /** As the minutes of runs (store.ts › tidy). */
 const KEPT = 14 * 24 * 60
 
+/** As many as the portal and the apps can have between them. */
+export const poolOf = (l: Load) => Math.max(POOL, l.api - 1)
 /** Of the connections the portal and the apps can have, how many are answering; or of all the database takes, whichever is nearer its end. */
-export const share = (l: Load) => Math.max(l.used / l.most, l.busy / Math.max(POOL, l.api - 1))
+export const share = (l: Load) => Math.max(l.used / l.most, l.busy / poolOf(l))
 export const wrong = (l: Load): Why[] => WHYS.filter((why) => (why === 'full' ? share(l) >= FULL : l.slow_ms > SLOW))
 
 /** The six numbers, or null: no key yet, or no answer. That it does not answer at all is check.ts's to say. */

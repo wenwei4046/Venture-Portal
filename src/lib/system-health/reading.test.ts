@@ -69,6 +69,8 @@ describe('what the watch says, read', () => {
       s => { (s.jobs as Json[])[0].wrong = 'none' },
       s => { (s.jobs.find(j => j.job === 'pages')!.links as Json[])[0].note = 'two\nlines' },
       s => { ((s as Json).load as Json).now = {} },
+      s => { delete (((s as Json).load as Json).now as Json).high },
+      s => { delete ((((s as Json).load as Json).strains as Json[])[0].worst as Json).pool },
       s => { (((s as Json).load as Json).strains as Json[])[0].why = ['tired'] },
       s => { delete (((s as Json).load as Json).strains as Json[])[0].prompt },
       s => { (s as Json).faults = {} },

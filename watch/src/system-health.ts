@@ -2,7 +2,7 @@ import { causesOf, causeWordsEn, newBuildBefore } from './cause'
 import type { Env } from './env'
 import { readFaults } from './faults'
 import { readJobs } from './jobs'
-import { loadPrompt, readLoad, share, whysOf, type Load } from './load'
+import { loadPrompt, poolOf, readLoad, whysOf, wrong, type Load } from './load'
 import { PLACES } from './places'
 import { beside, type Part } from './problem'
 import { isQuiet, unasked } from './state'
@@ -20,20 +20,21 @@ const MOST = 50
 const MINUTE = 60_000
 
 const span = (p: Part) => ({ place: p.place, from: p.startedAt, to: p.endedAt })
-const loadOf = ({ used, most, slow_ms }: Load) => ({ used, most, slowMs: slow_ms })
+const loadOf = (l: Load) => ({ used: l.used, most: l.most, busy: l.busy, pool: poolOf(l), slowMs: l.slow_ms })
 
 export async function systemHealth(env: Env, now: number): Promise<Response> {
   const db = env.DB
+  const versions = readReleases(db)
   const [standings, looked, open, closed, phones, releases, { jobs, troubles }, load, faults] = await Promise.all([
     readStandings(db),
     readLastLook(db),
     readProblems(db, 'open'),
     readProblems(db, 'closed', MOST),
     db.prepare('SELECT count(*) AS n FROM phones WHERE gone_at IS NULL').first<number>('n'),
-    readReleases(db),
+    versions,
     readJobs(db, now),
     readLoad(db, now),
-    readFaults(db, now),
+    readFaults(db, now, versions),
   ])
   const all = [...open, ...closed]
   const quiet = isQuiet(looked, now)
@@ -64,14 +65,11 @@ export async function systemHealth(env: Env, now: number): Promise<Response> {
         prompt: promptOf(p, causes, now, looked ?? now, also),
       }
     }),
-    // How hard the database works (load.ts): its last look, while it is one, and the last times it was too much. `share`: of the connections
-    // it takes, or of those the portal has, whichever was nearer its end.
+    // How hard the database works (load.ts): its last look, while it is one, and whether that one was too much; and the last times it was so
+    // for too long. Two sets of connections: all it takes (`used` of `most`), and the portal's and the apps' own (`busy` of `pool`).
     load: {
-      now: load.last && { at: load.last.minute * MINUTE, ...loadOf(load.last) },
-      strains: load.strains.map((s) => {
-        const worst = JSON.parse(s.worst) as Load
-        return { id: s.id, from: s.started_at, to: s.ended_at, why: whysOf(s), worst: { ...loadOf(worst), share: Math.round(share(worst) * 100) }, prompt: loadPrompt(s, now) }
-      }),
+      now: load.last && { at: load.last.minute * MINUTE, ...loadOf(load.last), high: wrong(load.last).length > 0 },
+      strains: load.strains.map((s) => ({ id: s.id, from: s.started_at, to: s.ended_at, why: whysOf(s), worst: loadOf(JSON.parse(s.worst) as Load), prompt: loadPrompt(s, now) })),
     },
     // What its server could not finish, often enough to be a problem: the portal says what each means.
     faults: faults.map(({ known: _, ...f }) => f),

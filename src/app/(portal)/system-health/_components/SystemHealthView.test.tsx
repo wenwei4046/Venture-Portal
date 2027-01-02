@@ -23,7 +23,7 @@ const said = readSaid(SAMPLE, AT) as Said
 const WELL: Said = {
   ...said, problems: said.problems.slice(1), places: said.places.map(p => ({ ...p, now: 'up' })),
   jobs: said.jobs.map(j => ({ ...j, wrong: j.wrong === null ? null : 0, links: j.links.map(l => (l.how === 'slow' ? { ...l, how: 'ok' } : l)) })), troubles: said.troubles.filter(t => t.to !== null),
-  load: { ...said.load!, strains: said.load!.strains.filter(s => s.to !== null) }, faults: said.faults.filter(f => f.to !== null),
+  load: { now: { ...said.load!.now!, high: false }, strains: said.load!.strains.filter(s => s.to !== null) }, faults: said.faults.filter(f => f.to !== null),
 }
 const MIN = 60_000
 const PAGE = 'https://watch.example/status'
@@ -323,7 +323,7 @@ describe('the database’s load, the pages, and what broke', () => {
     tab(/Status/)
     expect(rows('Status')[3]).toBe('Database loadToo busy70 of 90 in use11:17')
     expect(rows('Pages')).toEqual([
-      'Every pageWellhalf within 0.8 s · nine in ten within 2.1 s · 1,704 opened in 24 hours', `${PAYROLL}Slowhalf within 4.2 s · nine in ten within 9.8 s · 31 opened in 24 hours`, 'Payments · /paymentsWell—',
+      'Every pageWellusually 0.8 s · 1 in 10 over 2.1 s · opened 1,704 times in 24 hours', `${PAYROLL}Slowusually 4.2 s · 1 in 10 over 9.8 s · opened 31 times in 24 hours`, 'Payments · /paymentsWell—',
     ])
   })
 
@@ -357,7 +357,7 @@ describe('the database’s load, the pages, and what broke', () => {
   it('History says when each was before, and for how long', () => {
     show(well({ troubles: [{ ...said.troubles.find(t => t.job === 'pages')!, to: AT - 18 * MIN }] }))
     tab(/History/)
-    expect(rows('Database too busy')).toEqual(['10:51Database6 minutesIts connections reached 90%. Its longest read took 4.2 seconds.'])
+    expect(rows('Database too busy')).toEqual(['10:51Database6 minutesIt was answering 27 of the 30 questions the portal can ask at once. Its longest read took 4.2 seconds.'])
     expect(rows('Broke on the server')).toEqual(['30 Dec 2026, 08:43/t/[code]/f/[key]25 minutesIt failed: At least 3 times: what it asked did not answer in time'])
     expect(rows('Pages slow, or broke in the browser')).toEqual([expect.stringMatching(/^10:01Payroll · \/hr-costing\/payroll\/\[period\]At least 59 minutesMore than half/)])
   })

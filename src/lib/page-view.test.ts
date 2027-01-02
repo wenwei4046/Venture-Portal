@@ -25,9 +25,9 @@ describe('logPageView', () => {
     })
   })
 
-  it('with how long it took, where that was seen; and that a page broke off, as a row of its own kind', () => {
-    logPageView('/fund-in', { ms: 1234, first: true })
-    expect(rpc).toHaveBeenLastCalledWith('log_data_access', { p_resource_type: 'page', p_resource_id: '/fund-in', p_action: 'view', p_metadata: { ms: 1234, first: true } })
+  it('with how long the page before it took, where that was seen; and that a page broke, as a row of its own kind', () => {
+    logPageView('/fund-in', { path: `/${'x'.repeat(400)}`, ms: 1234, first: true })
+    expect(rpc).toHaveBeenLastCalledWith('log_data_access', { p_resource_type: 'page', p_resource_id: '/fund-in', p_action: 'view', p_metadata: { before: { path: `/${'x'.repeat(299)}`, ms: 1234, first: true } } })
     logPageCrash('/fund-in', 'TypeError')
     expect(rpc).toHaveBeenLastCalledWith('log_data_access', { p_resource_type: 'page', p_resource_id: '/fund-in', p_action: 'crash', p_metadata: { error: 'TypeError' } })
   })
