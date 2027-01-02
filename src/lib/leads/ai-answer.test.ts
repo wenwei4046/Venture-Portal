@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const askModel = vi.fn()
 vi.mock('./ai-model', () => ({ AI_NOT_CONNECTED: 'not connected', askModel: (...a: unknown[]) => askModel(...a) }))
-vi.mock('./agent-read', () => ({ agentMore: async () => null, usedMemory: (used: Array<{ id: string }>) => used.filter(u => u.id.startsWith('mem-')).map(u => u.id.slice(4)) }))
+let agent: unknown = null
+vi.mock('./agent-read', () => ({ agentMore: async () => agent, usedMemory: (used: Array<{ id: string }>) => used.filter(u => u.id.startsWith('mem-')).map(u => u.id.slice(4)) }))
 const sendLeadOutbox = vi.fn(async () => 1)
 vi.mock('./messenger-outbox', () => ({ sendLeadOutbox: (...a: unknown[]) => sendLeadOutbox(...(a as [])) }))
 
@@ -29,6 +30,7 @@ function fakeClient(ctx: { error?: { message: string }; messages?: unknown[][] }
 }
 
 beforeEach(() => {
+  agent = null
   askModel.mockReset()
   sendLeadOutbox.mockClear()
 })
@@ -107,6 +109,18 @@ describe('a voice note the AI has to answer', () => {
     expect(await run(client)).toBe(1)
     expect(askModel.mock.calls[1][1]).toContain('only heard in a voice note')
     expect(calls.find(c => c[0] === 'lead_ai_answered')?.[1]).toMatchObject({ p_body: 'Your budget is RM3,000, is that right?' })
+  })
+  it('a card may have said the figure; the page’s own settings are no such source', async () => {
+    const more = { system: '- after 7 of your replies in one conversation', settings: { maxOn: false }, factsOff: false }
+    const chat = { messages: [[voice('ok', 'do you have 7 feet')]] }
+    agent = { ...more, cards: () => [{ id: 'k1', title: 'Sofa', body: 'Width 7 feet' }] }
+    says('Yes, the sofa is 7 feet wide.')
+    expect(await run(fakeClient({ messages: [...chat.messages] }).client)).toBe(1)
+    expect(askModel).toHaveBeenCalledTimes(1)
+    agent = { ...more, cards: () => [] }
+    says('Yes, 7 feet we have.', 'Is it 7 feet you are looking for?')
+    expect(await run(fakeClient({ messages: [...chat.messages] }).client)).toBe(1)
+    expect(askModel).toHaveBeenCalledTimes(3)
   })
   it('and a person takes over when it is stated again', async () => {
     says('RM3,000 is enough.', 'With RM3,000 you are fine.')

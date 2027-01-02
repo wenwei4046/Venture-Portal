@@ -38,10 +38,11 @@ export default function VoicePanel() {
   const again = () => { setBusy(true); void readVoices().then(r => take(r, false)) }
   const save = (change: VoiceChange, fields = false) => { setBusy(true); void saveVoices(change).then(r => take(r, fields)) }
   useEffect(() => { let gone = false; void readVoices().then(r => { if (!gone) take(r) }); return () => { gone = true } }, [])
+  // Each time the list is read: their links are an hour's.
   useEffect(() => {
-    const missing = (v?.latest ?? []).map(l => l.path).filter(p => !links[p])
-    if (missing.length) void leadMediaLinks(missing).then(r => { if (r.ok) setLinks(l => ({ ...l, ...r.data })) })
-  }, [v, links])
+    const paths = (v?.latest ?? []).map(l => l.path)
+    if (paths.length) void leadMediaLinks(paths).then(r => { if (r.ok) setLinks(r.data) })
+  }, [v])
 
   if (!v || !typed) return <><div className={s.mid}><div className={s.empty}>{error || 'Loading…'}</div></div><div className={s.side} /></>
   const day = amountOf(typed.day), month = amountOf(typed.month), rate = amountOf(typed.rate), refused = refusedWords(typed.words)

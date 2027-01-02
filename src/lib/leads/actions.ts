@@ -342,7 +342,7 @@ export async function forwardMessage(toContactId: string, m: { body: string; med
 
 /** Short-lived links (an hour) to the photos and files sent in a conversation, by their paths. */
 export async function leadMediaLinks(paths: string[]): Promise<LeadOutcome<Record<string, string>>> {
-  await requireActionOn(['/leads', '/leads/flows', '/leads/library', '/leads/rules', '/leads/info'], 'leads', 'view')
+  await requireActionOn(['/leads', '/leads/flows', '/leads/library', '/leads/rules', '/leads/info', '/leads/settings'], 'leads', 'view')
   // A chat's files, and a template's (chat/tpl/<uuid>/<name>, mig 20261102120000).
   const wanted = [...new Set(paths)].filter(p => /^chat\/(tpl\/)?[0-9a-f-]{36}\/[^/]{1,200}$/.test(p)).slice(0, 100)
   if (!wanted.length) return { ok: true, data: {} }

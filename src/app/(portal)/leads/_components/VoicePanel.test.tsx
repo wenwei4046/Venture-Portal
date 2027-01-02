@@ -9,7 +9,7 @@ import VoicePanel from './VoicePanel'
 const voice = (id: number, out: boolean, words: string, label = 'ok') => ({ id, contactId: `c${id}`, name: `Chat ${id}`, brand: '2990s', out, at: '2027-01-02T04:00:00Z', path: `p${id}.mp4`, label, words, seconds: 4 })
 const state = (over = {}) => ({ on: true, dayRm: 10, monthRm: 50, rmPerUsd: 4.5, ownWords: 'PJ', olderOn: false, trouble: '', spentDay: 0.12, spentMonth: 1.5, waiting: 0, undeleted: 0, older: 475, latest: [voice(1, false, '要⟦两个⟧人坐的'), voice(2, true, 'Come on Saturday')], ...over })
 const draw = async () => { const r = render(<VoicePanel />); await act(async () => undefined); await act(async () => undefined); return r }
-beforeEach(() => { vi.clearAllMocks(); actions.readVoices.mockResolvedValue({ ok: true, data: state() }); actions.saveVoices.mockImplementation(async change => ({ ok: true, data: state(change) })) })
+beforeEach(() => { vi.clearAllMocks(); actions.readVoices.mockImplementation(async () => ({ ok: true, data: state() })); actions.saveVoices.mockImplementation(async change => ({ ok: true, data: state(change) })) })
 
 it('the latest to listen to beside their words, the customers’ first, then ours', async () => {
   const { container } = await draw()
@@ -55,6 +55,13 @@ it('switched off at once; why it stands still is said; a refresh leaves what was
   expect((screen.getByRole('textbox', { name: 'Limit a day' }) as HTMLInputElement).value).toBe('3')
   await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Voice notes in words' })) })
   expect(actions.saveVoices).toHaveBeenCalledWith({ on: false })
+})
+it('their links, which last an hour, are asked for again with the list', async () => {
+  await draw()
+  expect(actions.leadMediaLinks).toHaveBeenCalledTimes(1)
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Refresh' })) })
+  expect(actions.leadMediaLinks).toHaveBeenCalledTimes(2)
+  expect(actions.leadMediaLinks).toHaveBeenLastCalledWith(['p1.mp4', 'p2.mp4'])
 })
 it('a refusal is said in words', async () => {
   actions.readVoices.mockResolvedValue({ ok: false, reason: 'Voice notes need Lead View · Manage.' })

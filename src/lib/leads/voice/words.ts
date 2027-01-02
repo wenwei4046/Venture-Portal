@@ -54,7 +54,7 @@ const SAYS = /[\p{L}\p{N}]/u
 export function written(words: readonly Spoken[]): string {
   let out = '', run = '', gap = ''
   // A comma that came with its word stands outside the mark.
-  const close = () => { if (run) out += run.replace(/^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/su, `$1${OPEN}$2${CLOSE}$3`); out += gap; run = ''; gap = '' }
+  const close = () => { if (run) out += run.replace(/^([^\p{L}\p{N}]*)([^]*?)([^\p{L}\p{N}]*)$/u, `$1${OPEN}$2${CLOSE}$3`); out += gap; run = ''; gap = '' }
   for (const w of words) {
     const text = w.text.replace(/[⟦⟧]/g, '')
     if (!SAYS.test(text)) { if (run) gap += text; else out += text; continue }

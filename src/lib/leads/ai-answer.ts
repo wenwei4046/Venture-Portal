@@ -29,8 +29,8 @@ export const unheard = (messages: ChatMessage[]) => dueOf(messages).some(notWrit
 export async function writeReply(ctx: ChatContext, more: Agent, alone = false): Promise<{ ok: true; draft: AgentDraft; model: string; heard: string[] } | { ok: false; reason: string }> {
   const { persona, knowledge, contact, messages, today } = ctx, cards = more ? more.cards(knowledge) : knowledge
   const prompt = conversationPrompt(contact, turnsOf(messages), more?.factsOff)
-  // What it was given to know: its cards, the page's settings, and what a person wrote on the customer's card.
-  const known = [...cards.map(c => `${c.title}\n${c.body}`), more?.system, contact.phone, contact.interest, contact.budget, contact.showroom, contact.preferredTime, contact.note].filter(Boolean).join('\n')
+  // What it was given to know: its cards, and what a person wrote on the customer's card. Not the page's settings: "after 7 replies" is no size.
+  const known = [...cards.map(c => `${c.title}\n${c.body}`), contact.phone, contact.interest, contact.budget, contact.showroom, contact.preferredTime, contact.note].filter(Boolean).join('\n')
   for (let again = ''; ;) {
     const answer = await askModel(systemPrompt(persona, cards, today, alone), prompt + again, more?.system)
     if (!answer.ok) return answer
