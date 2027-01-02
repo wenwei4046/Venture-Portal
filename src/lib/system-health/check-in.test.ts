@@ -114,7 +114,7 @@ describe('a job says that it ran', () => {
       return told().steps['follow-ups-sent']
     }
     expect([await steps('skipped'), await steps('skipped', 'ok'), await steps('ok', 'skipped'), await steps('refused', 'skipped'), await steps('refused', 'ok'), await steps('ok', 'refused')]).toEqual(['skipped', 'ok', 'ok', 'refused', 'refused', 'refused'])
-    expect(told().once).toEqual(['follow-ups-sent'])
+    expect(told().once).toEqual(['reminders-sent', 'follow-ups-sent'])
   })
 
   // One hiccup of the database before anybody was looked up, and "the last try failed" stood for weeks.
@@ -123,7 +123,7 @@ describe('a job says that it ran', () => {
     const run = begin('follow-ups')
     await expect(run.step('follow-ups', Promise.reject({ code: '57014' }))).rejects.toEqual({ code: '57014' })
     await run.done()
-    expect(told().steps).toEqual({ 'follow-ups': '57014', 'follow-ups-sent': 'skipped' })
+    expect(told().steps).toEqual({ reminders: 'not-reached', 'reminders-sent': 'skipped', 'follow-ups': '57014', 'follow-ups-sent': 'skipped' })
   })
 })
 

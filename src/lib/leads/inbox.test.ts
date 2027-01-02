@@ -195,6 +195,7 @@ describe('Lead View v2 — the Inbox as the handoff draws it', () => {
     expect(bylineOf({ sender: 'cs', byName: 'Mei Ling' })).toBe('CS · Mei Ling')
     expect(bylineOf({ sender: 'flow', byName: 'Size question' })).toBe('Template · Size question')
     expect(bylineOf({ sender: 'ai', byName: '' })).toBe('✦ AI Agent')
+    expect([bylineOf({ sender: 'ai', byName: 'Mia' }), bylineOf({ sender: 'ai', byName: 'Nino · Reminder' })]).toEqual(['✦ AI Agent', '✦ Nino · Reminder'])
   })
 })
 

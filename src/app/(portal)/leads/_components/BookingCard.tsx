@@ -3,6 +3,7 @@
 import { useState, useTransition, type ReactNode } from 'react'
 import { sayVisit } from '@/lib/bookings/actions'
 import { BY_LABEL, STATE_LABEL, canSay, isLive, isOver, seeWords, whenWords, type Booking, type BookingState } from '@/lib/bookings/model'
+import { asksChange, reminderLines } from '@/lib/bookings/remind'
 import { formatPhone } from '@/lib/leads/phone'
 import { officeToday } from '@/lib/office-time'
 import u from './ui/ui.module.css'
@@ -10,8 +11,8 @@ import s from './calendar.module.css'
 
 /** Where a visit stands, as a chip. Its time over and nobody has said: never read as not come. */
 export function StateChip({ b, now }: { b: Booking; now: number }) {
-  const unsaid = isLive(b) && isOver(b, now)
-  return <span className={s.state} data-s={unsaid ? 'unsaid' : b.state}>{unsaid ? 'Not said yet' : STATE_LABEL[b.state]}</span>
+  const unsaid = isLive(b) && isOver(b, now), asks = !unsaid && asksChange(b)
+  return <span className={s.state} data-s={unsaid || asks ? 'unsaid' : b.state}>{unsaid ? 'Not said yet' : asks ? 'Asks to change' : STATE_LABEL[b.state]}</span>
 }
 
 /** One visit: when, what they come to see, who booked it, its story, and what may be said of it. The Calendar's side and the Inbox's customer. */
@@ -29,7 +30,7 @@ export default function BookingCard({ b, now, canEdit, head = true, more, onChan
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, start] = useTransition()
-  const say = (state: Extract<BookingState, 'booked' | 'cancelled' | 'came' | 'no_show'>) => start(async () => {
+  const say = (state: Exclude<BookingState, 'moved'>) => start(async () => {
     const r = await sayVisit(b.id, state)
     setAsking(false)
     setError(r.ok ? null : r.reason)
@@ -39,6 +40,7 @@ export default function BookingCard({ b, now, canEdit, head = true, more, onChan
     ['To see', seeWords(b)], ['People', b.people ? String(b.people) : ''], ['For the showroom', b.note],
     ...(head ? [['Phone', b.phone ? formatPhone(b.phone) : 'None yet'] as [string, string]] : []),
     ['Visit', b.logged ? 'Logged by the showroom' : ''],
+    ['Reminders', reminderLines(b, now).join('\n')],
     ['Booked by', [BY_LABEL[b.by], b.by === 'ai' ? '' : b.byName, whenWords(b.createdAt)].filter(Boolean).join(' · ')],
   ]
   return (
@@ -64,6 +66,7 @@ export default function BookingCard({ b, now, canEdit, head = true, more, onChan
               <button type="button" className={`${u.ghost} ${s.act}`} onClick={() => say('no_show')} disabled={busy}>No show</button>
             </>
           ) : null}
+          {canEdit && live && b.state !== 'confirmed' && !isOver(b, now) ? <button type="button" className={`${u.ghost} ${s.act}`} onClick={() => say('confirmed')} disabled={busy}>Will come</button> : null}
           {canEdit && live && !isOver(b, now) ? <button type="button" className={`${u.ghost} ${s.act}`} onClick={onChange} disabled={busy}>Change</button> : null}
           {canEdit && live ? <button type="button" className={`${u.ghost} ${s.act}`} onClick={() => setAsking(true)} disabled={busy}>Cancel</button> : null}
           {canEdit && !live && !b.logged && !(b.state === 'cancelled' && isOver(b, now)) ? <button type="button" className={`${u.ghost} ${s.act}`} onClick={() => say('booked')} disabled={busy}>Undo</button> : null}
