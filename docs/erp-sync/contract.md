@@ -1297,7 +1297,7 @@ minute**, with the key its feed has (`x-sync-secret`).
 | 401 · 500 | Wrong key · it could not be read. | again with the next minute; everything stays as it is |
 | 503 | No key set, or **held off** here. | everything stays as it is |
 
-**The switch is the portal's**: `UPDATE public.mkt_pos_photos_feed SET open_since = now();` — and `NULL` holds it off again. Until it was opened the sixty-two photos in use had
+**The switch is the portal's**: `UPDATE public.mkt_pos_photos_feed SET open_since = now();` — and `NULL` holds it off again. **Open since 2 Jan 2027, 18:56.** Until then the sixty-two photos in use had
 been brought over, each under the id it has in the ERP, so the first list changed nothing there.
 
 ### 17.4 What the ERP side does
