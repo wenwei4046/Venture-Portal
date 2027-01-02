@@ -216,12 +216,20 @@ function override(row: OverrideOrderRow): IncomeOverride {
   };
 }
 
+/** What goes into a live month beside what the engine says: the payroll's and the scheme's, read each time. */
+type BesideTheEngine = Pick<IncomeMonth, "period" | "asOf" | "basic" | "payLines" | "switches" | "payrollStatus" | "paidOn">;
+/** One person's month out of the engine alone. Plain numbers and words: it is kept as JSON (commission-month.ts). */
+export type Earned = Omit<IncomeMonth, keyof BesideTheEngine>;
+
 /** The month as the engine sees it now — Comm Cal's live row for this person. */
-export function liveIncome(person: WorkbenchPerson | null, extra: Pick<IncomeMonth, "period" | "asOf" | "basic" | "payLines" | "switches" | "payrollStatus" | "paidOn">): IncomeMonth {
+export function liveIncome(person: WorkbenchPerson | null, extra: BesideTheEngine): IncomeMonth {
+  return { ...extra, ...earnedBy(person) };
+}
+
+export function earnedBy(person: WorkbenchPerson | null): Earned {
   const st = person?.statement ?? null;
   const rows = (person?.personalRows ?? []).filter(r => r.status !== "excluded");
   return {
-    ...extra,
     state: "live",
     closedAt: null,
     rankLabel: person?.rankLabel ?? null,

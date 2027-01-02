@@ -124,6 +124,9 @@ export const BRANCHES: Readonly<Record<string, Readonly<Record<Want, readonly st
 
 /** from(<chosen at run time>), by `file#function` → the tables it may name. */
 export const DYNAMIC_TABLES: Readonly<Record<string, readonly string[]>> = {
+  // Hands on the commission engine's own reads and notes them; each is named where it is made (revenue/_lib/commission-input.ts).
+  // Only ever given the service role's client.
+  'src/lib/member/commission-month.ts#noting': [],
   'src/lib/approval-amounts.ts#resolveLiveApprovalAmounts': ['payment_vouchers', 'fund_sources', 'loans'],
   'src/app/(member)/member/(app)/products/load.ts#count': ['erp_products', 'erp_product_models', 'erp_maintenance_options', 'erp_fabrics'],
   'src/app/(portal)/revenue/config-actions.ts#cloneSchemeChildren': ['comm_item_groups', 'comm_kpi_items', 'comm_cost_ratios', 'comm_kpi_thresholds', 'comm_promotion_rules'],
@@ -299,6 +302,8 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'member_conts_orders', 'crm_sales_orders', 'conts_order_chat_set', 'crm_save_form_in',
   // …the sync's too (mig 20261226070000): an order made from a quotation links itself, asked as the quotation's owner.
   'conts_orders_quotes',
+  // …the sync's too (mig 20270103190000): the phone on each order, kept where no browser reads it.
+  'conts_orders_phones',
   // …and the rows crm_sales_orders is made of (mig 20261226060000), asked straight by Lead Gen OS's reader alone: EXECUTE for the
   // service role and nobody else (lib/leadgen-feed/leads-read.ts, 2026-12-27).
   'conts_sales_rows',
@@ -452,6 +457,9 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // The Arena's booths (mig 20270103040000): one's own asks member_arena_scheme and member_staff_id; a person's or the whole
   // sub-department's, member_principal_context and member_principal_department_scheme — before the kept copy is looked at.
   'member_arena_booths',
+  // A sub-department's month out of the commission engine, kept (mig 20270103080000): the service role's alone, asked once
+  // member_income_context has said whose month the caller may read.
+  'commission_month_kept', 'commission_month_keep',
   // Insight › My team › a person (mig 20261103231500): somebody the member's My team lists — each asks
   // member_insight_scheme (member_insight, a seat or a directorship there) and then member_team_has.
   'member_team_order_book', 'member_team_kpi_summary',
