@@ -41,6 +41,12 @@ describe('the reminders it is time for', () => {
     const { client } = db([row('1'), row('2')]), send = vi.fn(async () => ({ mid: 'm' }))
     expect([await sendReminders(client, 'token', Date.now() - 1, send), send.mock.calls.length]).toEqual([{ due: 2, sent: 0, failed: 0 }, 0])
   })
+  it('keeps Meta’s answer the second time where the first did not go through', async () => {
+    const { client, calls } = db([row('1')]), send = vi.fn(async () => ({ mid: 'm.1' }))
+    let down = true
+    const once = { rpc: async (fn: string, args?: Record<string, unknown>) => { if (fn !== 'lead_reminder_done' || !down) return client.rpc(fn, args); down = false; return { data: null, error: { message: 'down' } } } } as unknown as SupabaseClient
+    expect([await sendReminders(once, 'token', Infinity, send), send.mock.calls.length, calls.at(-1)![0]]).toEqual([{ due: 1, sent: 1, failed: 0 }, 1, 'lead_reminder_done'])
+  })
   it('throws where what is due cannot be read', async () => {
     const client = { rpc: async () => ({ data: null, error: { message: 'down' } }) } as unknown as SupabaseClient
     await expect(sendReminders(client, 'token')).rejects.toThrow('lead_reminder_calls: down')

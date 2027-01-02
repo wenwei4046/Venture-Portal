@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { flash } from '@/components/hrv/toast'
+import { FLASH_LONG, flash } from '@/components/hrv/toast'
 import { LeadIcon } from '@/components/layout/lead-icons'
 import {
   dayOf, dayWords, figuresOf, holds, hourOf, isLive, isOver, monthOf, rangeOf, rangeWords, seeWords, slotsOn, startAt, stepped, timesOver, weekOf, whenWords,
@@ -107,15 +107,25 @@ export default function CalendarView({ shops, bookings, todo, view, day, shopId,
   // Done by hand: gone at once; the database's word follows, and one it would not take comes back.
   const keyOf = (t: Todo) => `${t.id}${t.todo}`, seenTo = done.of === todo ? done.keys : []
   const settle = async (t: Todo) => {
+    if (t.todo === 'closed') return false
     setDone({ of: todo, keys: [...seenTo, keyOf(t)] })
-    const r = await remindedByHand(t.id, t.todo).catch(() => ({ ok: false as const, reason: 'It was not saved. Please try again.' }))
-    if (!r.ok) setDone(x => ({ ...x, keys: x.keys.filter(k => k !== keyOf(t)) }))
-    flash(!r.ok ? r.reason : t.todo === 'change' ? `Done: ${t.name}` : `Reminded: ${t.name}`)
+    const r = await remindedByHand(t, t.todo).catch(() => ({ ok: false as const, reason: 'It was not saved. Please try again.' }))
+    if (!r.ok) { setDone(x => ({ ...x, keys: x.keys.filter(k => k !== keyOf(t)) })); router.refresh() }
+    flash(!r.ok ? `${t.name}: ${r.reason}` : t.todo === 'change' ? `Done: ${t.name}` : `Reminded: ${t.name}`, r.ok ? undefined : FLASH_LONG)
+    return r.ok
+  }
+  // Readied in the press, for a tab opened after the answer is a pop-up; shut again where the visit was moved, or somebody has reminded them since.
+  const whatsApp = async (t: Todo) => {
+    const tab = window.open('', '_blank')
+    if (tab) tab.opener = null
+    if (!(await settle(t))) return tab?.close()
+    if (tab) tab.location.href = whatsAppLink(t.phone, t.words)
+    else window.location.assign(whatsAppLink(t.phone, t.words))
   }
   // A new time for the visit that is to come, or a new visit for one that was missed.
   const another = (t: Todo) => setForm(t.state === 'no_show' && t.contactId
     ? { visitor: { id: t.contactId, brandId: t.brandId ?? '', outletId: null, name: t.name, phone: t.phone, interest: t.products }, at: { shop: t.shop, day: '', time: '' } } : { booking: t })
-  const left = (todo ?? []).filter(t => !seenTo.includes(keyOf(t))), asking = left.filter(t => t.todo === 'change'), remind = left.filter(t => t.todo !== 'change')
+  const left = (todo ?? []).filter(t => !seenTo.includes(keyOf(t))), moving = (t: Todo) => t.todo === 'change' || t.todo === 'closed', needTime = left.filter(moving), remind = left.filter(t => !moving(t))
   const task = (t: Todo) => (
     <div key={keyOf(t)} className={s.task}>
       <button type="button" className={s.who} aria-pressed={pickedId === t.id} onClick={() => go({ view: 'day', day: dayOf(t.start), shop: t.shop, pick: t })}>
@@ -123,11 +133,11 @@ export default function CalendarView({ shops, bookings, todo, view, day, shopId,
       </button>
       {canEdit ? (
         <div className={s.acts}>
-          {t.todo === 'change' ? <button type="button" className={`${u.primary} ${s.act}`} onClick={() => another(t)}>{t.state === 'no_show' ? 'Book' : 'Change'}</button>
-            : t.phone ? <button type="button" className={`${u.positive} ${s.act}`} onClick={() => { window.open(whatsAppLink(t.phone, t.words), '_blank', 'noopener'); void settle(t) }}>WhatsApp</button>
+          {moving(t) ? <button type="button" className={`${u.primary} ${s.act}`} onClick={() => another(t)}>{t.state === 'no_show' ? 'Book' : 'Change'}</button>
+            : t.phone ? <button type="button" className={`${u.positive} ${s.act}`} onClick={() => void whatsApp(t)}>WhatsApp</button>
               : <span className={s.state} data-s="unsaid">No phone</span>}
           {t.contactId ? <Link className={`${u.ghost} ${s.act}`} href={`/leads?c=${t.contactId}`}>Open chat</Link> : null}
-          <button type="button" className={`${u.ghost} ${s.act}`} onClick={() => void settle(t)}>Done</button>
+          {t.todo === 'closed' ? null : <button type="button" className={`${u.ghost} ${s.act}`} onClick={() => void settle(t)}>Done</button>}
         </div>
       ) : null}
     </div>
@@ -205,7 +215,7 @@ export default function CalendarView({ shops, bookings, todo, view, day, shopId,
           ) : (
             <>
               {todo ? null : <div className={s.strip}>What is to be done by hand could not be read.</div>}
-              {asking.length ? <div className={s.panel} data-look=""><div className={s.panelHead}><b>Ask for another time · {asking.length}</b></div><div className={s.list}>{asking.map(task)}</div></div> : null}
+              {needTime.length ? <div className={s.panel} data-look=""><div className={s.panelHead}><b>Need another time · {needTime.length}</b></div><div className={s.list}>{needTime.map(task)}</div></div> : null}
               {remind.length ? <div className={s.panel} data-look=""><div className={s.panelHead}><b>Remind by hand · {remind.length}</b></div><div className={s.list}>{remind.map(task)}</div></div> : null}
               {unsaid.length ? <div className={s.panel} data-look=""><div className={s.panelHead}><b>Did they come? · {unsaid.length}</b></div><div className={s.list}>{unsaid.map(b => row(b, true))}</div></div> : null}
               {at.view === 'day' ? <div className={s.panel}><p className={s.quiet}>Press a visit to see it.</p></div>

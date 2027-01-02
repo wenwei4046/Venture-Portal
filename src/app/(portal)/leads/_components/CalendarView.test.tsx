@@ -163,7 +163,7 @@ describe('Leads', () => {
 describe('what waits for a person', () => {
   const todo = (id: string, o: Partial<Todo> = {}): Todo => ({ ...visit(id, '2027-01-10T14:00'), todo: 'before', why: 'No chat with them.', words: 'Hi Visitor: Sun 10 Jan', phone: '0123334721', contactId: null, ...o })
   it('opens WhatsApp with the words ready, and says that they were reminded', async () => {
-    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const tab = { opener: window, location: { href: '' }, close: vi.fn() }, open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
     calls.remindedByHand.mockResolvedValue(ok({}))
     draw({ todo: [todo('7'), todo('8', { phone: '', why: 'Messenger allows none by itself: they wrote too long ago.', contactId: 'c8' })] })
     expect(side().getByText('Remind by hand · 2')).toBeInTheDocument()
@@ -171,25 +171,34 @@ describe('what waits for a person', () => {
     // One with no number is told apart, and has their chat.
     expect([side().getAllByRole('button', { name: 'WhatsApp' }).length, side().getByText('No phone').tagName, side().getByRole('link', { name: 'Open chat' }).getAttribute('href')]).toEqual([1, 'SPAN', '/leads?c=c8'])
     await act(async () => { fireEvent.click(side().getByRole('button', { name: 'WhatsApp' })) })
-    expect(open).toHaveBeenCalledWith('https://wa.me/60123334721?text=Hi%20Visitor%3A%20Sun%2010%20Jan', '_blank', 'noopener')
-    expect(calls.remindedByHand).toHaveBeenCalledWith('7', 'before')
+    // A tab readied in the press, and the words in it only once the database has said that the visit stands as it was pressed.
+    expect([open.mock.calls[0], tab.opener, tab.location.href]).toEqual([['', '_blank'], null, 'https://wa.me/60123334721?text=Hi%20Visitor%3A%20Sun%2010%20Jan'])
+    expect(calls.remindedByHand).toHaveBeenCalledWith(expect.objectContaining({ id: '7', start: todo('7').start, shop: 'PJ' }), 'before')
     expect(side().getByText('Remind by hand · 1')).toBeInTheDocument()
   })
-  it('keeps one the database would not take', async () => {
-    calls.remindedByHand.mockResolvedValue({ ok: false, reason: 'That booking is gone.' })
+  it('opens none of a visit that was moved since, keeps it, and reads the list again', async () => {
+    const tab = { opener: null, location: { href: '' }, close: vi.fn() }
+    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
+    calls.remindedByHand.mockResolvedValue({ ok: false, reason: 'Moved since to Mon 11 Jan, 4:00 pm. Look again first.' })
     draw({ todo: [todo('7')] })
+    await act(async () => { fireEvent.click(side().getByRole('button', { name: 'WhatsApp' })) })
+    expect([tab.location.href, tab.close.mock.calls.length, calls.refresh.mock.calls.length]).toEqual(['', 1, 1])
     await act(async () => { fireEvent.click(side().getByRole('button', { name: 'Done' })) })
     expect(side().getByText('Remind by hand · 1')).toBeInTheDocument()
   })
   it('has whoever asks for another time, to be moved, or booked anew where they missed it', async () => {
-    draw({ todo: [todo('7', { todo: 'change', why: '', contactId: 'c7' }), todo('8', { todo: 'change', why: '', contactId: 'c8', state: 'no_show' })] })
-    expect(side().getByText('Ask for another time · 2')).toBeInTheDocument()
+    draw({ todo: [todo('7', { todo: 'change', why: 'They asked.', contactId: 'c7' }), todo('8', { todo: 'change', why: 'They asked.', contactId: 'c8', state: 'no_show' })] })
+    expect(side().getByText('Need another time · 2')).toBeInTheDocument()
     await act(async () => { fireEvent.click(side().getByRole('button', { name: 'Change' })) })
     expect(screen.getByRole('dialog')).toHaveTextContent('Change')
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     await act(async () => { fireEvent.click(side().getByRole('button', { name: 'Book' })) })
     calls.bookVisit.mockResolvedValue({ ok: false, reason: 'x' })
     expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+  it('has whoever is booked when the showroom is closed, to be moved and not to be said done', () => {
+    draw({ todo: [todo('7', { todo: 'closed', why: 'The showroom is closed then.', contactId: 'c7' })] })
+    expect([side().getByText('Need another time · 1') !== null, side().getByText('The showroom is closed then.') !== null, side().getByRole('button', { name: 'Change' }) !== null, side().queryByRole('button', { name: 'Done' }), side().queryByRole('button', { name: 'WhatsApp' })]).toEqual([true, true, true, null, null])
   })
   it('says so when it could not be read, and shows nothing to press to who may only look', () => {
     draw({ todo: null })

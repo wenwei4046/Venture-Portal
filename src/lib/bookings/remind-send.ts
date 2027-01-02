@@ -4,7 +4,7 @@ import type { FollowUpRun } from '@/lib/leads/follow-up-send'
 import { deliver, type Outgoing } from '@/lib/leads/messenger'
 
 /**
- * The reminders it is time for (mig 20270108100000), on the follow-ups' own clock. Each is asked again and its line written (`lead_reminder_start`)
+ * The reminders it is time for (migs 20270108100000, 20270108100100), on the follow-ups' own clock. Each is asked again and its line written (`lead_reminder_start`)
  * before Meta is, so a clock that runs twice sends one; what Meta took goes into the chat after (`lead_reminder_done`), and what it did not take
  * stands in the Calendar with why, for somebody to do by hand. `until` (ms) stops in time. Five refusals and nothing sent: stops, so a Page or a token
  * that is down does not use up everybody's.
@@ -21,7 +21,10 @@ export async function sendReminders(db: SupabaseClient, token: string, until = I
     const o = started.data as (Outgoing & { startsAt: string }) | null
     if (started.error || !o) continue
     const r = await send({ ...o, automatic: true, followUp: true }, token)
-    const done = await db.rpc('lead_reminder_done', { ...key, p_starts: o.startsAt, p_mid: 'mid' in r ? r.mid : null, p_error: 'error' in r ? r.error : null })
+    // Meta has it: an answer not kept the first time is kept the second.
+    const keep = () => db.rpc('lead_reminder_done', { ...key, p_starts: o.startsAt, p_mid: 'mid' in r ? r.mid : null, p_error: 'error' in r ? r.error : null })
+    let done = await keep()
+    if (done.error) done = await keep()
     if (done.error) console.error('lead_reminder_done failed:', done.error.message)
     if ('mid' in r) out.sent++
     else out.failed++

@@ -91,7 +91,7 @@ export default function ShowroomReminders({ shop, today, onClose }: { shop: Show
             <p className={s.bubble}>{fillWords(d.steps[seen][lang], lang, sample, shop) || '…'}</p>
             <div className={s.remButtons}>{BUTTONS[seen][lang].map(b => <span key={b}>{b}</span>)}</div>
             {BUTTONS[seen][lang].map((b, i) => {
-              const said = d.answers[seen === 'missed' ? (i ? 'no' : 'change') : i ? 'change' : 'coming'][lang].trim()
+              const said = fillWords(d.answers[seen === 'missed' ? (i ? 'no' : 'change') : i ? 'change' : 'coming'][lang], lang, sample, shop)
               return <div key={b} className={s.remPair}><p className={s.bubble} data-mine="">{b}</p>{said ? <p className={s.bubble}>{said}</p> : null}</div>
             })}
           </div>

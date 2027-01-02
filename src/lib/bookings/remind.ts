@@ -1,4 +1,4 @@
-// Lead View › Calendar › Reminders (2027-01-02, mig 20270108100000; the owner: "前一天傍晚 6 点：提醒一次，按钮「会到」「改时间」" … "全部先关着，我自己开"): what a
+// Lead View › Calendar › Reminders (2027-01-02, migs 20270108100000, 20270108100100; the owner: "前一天傍晚 6 点：提醒一次，按钮「会到」「改时间」" … "全部先关着，我自己开"): what a
 // showroom's and a brand's setting is, what it says before anybody wrote their own words, and how a reminder reads on a visit. Pure, tested in
 // remind.test.ts; when one goes, and whether it may, is the database's (lead_reminder_calls).
 
@@ -20,8 +20,8 @@ export type ReminderRow = { shop: string; brandId: string; brand: string } & ({ 
 
 /** One that went, or was seen to by hand, of the time a visit stands at. */
 export interface Reminder { kind: ReminderKind; at: string; state: 'sending' | 'sent' | 'failed' | 'by_hand'; why: string; /** Who did it by hand, or saw to the other time. */ by: string; answer: Answer | null; answeredAt: string | null }
-/** What waits for a person: one to remind by hand, with why and the words ready, or one who asks for another time. */
-export type Todo = Booking & { todo: ReminderKind | 'change'; why: string; words: string }
+/** What waits for a person: one to remind by hand, with why and the words ready; who asks for another time; who is booked when it is closed. */
+export type Todo = Booking & { todo: ReminderKind | 'change' | 'closed'; why: string; words: string }
 
 /** 9 am to 8:30 pm: nobody is written to at night. */
 export const REMINDER_TIMES: string[] = Array.from({ length: 24 }, (_, i) => `${String(9 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`)
@@ -65,10 +65,11 @@ export function fillWords(words: string, lang: Lang, b: Pick<Booking, 'name' | '
 }
 
 const ANSWERED: Readonly<Record<Answer, string>> = { coming: 'will come', change: 'asks for another time', no: 'no, thanks' }
-/** A visit's reminders, a line each: what went when, or why not, and what they answered. */
-export const reminderLines = (b: Pick<Booking, 'reminders'>): string[] => (b.reminders ?? []).map(r => {
-  const went = r.state === 'by_hand' ? `By hand, ${r.by} · ${whenWords(r.at)}` : r.state === 'failed' ? `Not sent: ${r.why}` : r.state === 'sending' ? `Sending · ${whenWords(r.at)}` : `Sent ${whenWords(r.at)}`
+/** A visit's reminders, a line each: what went when, or why not, and what they answered. One still on its way after ten minutes may never have gone. */
+export const reminderLines = (b: Pick<Booking, 'reminders'>, now: number): string[] => (b.reminders ?? []).map(r => {
+  const went = r.state === 'by_hand' ? `By hand, ${r.by} · ${whenWords(r.at)}` : r.state === 'failed' ? `Not sent: ${r.why}`
+    : r.state === 'sending' ? `${now - Date.parse(r.at) > 600_000 ? 'May not have gone' : 'Sending'} · ${whenWords(r.at)}` : `Sent ${whenWords(r.at)}`
   return r.answer ? `${went} · ${ANSWERED[r.answer]}` : went
 })
-/** They asked for another time and nobody has seen to it yet. */
-export const asksChange = (b: Pick<Booking, 'reminders' | 'state'>): boolean => b.state !== 'cancelled' && (b.reminders ?? []).some(r => r.answer === 'change' && !r.by)
+/** They asked for another time and nobody has seen to it yet. Said since that they will come, or come, they ask no more. */
+export const asksChange = (b: Pick<Booking, 'reminders' | 'state'>): boolean => ['booked', 'moved', 'no_show'].includes(b.state) && (b.reminders ?? []).some(r => r.answer === 'change' && !r.by)

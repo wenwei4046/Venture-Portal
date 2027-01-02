@@ -40,7 +40,7 @@ export default function BookingCard({ b, now, canEdit, head = true, more, onChan
     ['To see', seeWords(b)], ['People', b.people ? String(b.people) : ''], ['For the showroom', b.note],
     ...(head ? [['Phone', b.phone ? formatPhone(b.phone) : 'None yet'] as [string, string]] : []),
     ['Visit', b.logged ? 'Logged by the showroom' : ''],
-    ['Reminders', reminderLines(b).join('\n')],
+    ['Reminders', reminderLines(b, now).join('\n')],
     ['Booked by', [BY_LABEL[b.by], b.by === 'ai' ? '' : b.byName, whenWords(b.createdAt)].filter(Boolean).join(' · ')],
   ]
   return (

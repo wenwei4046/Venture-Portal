@@ -19,7 +19,7 @@ const GONE = { ok: false, reason: 'That booking is gone.' } as const
 
 async function call<T>(fn: string, args: Record<string, unknown>, fallback: string): Promise<LeadOutcome<T>> {
   const { data, error } = await ((await createClient()) as unknown as SupabaseClient).rpc(fn, args)
-  if (error) return { ok: false, reason: (['22023', '42501', 'P0001', 'P0002'].includes(error.code) && error.message) || (error.code === 'PGRST202' ? 'The Calendar’s database is not set up yet.' : fallback) }
+  if (error) return { ok: false, reason: (['22023', '42501', 'P0001', 'P0002', 'PT409'].includes(error.code) && error.message) || (error.code === 'PGRST202' ? 'The Calendar’s database is not set up yet.' : fallback) }
   revalidatePath('/leads', 'layout')
   return { ok: true, data: data as T }
 }
@@ -75,8 +75,8 @@ export async function saveReminders(d: ReminderSetting): Promise<LeadOutcome<nul
   return ID.test(d.brandId) ? call<null>('lead_save_reminders', { p_shop: d.shop, p_brand: d.brandId, p: { most: d.most, steps: d.steps, answers: d.answers } }, 'The reminders were not saved. Please try again.') : GONE
 }
 
-/** Done by hand: reminded, or the other time they asked for seen to. */
-export async function remindedByHand(id: string, kind: ReminderKind | 'change'): Promise<LeadOutcome<Booking>> {
+/** Done by hand: reminded, or the other time they asked for seen to. `t`: the visit as it was pressed; the database refuses one moved or seen to since. */
+export async function remindedByHand(t: Pick<Booking, 'id' | 'start' | 'shop'>, kind: ReminderKind | 'change'): Promise<LeadOutcome<Booking>> {
   await requireActionOn('/leads/calendar', 'leads', 'edit')
-  return ID.test(id) ? call<Booking>('lead_reminded', { p_id: id, p_kind: kind }, 'It was not saved. Please try again.') : GONE
+  return ID.test(t.id) ? call<Booking>('lead_reminded', { p_id: t.id, p_kind: kind, p_start: t.start, p_shop: t.shop }, 'It was not saved. Please try again.') : GONE
 }

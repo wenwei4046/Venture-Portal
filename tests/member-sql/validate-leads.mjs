@@ -3393,21 +3393,29 @@ await db.exec(`
   const rsql = (await readFile(new URL('../../supabase/migrations/20270108100000_lead_booking_reminders.sql', import.meta.url), 'utf8')).replace(/\r\n/g, '\n')
   await db.exec(rsql)
   await db.exec(rsql)
+  // …and what its review found, the same day (mig 20270108100100). Practice is the showrooms' link's column (mig 20261231110000).
+  await q('alter table public.lead_visits add column if not exists practice boolean not null default false')
+  const review = (await readFile(new URL('../../supabase/migrations/20270108100100_lead_reminders_after_the_review.sql', import.meta.url), 'utf8')).replace(/\r\n/g, '\n')
+  await db.exec(review)
+  await db.exec(review)
   await as(CS_USER, ALL)
   // The visit's day is V, three days from now; what is asked is asked of a moment near it.
   const V = (n, t) => at(3 + n, t), when = async t => (await q('select public.lead_when($1) w', [t]))[0].w
   const setting = (o = {}) => ({
     most: 3, steps: { before: { on: true, days: 1, time: '18:00', en: 'Hi {name}: {when}\n{where}', zh: '{name} 你好：{when}\n{where}' }, day: { on: true, time: '10:00', en: 'Today: {when}', zh: '今天：{when}' }, missed: { on: true, time: '12:00', en: 'We missed you on {when}', zh: '{when} 没有见到你' }, ...o.steps },
-    answers: { coming: { en: 'See you!', zh: '到时见！' }, change: { en: 'Which day?', zh: '想改到哪天？' }, no: { en: '', zh: '' } }, ...(o.most ? { most: o.most } : {}) })
+    answers: { coming: { en: 'See you!', zh: '到时见！' }, change: { en: 'Which day?', zh: '想改到哪天？' }, no: { en: '', zh: '' }, ...o.answers }, ...(o.most ? { most: o.most } : {}) })
   const keep = (o = {}, shop = 'PJ', b = home) => q('select public.lead_save_reminders($1, $2, $3)', [shop, b, JSON.stringify(setting(o))])
   const calls = async (b, now) => (await q('select kind, why from public.lead_reminder_calls($1, $2)', [now, b])).map(x => [x.kind, x.why])
-  const message = async (c, sender, when, body = 'hello') => (await q(`insert into public.lead_messages (contact_id, direction, sender, by_name, body, created_at, delivery) values ($1, $2, $3, 'Mei Ling', $4, $5, 'sent') returning id`, [c, sender === 'customer' ? 'in' : 'out', sender, body, when]))[0].id
-  // Somebody booked for two o'clock on V, two days ahead of it, who wrote at noon the day before; put there straight, whatever the hour is now.
+  const message = async (c, sender, when, body = 'hello', delivery = 'sent') => (await q(`insert into public.lead_messages (contact_id, direction, sender, by_name, body, created_at, delivery) values ($1, $2, $3, 'Mei Ling', $4, $5, $6) returning id`, [c, sender === 'customer' ? 'in' : 'out', sender, body, when, delivery]))[0].id
+  const quietly = async f => { await q(`set lead.history = 'on'`); try { return await f() } finally { await q('reset lead.history') } }
+  // Read on Facebook at that hour: what the sync brings every five minutes.
+  const read = (c, when) => q('update public.lead_contacts set page_unread = 0, page_unread_at = $2 where id = $1', [c, when])
+  // Somebody booked for two o'clock on V, two days ahead of it, who wrote at noon the day before and was read; put there straight, whatever the hour is now.
   const visitor = async ({ start = V(0, '14:00'), agreed = V(-2, '15:00'), wrote = V(-1, '12:00'), state = 'booked', shop = 'PJ', brandId = home, chatOf = true, phone = '', words = 'I want a sofa', log } = {}) => {
-    const c = chatOf ? await chat('Guest ' + made, { brandId }) : null, b = id(++made)
-    if (c) { await q(`update public.lead_contacts set page_id = '946946021838962', appt = 'booked', appt_at = $2 where id = $1`, [c, agreed]); await q(`set lead.history = 'on'`); await message(c, 'customer', wrote, words); await q('reset lead.history') }
+    const c = chatOf ? await chat('Mdm Lee', { brandId }) : null, b = id(++made)
+    if (c) { await q(`update public.lead_contacts set page_id = '946946021838962', appt = 'booked', appt_at = $2 where id = $1`, [c, agreed]); await quietly(() => message(c, 'customer', wrote, words)); await read(c, wrote) }
     await q(`insert into public.lead_bookings (id, shop, starts_at, minutes, contact_id, brand_id, name, phone, kinds, by_kind, by_name, state, created_at, log) values ($1, $2, $3, 60, $4, $5, $6, $7, '{Sofa}', 'cs', 'Mei Ling', $8, $9, $10)`,
-      [b, shop, start, c, brandId, 'Mdm Lee', phone, state, agreed, JSON.stringify(log ?? [{ at: agreed, by: 'Mei Ling', what: 'Booked ' + await when(start) }])])
+      [b, shop, start, c, brandId, c ? 'Mdm Lee (careful)' : 'Mdm Lee', phone, state, agreed, JSON.stringify(log ?? [{ at: agreed, by: 'Mei Ling', what: 'Booked ' + await when(start) }])])
     return { b, c }
   }
   const v0 = await visitor()
@@ -3439,10 +3447,44 @@ await db.exec(`
     ['who said they will come', { state: 'confirmed' }, [[V(-1, '18:00'), []], [V(0, '10:00'), []]]], ['cancelled', { state: 'cancelled' }, [[V(-1, '18:00'), []]]], ['came', { state: 'came' }, [[V(0, '10:00'), []]]],
     ['nobody to write to', { chatOf: false, phone: '0123334721' }, [[V(-1, '18:00'), [['before', 'No chat with them.']]]]],
     ['a showroom with no setting', { shop: 'CKJ', brandId: other }, [[V(-1, '18:00'), []]]], ['a brand with no outlet there goes by the showroom’s own', { brandId: await brand('2990s mini') }, [[V(-1, '18:00'), [['before', '']]]]],
+    ['a slip taken back is nothing agreed anew', { log: [{ at: V(-2, '15:00'), what: 'Booked x' }, { at: V(-1, '17:00'), what: 'Cancelled' }, { at: V(-1, '17:01'), what: 'Booked again' }] }, [[V(-1, '18:00'), [['before', '']]]]],
+    ['…nor on the day itself', { log: [{ at: V(-2, '15:00'), what: 'Booked x' }, { at: V(0, '09:30'), what: 'Did not come' }, { at: V(0, '09:31'), what: 'Booked again' }] }, [[V(0, '10:00'), [['day', '']]]]],
   ]
   for (const [what, o, times] of fixed) { const x = await visitor(o); for (const [now, want] of times) check(await calls(x.b, now), want, `${what}, ${now.slice(11, 16)}`) }
   for (const [set, what] of [['lost_at = now()', 'lost'], ['blocked_at = now()', 'blocked'], [`opt_in = 'out'`, 'wants none']]) { const x = await visitor(); await q(`update public.lead_contacts set ${set} where id = $1`, [x.c]); check(await calls(x.b, V(-1, '18:00')), [], what) }
   { const x = await visitor(); await q(`update public.lead_contacts set channel = 'whatsapp' where id = $1`, [x.c]); check(await calls(x.b, V(-1, '18:00')), [['before', 'Nothing goes by itself in that chat.']], 'a WhatsApp chat') }
+
+  // 2990s mini has no outlet and rides on 2990s' Page: where 2990s shares a showroom with Carress, it is 2990s' words, and 2990s' switch.
+  {
+    const mini = await brand('2990s mini'), there = id(++made)
+    await q(`insert into public.lead_outlets (id, brand_id, name) values ($1, $2, '2990s Kelana Jaya')`, [there, home])
+    await q(`update public.showroom_log_shops set outlet_ids = outlet_ids || $1::uuid where id = 'CKJ'`, [there])
+    const words = who => ({ steps: { before: { on: true, days: 1, time: '18:00', en: `${who}: {when}`, zh: `${who}：{when}` } } }), of = async o => { const x = await visitor({ shop: 'CKJ', ...o }); return [(await calls(x.b, V(-1, '18:00'))).length, (await q('select public.lead_reminder_start($1, $2, $3) r', [x.b, 'before', V(-1, '18:00')]))[0].r?.body?.split(':')[0]] }
+    await keep(words('Carress'), 'CKJ', other)
+    check([await of({ brandId: mini }), await of({ brandId: other })], [[0, undefined], [1, 'Carress']], 'on for Carress alone: a 2990s mini customer is not written to')
+    await keep(words('2990s'), 'CKJ', home)
+    check([await of({ brandId: mini }), await of({ brandId: home }), await of({ brandId: other })], [[1, '2990s'], [1, '2990s'], [1, 'Carress']], 'each in its own brand’s words, mini in 2990s’')
+    await q(`delete from public.lead_reminders where shop = 'CKJ'`)
+    await q(`update public.showroom_log_shops set outlet_ids = array_remove(outlet_ids, $1::uuid) where id = 'CKJ'`, [there]); await q('update public.lead_outlets set deleted_at = now() where id = $1', [there])
+    await q(`update public.lead_bookings set state = 'cancelled' where shop = 'CKJ'`)
+  }
+
+  // A day the showroom has closed since, or opens later: nobody is called to it, and the visit waits for another time. The same hours as a new visit's.
+  {
+    const x = await visitor(), y = await visitor({ state: 'no_show' }), d = V(0, '14:00').slice(0, 10), open = async b => (await q('select public.lead_open_then(b) o from public.lead_bookings b where id = $1', [b]))[0].o
+    const closing = async specials => q(`update public.lead_calendar_shops set specials = $1 where shop = 'PJ'`, [JSON.stringify(specials)]), special = (mode, from = '11:00', to = '21:00') => [{ id: 's', name: 'CNY', from: d, to: d, mode, open: from, close: to }]
+    for (const [s, is, what] of [[special('closed'), false, 'closed all day'], [special('custom', '15:00'), false, 'opens at three'], [special('custom', '11:00', '14:00'), false, 'shuts at two'], [special('custom', '14:00', '15:00'), true, 'open just then'], [special('custom', '11:00', '00:00'), true, 'open to midnight'], [[], true, 'a day as any']]) {
+      await closing(s)
+      check([await open(x.b), (await calls(x.b, V(-1, '18:00'))).length, (await calls(x.b, V(0, '10:00'))).length, (await calls(y.b, V(1, '12:00'))).length], is ? [true, 1, 1, 1] : [false, 0, 0, 0], `a showroom ${what}`)
+    }
+    // By the week too, and as a new visit is asked.
+    for (let i = 0; i < 7; i++) for (const t of ['10:00', '11:00', '20:00', '21:00']) {
+      await q('update public.lead_bookings set starts_at = $2 where id = $1', [x.b, V(i, t)])
+      const free = await q('select public.lead_slot_check($1, $2)', ['PJ', V(i, t)]).then(() => true, e => !/closed|no booking at that time/.test(e.message))
+      check(await open(x.b), free, `${V(i, t).slice(0, 16)}: the two agree`)
+    }
+    await q(`update public.lead_bookings set state = 'cancelled' where id in ($1, $2)`, [x.b, y.b])
+  }
 
   // ── A colleague talking to them ──
   for (const [sender, who] of [['cs', 'Mei Ling'], ['page', 'Business Suite']]) {
@@ -3457,7 +3499,21 @@ await db.exec(`
     check([await calls(x.b, V(-1, '18:00')), await calls(x.b, V(-1, '20:59'))], [[['before', 'They wrote at 5:10 pm and nobody has answered.']], [['before', 'They wrote at 5:10 pm and nobody has answered.']]], 'who waits for an answer is not written to by a clock')
     await message(x.c, 'flow', V(-1, '17:11'))
     check(await calls(x.b, V(-1, '18:00')), [['before', '']], '…and who has had one is')
+    const long = await visitor({ wrote: V(-1, '09:30') })
+    await q('update public.lead_contacts set page_unread = 1 where id = $1', [long.c])
+    check([await calls(long.b, V(-1, '18:00')), await calls(long.b, V(0, '10:00'))], [[['before', 'They wrote at 9:30 am and nobody has answered.']], [['day', `They wrote on ${await when(V(-1, '09:30'))} and nobody has answered.`]]], 'nor is who has waited all day, as the Inbox counts it')
+    await read(long.c, V(-1, '18:10'))
+    check(await calls(long.b, V(-1, '18:15')), [['before', '']], '…until somebody has looked')
   }
+  // What went to nobody is no colleague's word: one Meta refused, Messenger's own note, what the Page answers by itself.
+  for (const [what, put] of [['a reply Meta refused', x => message(x.c, 'cs', V(-1, '18:40'), 'See you tomorrow?', 'failed')], ['Messenger’s own note', x => message(x.c, 'page', V(-1, '18:40'), 'Mei Ling assigned this conversation to Kai Yee.')],
+    ['the Page’s own away answer', async x => { const t = Date.parse(V(-1, '18:40')); await quietly(() => message(x.c, 'customer', new Date(t).toISOString(), 'hi')); await message(x.c, 'page', new Date(t + 4000).toISOString(), 'We are away.') }]]) {
+    const x = await visitor({ wrote: V(-3, '12:00') })
+    await put(x)
+    check((await calls(x.b, V(-1, '18:45'))).length, 1, `${what} does not take them off the list`)
+  }
+  check((await q(`select array(select public.lead_page_note(b) from unnest($1::text[]) b) n`, [['Kaiyee Loke replied to an ad.', '桂红陈 replied to your automated welcome message. To change or remove this greeting, visit Messaging settings.', 'Auto-label added: Intake.', 'Mei Ling assigned this conversation to Kai Yee.', 'Kai Yee unassigned this conversation.', 'Mei Ling marked this conversation as done.', '你正在回复你的公共主页帖上的用户评论。 查看评论。', 'See you tomorrow?', 'We replied to you yesterday', '我们的门店地址']]))[0].n,
+    [true, true, true, true, true, true, true, false, false, false], 'a note is known by its words (twin: NOTES, lib/leads/inbox.ts)')
 
   // ── Meta's time, as the follow-up counts it ──
   {
@@ -3487,9 +3543,24 @@ await db.exec(`
   check([go.pageId, go.psid, go.body, go.buttons, Date.parse(go.startsAt) === Date.parse(V(0, '14:00'))], ['946946021838962', (await q('select external_id e from public.lead_contacts where id = $1', [v0.c]))[0].e, `Hi Mdm Lee: ${V14}\n2990s PJ · 51, Jln Utara\nhttps://maps.app.goo.gl/x`, ['Yes, coming', 'Change time'], true], 'the words, with the time and the place, and the two buttons')
   check([await start(v0.b, 'before', V(-1, '18:00')), await calls(v0.b, V(-1, '18:05')), await chatOf(v0.c)], [null, [], []], 'a clock that runs twice: once; and nothing in the chat before Meta has it')
   check(await calls(v0.b, V(-1, '18:11')), [['before', 'It may not have gone out.']], 'a clock that died between the two is said, and not sent again')
+  {
+    const x = await visitor(), t = await visitor(), g = [await start(x.b, 'before', V(-1, '18:00')), await start(t.b, 'before', V(-1, '18:00'))]
+    await done(t.b, 'before', g[1].startsAt, null, 'Could not reach Messenger.')
+    for (const [v, i] of [[x, 0], [t, 1]]) await message(v.c, 'page', V(-1, '18:00').replace(':00+', ':01+'), g[i].body)
+    check([await calls(x.b, V(-1, '18:11')), await calls(t.b, V(-1, '18:11'))], [[], []], '…and where its words have come back from Messenger it did go, whatever we were told')
+  }
   await done(v0.b, 'before', go.startsAt, 'm.1'); await done(v0.b, 'before', go.startsAt, 'm.2')
   check([await chatOf(v0.c), (await q('select last_dir, last_text from public.lead_contacts where id = $1', [v0.c]))[0]], [[{ sender: 'flow', by_name: 'Reminder', body: go.body, buttons: go.buttons, delivery: 'sent', external_id: 'm.1' }], { last_dir: 'out', last_text: go.body.slice(0, 200) }], 'taken: it is in the chat, once')
   check([await calls(v0.b, V(-1, '18:20')), await calls(v0.b, V(0, '10:00'))], [[], [['day', '']]], 'not answered: asked once more in the morning')
+  {
+    const x = await visitor()
+    await q(`update public.lead_contacts set ai_on = true, flow_state = 'running', flow_step = 'phone' where id = $1`, [x.c])
+    const g = await start(x.b, 'before', V(-1, '18:00')), on = async () => (await q('select ai_on, flow_state, flow_step from public.lead_contacts where id = $1', [x.c]))[0]
+    const before = await on(); await done(x.b, 'before', g.startsAt, 'm.0')
+    check([before.flow_state, await on()], ['running', { ai_on: false, flow_state: 'stopped', flow_step: null }], 'a reminder is the last word in its chat: no template waits on, no AI goes on')
+    await q(`insert into public.lead_messages (contact_id, direction, sender, body, created_at) values ($1, 'in', 'customer', 'Sorry, I cannot make it tomorrow', $2)`, [x.c, new Date(Date.now() + 9 * 864e5).toISOString()])
+    check([(await q(`select count(*)::int n from public.lead_messages where contact_id = $1 and direction = 'out'`, [x.c]))[0].n, await calls(x.b, V(0, '10:00'))], [1, []], '“I cannot make it” is a person’s to read: no template answers it, and no other reminder goes')
+  }
   await q(`set lead.history = 'on'`); await message(v0.c, 'customer', new Date(Date.now() + 9 * 864e5).toISOString(), 'what do you sell?'); await q('reset lead.history')
   check(await calls(v0.b, V(0, '10:00')), [], 'whoever wrote anything back is a person’s from there')
   {
@@ -3524,6 +3595,17 @@ await db.exec(`
     const anew = await visitor({ state: 'no_show', wrote: V(0, '13:00') })
     await q(`insert into public.lead_bookings (id, shop, starts_at, minutes, contact_id, name, kinds, by_kind) values ($1, 'PJ', $2, 60, $3, 'Mdm Lee', '{Sofa}', 'cs')`, [id(++made), V(4, '14:00'), anew.c])
     check(await calls(anew.b, V(1, '12:00')), [], 'who is booked anew is not asked for another time')
+    const since = await visitor({ state: 'no_show', wrote: V(0, '13:00') }), visit = (o, d) => q(`insert into public.lead_visits (outlet_id, visit_on, name, source, status, contact_id, practice) values ($1, $2, 'Mdm Lee', 'facebook', 'follow_up', $3, $4)`, [ours[0].id, d.slice(0, 10), since.c, o])
+    await visit(true, V(0, '19:00')); await visit(false, V(-3, '19:00'))
+    check(await calls(since.b, V(1, '12:00')), [['missed', '']], 'a visit before this one, or one of practice, is not this one')
+    await visit(false, V(0, '19:00'))
+    check(await calls(since.b, V(1, '12:00')), [], 'who came that evening after all, by the showroom’s own log, is not asked why they did not')
+    // What they had said to the evening's: a no, another time, words of their own. 会到, and whatever they asked after it, is asked.
+    for (const [answer, wrote, want] of [['change', '18:05', 0], ['no', '18:05', 0], [null, '18:05', 0], [null, '17:55', 1], ['coming', '18:05', 1], ['coming', '20:00', 1]]) {
+      const w = await visitor({ state: 'no_show', wrote: V(-1, wrote) })
+      await q(`insert into public.lead_booking_reminders (booking_id, kind, starts_at, shop, at, state, answer, answered_at) values ($1, 'before', $2, 'PJ', $3, 'sent', $4, $5)`, [w.b, V(0, '14:00'), V(-1, '18:00'), answer, answer && V(-1, '18:05')])
+      check((await calls(w.b, V(1, '12:00'))).length, want, `answered ${answer ?? 'nothing'}, wrote last at ${wrote}: ${want ? '' : 'not '}asked why they did not come`)
+    }
     check([await calls(wrote.b, V(1, '12:00')), await calls(bought.b, V(1, '12:00')), await calls((await visitor()).b, V(1, '12:00'))], [[], [], []], 'not who wrote since, nor who has bought, nor one nobody has said anything of')
   }
 
@@ -3531,11 +3613,11 @@ await db.exec(`
   const sentNow = async ({ kind = 'before', zh = false, hoursAgo = 1, ...o } = {}) => {
     const x = await visitor({ start: kind === 'missed' ? at(-1, '14:00') : at(1, '14:00'), agreed: at(-3, '15:00'), wrote: at(-1, '12:00'), state: kind === 'missed' ? 'no_show' : 'booked', ...o })
     const t = new Date(Date.now() - hoursAgo * 36e5).toISOString(), m = await message(x.c, 'flow', t, 'the reminder')
-    await q(`insert into public.lead_booking_reminders (booking_id, kind, starts_at, at, state, zh, message_id) select id, $2, starts_at, $3, 'sent', $4, $5 from public.lead_bookings where id = $1`, [x.b, kind, t, zh, m])
+    await q(`insert into public.lead_booking_reminders (booking_id, kind, starts_at, shop, at, state, said, zh, message_id) select id, $2, starts_at, shop, $3, 'sent', 'the reminder', $4, $5 from public.lead_bookings where id = $1`, [x.b, kind, t, zh, m])
     await q(`insert into public.lead_events (contact_id, what, actor_name) values ($1, 'Reminder of x · handed the customer to Customer Service', 'Flow')`, [x.c])
     return x
   }
-  const says = async (c, body) => { const before = (await q('select coalesce(max(id), 0) n from public.lead_messages'))[0].n; await q(`insert into public.lead_messages (contact_id, direction, sender, body) values ($1, 'in', 'customer', $2)`, [c, body]); return (await q(`select body from public.lead_messages where contact_id = $1 and id > $2 and direction = 'out' order by id`, [c, before])).map(m => m.body) }
+  const says = async (c, body, when = null, quotes = null) => { const before = (await q('select coalesce(max(id), 0) n from public.lead_messages'))[0].n; await q(`insert into public.lead_messages (contact_id, direction, sender, body, created_at, reply_to_mid) values ($1, 'in', 'customer', $2, coalesce($3, now()), $4)`, [c, body, when, quotes]); return (await q(`select body from public.lead_messages where contact_id = $1 and id > $2 and direction = 'out' order by id`, [c, before])).map(m => m.body) }
   const stands = async x => [(await q('select state from public.lead_bookings where id = $1', [x.b]))[0].state, (await q('select answer from public.lead_booking_reminders where booking_id = $1', [x.b]))[0].answer, (await q('select last_dir from public.lead_contacts where id = $1', [x.c]))[0].last_dir]
   // A brand whose rule greets every message: an answer to a reminder is never greeted.
   const greet = (await q(`select id from public.lead_flows where deleted_at is null and jsonb_array_length(steps) > 0 limit 1`))[0].id
@@ -3554,10 +3636,31 @@ await db.exec(`
   }
   {
     const x = await sentNow()
-    await message(x.c, 'cs', new Date().toISOString(), 'We have a new sofa, want to see?')
-    check([await says(x.c, 'yes'), (await stands(x))[0]], [[], 'booked'], 'a yes to something a colleague asked since is not a yes to the reminder')
-    check([await says(x.c, 'Yes, coming'), (await stands(x))[0]], [['See you!'], 'confirmed'], '…its own button is')
-    check([await says(x.c, 'Yes, coming'), await says(x.c, 'Change time'), await stands(x)], [[], ['Which day?'], ['booked', 'change', 'in']], 'pressed twice: answered once; thought better of: another time')
+    await message(x.c, 'cs', new Date(Date.now() - 6e4).toISOString(), 'We have a new sofa, want to see?')
+    check([await says(x.c, 'yes'), await says(x.c, 'Another time'), await stands(x)], [[], [], ['booked', null, 'in']], 'what is said to a colleague’s question since is no answer to the reminder, the buttons’ own words too')
+  }
+  for (const [what, sender, body, delivery, still] of [['Messenger’s own note', 'page', 'Mdm Lee replied to an ad.', 'sent', true], ['a reply Meta refused', 'cs', 'Hello?', 'failed', true],
+    ['a template’s question', 'flow', 'Sofa or mattress?', 'sent', false], ['the AI’s', 'ai', 'Shall I send photos?', 'sent', false], ['a campaign', 'campaign', 'New year, new sofa', 'sent', false]]) {
+    const x = await sentNow()
+    await message(x.c, sender, new Date(Date.now() - 6e5).toISOString(), body, delivery)
+    check((await says(x.c, 'Yes, coming')).includes('See you!'), still, `${what} between the reminder and the button: ${still ? 'nothing was said' : 'it is that they answer'}`)
+  }
+  {
+    // A clock that died before it could say that Meta took it: the words came back from Messenger as the Page's, and the button under them is read.
+    const x = await sentNow()
+    await q(`update public.lead_booking_reminders set state = 'sending', message_id = null where booking_id = $1`, [x.b]); await q(`update public.lead_messages set sender = 'page', created_at = created_at + interval '1 second' where contact_id = $1 and body = 'the reminder'`, [x.c])
+    check([await says(x.c, 'Yes, coming'), (await stands(x))[0]], [['See you!'], 'confirmed'], 'a reminder we never heard was taken is answered all the same')
+  }
+  {
+    // Written before the reminder and brought after it; quoting another message, and quoting the reminder itself.
+    const late = await sentNow(), other = await sentNow(), its = await sentNow()
+    await q(`update public.lead_messages set external_id = 'm.its' where contact_id = $1 and body = 'the reminder'`, [its.c])
+    await says(late.c, 'ok', new Date(Date.now() - 62 * 6e4).toISOString()); await says(other.c, 'yes', null, 'm.price'); await says(its.c, 'yes', null, 'm.its')
+    check([(await stands(late))[0], (await stands(other))[0], (await stands(its))[0]], ['booked', 'booked', 'confirmed'], 'an ok from before it, or to another message, is not “will come”; a yes that quotes it is')
+  }
+  {
+    const x = await sentNow()
+    check([await says(x.c, 'Yes, coming'), await says(x.c, 'Yes, coming'), await says(x.c, 'Change time'), await stands(x)], [['See you!'], [], ['Which day?'], ['booked', 'change', 'in']], 'pressed twice: answered once; thought better of: another time')
     check((await q('select log from public.lead_bookings where id = $1', [x.b]))[0].log.map(l => l.what.split(' ').slice(0, 3).join(' ')).slice(1), ['Will come', 'Asks for another'], 'the visit’s story says both')
     await q(`update public.lead_contacts set ai_on = true where id = $1`, [x.c])
     await says(x.c, 'Sunday at three?')
@@ -3570,6 +3673,32 @@ await db.exec(`
     const gone = await sentNow(); await q(`update public.lead_bookings set starts_at = $2 where id = $1`, [gone.b, at(2, '14:00')])
     await says(gone.c, '会到')
     check((await q('select state from public.lead_bookings where id = $1', [gone.b]))[0].state, 'booked', 'an answer about the time it had is none about the time it has')
+    const there = await sentNow(); await q(`update public.lead_bookings set shop = 'CKJ' where id = $1`, [there.b])
+    await says(there.c, 'Yes, coming')
+    check((await q('select state from public.lead_bookings where id = $1', [there.b]))[0].state, 'booked', '…nor one about the showroom it was at')
+    await q(`update public.lead_bookings set state = 'cancelled' where id = $1`, [there.b])
+  }
+  {
+    // Our word back has the visit's own in it; and a lead's own steps stay as they are.
+    await keep({ answers: { coming: { en: 'See you {when}, {name}!', zh: '到时见！' } } })
+    const x = await sentNow(); await q(`update public.lead_contacts set came_at = $2, shown = 'came' where id = $1`, [x.c, at(-30, '12:00')])
+    check([await says(x.c, 'Yes, coming'), (await q('select came_at is not null c, shown from public.lead_contacts where id = $1', [x.c]))[0]], [[`See you ${await when(at(1, '14:00'))}, Mdm Lee!`], { c: true, shown: 'came' }], '{when} and {name} fill themselves in there too; who came before still came')
+    await keep()
+  }
+  {
+    // Waiting, as the Inbox counts it: another time asked for waits, on Instagram too, whose count is ours; until somebody has looked.
+    for (const channel of ['messenger', 'instagram']) {
+      const x = await sentNow(); await q('update public.lead_contacts set channel = $2, page_unread = 0, page_unread_at = null where id = $1', [x.c, channel]); await message(x.c, 'cs', new Date(Date.now() - 2 * 36e5).toISOString(), 'Booked!')
+      const unread = async () => (await q('select public.lead_unread_json(c) u from public.lead_contacts c where id = $1', [x.c]))[0].u.unread
+      const before = await unread(); await says(x.c, 'Change time')
+      check([before, await unread()], [0, 1], `${channel}: “Change time” is under Waiting, our own answer under it or not`)
+    }
+  }
+  {
+    // Booked anew since the one they missed: another time is not asked of the old.
+    const x = await sentNow({ kind: 'missed' })
+    await q(`insert into public.lead_bookings (id, shop, starts_at, minutes, contact_id, name, kinds, by_kind) values ($1, 'PJ', $2, 60, $3, 'Mdm Lee', '{Sofa}', 'cs')`, [id(++made), at(5, '14:00'), x.c])
+    check([await says(x.c, 'Change time'), (await stands(x))[1]], [[], null], 'of who is booked anew, “Change time” is a person’s to read')
   }
 
   // ── For somebody to do by hand ──
@@ -3579,28 +3708,53 @@ await db.exec(`
   const walkIn = await visitor({ start: at(1, '14:00'), agreed: at(-3, '15:00'), chatOf: false, phone: '0123334721' }), asks = await sentNow()
   await says(asks.c, 'Change time')
   const t1 = await when(at(1, '14:00'))
-  check((await todo()).map(t => [t.id, t.todo, t.why, t.words, t.phone]).sort((a, b) => (a[0] < b[0] ? -1 : 1)), [[walkIn.b, 'before', 'No chat with them.', `Hi Mdm Lee: ${t1}`, '0123334721'], [asks.b, 'change', '', '', '']].sort((a, b) => (a[0] < b[0] ? -1 : 1)), 'whom to remind, why, and with what words; who asks for another time')
-  check((await q('select public.lead_reminded($1, $2) b', [walkIn.b, 'before']))[0].b.reminders.map(r => [r.kind, r.state, r.by]), [['before', 'by_hand', 'Mei Ling']], 'reminded by hand, and by whom')
-  await q('select public.lead_reminded($1, $2)', [asks.b, 'change'])
+  check((await todo()).map(t => [t.id, t.todo, t.why, t.words, t.phone]).sort((a, b) => (a[0] < b[0] ? -1 : 1)), [[walkIn.b, 'before', 'No chat with them.', `Hi Mdm Lee: ${t1}`, '0123334721'], [asks.b, 'change', 'They asked.', '', '']].sort((a, b) => (a[0] < b[0] ? -1 : 1)), 'whom to remind, why, and with what words; who asks for another time')
+  const byHand = (b, kind, t = at(1, '14:00'), shop = 'PJ') => q('select public.lead_reminded($1, $2, $3, $4) b', [b, kind, t, shop])
+  // The screen may be old: of a time or a showroom it no longer has, nobody is reminded.
+  await refuses('select public.lead_reminded($1, $2, $3, $4)', [walkIn.b, 'before', at(1, '15:00'), 'PJ'], /Moved since to .*2:00 pm/, 'not of the time it had')
+  await refuses('select public.lead_reminded($1, $2, $3, $4)', [walkIn.b, 'before', at(1, '14:00'), 'CKJ'], /Moved since/, 'nor of the showroom')
+  check((await byHand(walkIn.b, 'before'))[0].b.reminders.map(r => [r.kind, r.state, r.by]), [['before', 'by_hand', 'Mei Ling']], 'reminded by hand, and by whom')
+  await refuses('select public.lead_reminded($1, $2, $3, $4)', [walkIn.b, 'before', at(1, '14:00'), 'PJ'], /Reminded already, by Mei Ling/, 'and by nobody a second time')
+  await byHand(asks.b, 'change')
   check(await todo(), [], 'nothing is left to do')
+  {
+    // Asked for again, after somebody had seen to it; asked twice, listed once; and the two lists never hold one visit twice.
+    check([await says(asks.c, 'Change time'), (await todo()).map(t => [t.id, t.todo])], [['Which day?'], [[asks.b, 'change']]], 'another time asked for anew is listed anew')
+    await q(`insert into public.lead_booking_reminders (booking_id, kind, starts_at, shop, state, answer, answered_at) values ($1, 'day', $2, 'PJ', 'sent', 'change', now())`, [asks.b, at(1, '14:00')])
+    check((await todo()).length, 1, 'asked twice: once in the list')
+    await q(`update public.lead_calendar_shops set specials = $1 where shop = 'PJ'`, [JSON.stringify([{ id: 's', name: 'CNY', from: day(1), to: day(1), mode: 'closed', open: '11:00', close: '21:00' }])])
+    check((await todo()).map(t => [t.id, t.todo, t.why, t.words]).sort((a, b) => (a[0] < b[0] ? -1 : 1)), [[walkIn.b, 'closed', 'The showroom is closed then.', ''], [asks.b, 'change', 'They asked.', '']].sort((a, b) => (a[0] < b[0] ? -1 : 1)), 'closed on a day somebody is booked: that visit needs another time')
+    await q(`delete from public.lead_reminders`)
+    check((await todo()).length, 2, '…whether reminders are on or not')
+    await q(`update public.lead_calendar_shops set specials = '[]' where shop = 'PJ'`)
+    await byHand(asks.b, 'change'); await keep({ steps: { before: { on: true, days: 2, time: '09:00', en: 'Hi {name}: {when}', zh: '{name}：{when}' } } })
+    // One seen to, or said otherwise since, is done no more.
+    const late = await visitor({ start: at(1, '14:00'), agreed: at(-3, '15:00'), chatOf: false })
+    for (const [state, kind, why] of [['confirmed', 'before', /they will come/], ['cancelled', 'day', /it was cancelled/], ['came', 'day', /they came/], ['no_show', 'day', /the day is over/], ['booked', 'missed', /the visit stands again/]]) {
+      await q('update public.lead_bookings set state = $2 where id = $1', [late.b, state])
+      await refuses('select public.lead_reminded($1, $2, $3, $4)', [late.b, kind, at(1, '14:00'), 'PJ'], why, `${kind} of one that is ${state}`)
+    }
+    await q(`update public.lead_bookings set state = 'cancelled' where id = $1`, [late.b])
+  }
   check([(await q('select public.lead_booking_say($1, $2) b', [walkIn.b, 'confirmed']))[0].b.state, (await q('select log from public.lead_bookings where id = $1', [walkIn.b]))[0].log.at(-1).what], ['confirmed', 'Will come'], 'they said on WhatsApp that they will come')
   await q(`update public.lead_bookings set state = 'cancelled' where id = $1`, [walkIn.b])
   await refuses('select public.lead_booking_say($1, $2)', [walkIn.b, 'confirmed'], /is over/, 'not of one that is cancelled')
-  await refuses('select public.lead_reminded($1, $2)', [walkIn.b, 'maybe'], /No such reminder/, 'no fourth kind')
+  await refuses('select public.lead_reminded($1, $2, $3, $4)', [walkIn.b, 'maybe', at(1, '14:00'), 'PJ'], /No such reminder/, 'no fifth kind')
   const theirsToo = await visitor({ start: at(1, '14:00'), agreed: at(-3, '15:00'), chatOf: false })
   await q('insert into public.user_lead_outlets (user_id, outlet_id) values ($1, $2)', [OTHER, theirs[0].id])
   await as(OTHER, ['leads.view', 'leads.edit'])
   check(await todo(), [], 'another showroom’s is not theirs to do')
-  await refuses('select public.lead_reminded($1, $2)', [theirsToo.b, 'before'], /gone/, 'nor to say done')
+  await refuses('select public.lead_reminded($1, $2, $3, $4)', [theirsToo.b, 'before', at(1, '14:00'), 'PJ'], /gone/, 'nor to say done')
   await q('delete from public.user_lead_outlets where user_id = $1', [OTHER])
   await as(OTHER, ['leads.view'])
-  await refuses('select public.lead_reminded($1, $2)', [theirsToo.b, 'before'], /Lead View · Edit/, 'to look is not to do')
+  await refuses('select public.lead_reminded($1, $2, $3, $4)', [theirsToo.b, 'before', at(1, '14:00'), 'PJ'], /Lead View · Edit/, 'to look is not to do')
   await as(OTHER, [])
   for (const fn of ['lead_calendar_todo()', 'lead_reminder_settings()']) await refuses(`select public.${fn}`, [], /Lead View · View/, `${fn} asks for View`)
   await as(CS_USER, ALL)
-  for (const fn of ['lead_calendar_todo()', 'lead_reminded(uuid, text)', 'lead_reminder_settings()', 'lead_save_reminders(text, uuid, jsonb)']) check([await may(fn, 'authenticated'), await may(fn, 'anon')], [true, false], `${fn}: somebody signed in`)
+  for (const fn of ['lead_calendar_todo()', 'lead_reminded(uuid, text, timestamptz, text)', 'lead_reminder_settings()', 'lead_save_reminders(text, uuid, jsonb)']) check([await may(fn, 'authenticated'), await may(fn, 'anon')], [true, false], `${fn}: somebody signed in`)
   for (const fn of ['lead_reminder_calls(timestamptz, uuid)', 'lead_reminder_start(uuid, text, timestamptz)', 'lead_reminder_done(uuid, text, timestamptz, text, text)']) check([await may(fn, 'service_role'), await may(fn, 'authenticated'), await may(fn, 'anon')], [true, false, false], `${fn}: the clock’s alone`)
-  for (const fn of ['lead_reminder_answered(uuid, text)', 'lead_reminder_words(lead_bookings, text, boolean)', 'lead_reminder_set(lead_bookings)', 'lead_auto_until(uuid)']) check([await may(fn, 'authenticated'), await may(fn, 'anon')], [false, false], `${fn}: nobody’s to call`)
+  check((await q(`select proname || '(' || pg_get_function_identity_arguments(oid) || ')' f from pg_proc where proname in ('lead_reminded', 'lead_reminder_answered') order by 1`)).map(r => r.f), ['lead_reminded(p_id uuid, p_kind text, p_start timestamp with time zone, p_shop text)', 'lead_reminder_answered(p lead_messages)'], 'one of each, the first ones gone')
+  for (const fn of ['lead_open_then(lead_bookings)', 'lead_page_note(text)', 'lead_reminder_answered(lead_messages)', 'lead_reminder_words(lead_bookings, text, boolean)', 'lead_reminder_set(lead_bookings)', 'lead_auto_until(uuid)']) check([await may(fn, 'authenticated'), await may(fn, 'anon')], [false, false], `${fn}: nobody’s to call`)
   for (const t of ['lead_reminders', 'lead_booking_reminders']) check((await q(`select relrowsecurity r, has_table_privilege('authenticated', 'public.${t}', 'select') a, has_table_privilege('anon', 'public.${t}', 'select') n from pg_class where oid = 'public.${t}'::regclass`))[0], { r: true, a: false, n: false }, `${t} is read through its functions alone`)
   for (const [fn, page] of [['lead_reminded', `ARRAY['/leads/calendar'], ARRAY['leads.edit']`], ['lead_save_reminders', `ARRAY['/leads/calendar'], ARRAY['leads.manage']`]])
     check((await q('select prosrc from pg_proc where proname = $1', [fn]))[0].prosrc.split(`PERFORM public.tab_write_guard(${page});`).length, 2, `${fn} asks its page, once`)
