@@ -1,7 +1,8 @@
 import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { sendLeadFollowUps } from '@/lib/leads/follow-up-send'
+import { sendReminders } from '@/lib/bookings/remind-send'
+import { sendLeadFollowUps, type FollowUpRun } from '@/lib/leads/follow-up-send'
 import { adminClient } from '@/lib/supabase/admin'
 
 export const runtime = 'nodejs'
@@ -11,8 +12,9 @@ export const maxDuration = 300
 const headers = { 'Cache-Control': 'no-store' }
 
 /**
- * Every 5 minutes (vercel.json, 2026-12-23): Lead View's follow-up templates (lib/leads/follow-up-send.ts). The
- * database holds the days, the times and the switch. Same caller as /api/push-flush: Vercel Cron with CRON_SECRET.
+ * Every 5 minutes (vercel.json, 2026-12-23): Lead View's follow-up templates (lib/leads/follow-up-send.ts) and, before them, the reminders
+ * of a visit booked (2027-01-02, lib/bookings/remind-send.ts): the fewer, and the ones with an hour to keep. The database holds the days, the
+ * times and the switches. One that fails does not stop the other. Same caller as /api/push-flush: Vercel Cron with CRON_SECRET.
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET
@@ -25,12 +27,17 @@ export async function GET(request: Request) {
   if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers })
   }
-  try {
-    const result = await sendLeadFollowUps(adminClient() as unknown as SupabaseClient, token, Date.now() + 240_000)
-    if (result.due) console.info('Lead follow-up', JSON.stringify(result))
-    return NextResponse.json({ ok: true, ...result }, { headers })
-  } catch (e) {
-    console.error('Lead follow-up failed', e instanceof Error ? e.message : e)
-    return NextResponse.json({ ok: false }, { status: 500, headers })
+  const db = adminClient() as unknown as SupabaseClient, until = Date.now() + 240_000
+  const run = async (what: string, job: () => Promise<FollowUpRun>) => {
+    try {
+      const result = await job()
+      if (result.due) console.info(what, JSON.stringify(result))
+      return result
+    } catch (e) {
+      console.error(`${what} failed`, e instanceof Error ? e.message : e)
+      return null
+    }
   }
+  const reminders = await run('Visit reminders', () => sendReminders(db, token, until)), result = await run('Lead follow-up', () => sendLeadFollowUps(db, token, until))
+  return NextResponse.json({ ok: !!(reminders && result), ...result, reminders }, { status: reminders && result ? 200 : 500, headers })
 }

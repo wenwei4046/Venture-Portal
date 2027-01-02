@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { NOT_SET_UP, type Read } from '@/lib/leads/server'
 import type { Booking, Showroom } from './model'
+import type { ReminderRow, Todo } from './remind'
 
 /**
  * Lead View › Calendar's readers (mig 20270106100000): each is one function that asks Lead View · View itself and answers for the caller's
@@ -22,4 +23,14 @@ export function loadShowrooms(): Promise<Read<Showroom[]>> {
 /** The visits booked on some days, both counted, 62 at most. */
 export function loadBookings(from: string, to: string): Promise<Read<Booking[]>> {
   return rpc<Booking[]>('lead_calendar', { p_from: from, p_to: to }, 'The calendar')
+}
+
+/** What waits for a person in their showrooms: whom to remind by hand, and who asks for another time. */
+export function loadTodo(): Promise<Read<Todo[]>> {
+  return rpc<Todo[]>('lead_calendar_todo', undefined, 'What is to be done by hand')
+}
+
+/** Each showroom's and brand's reminders; `steps` null where nobody has written any. */
+export function loadReminders(): Promise<Read<ReminderRow[]>> {
+  return rpc<ReminderRow[]>('lead_reminder_settings', undefined, 'The reminders')
 }

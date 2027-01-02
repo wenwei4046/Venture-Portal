@@ -5,12 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Booking, Showroom } from '@/lib/bookings/model'
 
 // Lead View › Calendar and the visit's window (2027-01-02), at half past one on Saturday 9 January 2027.
-const calls = vi.hoisted(() => ({ readShowrooms: vi.fn(), bookVisit: vi.fn(), changeVisit: vi.fn(), sayVisit: vi.fn(), saveShowroom: vi.fn(), replace: vi.fn(), refresh: vi.fn() }))
+const calls = vi.hoisted(() => ({ readShowrooms: vi.fn(), bookVisit: vi.fn(), changeVisit: vi.fn(), sayVisit: vi.fn(), saveShowroom: vi.fn(), remindedByHand: vi.fn(), readReminders: vi.fn(), saveReminders: vi.fn(), replace: vi.fn(), refresh: vi.fn() }))
 vi.mock('@/lib/bookings/actions', () => calls)
 vi.mock('@/lib/leads/actions', () => ({ handLeadToGroup: vi.fn(), markLeadLost: vi.fn(), reopenLead: vi.fn(), setLeadStage: vi.fn(async () => ({ ok: true })) }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: calls.replace, refresh: calls.refresh, push: vi.fn() }) }))
 
 import { leadSample } from '@/components/lead-app/sample'
+import { blankSetting, type Reminder, type Todo } from '@/lib/bookings/remind'
 import { setLeadStage } from '@/lib/leads/actions'
 import CalendarView from './CalendarView'
 import LeadsView from './LeadsView'
@@ -20,7 +21,7 @@ const week = Array.from({ length: 7 }, (_, i) => ({ day: i + 1, on: i !== 2, fro
 const pj: Showroom = { id: 'PJ', name: '2990s PJ', taking: true, week, specials: [], minutes: 60, places: 2, days: 14, address: '', mapUrl: '', outletIds: [], brandIds: ['b'], taken: { '2027-01-09T15:00': 2, '2027-01-09T16:00': 1 } }
 const visit = (id: string, start: string, o: Partial<Booking> = {}): Booking => ({ id, shop: 'PJ', shopName: '2990s PJ', start: `${start}:00+08:00`, minutes: 60, contactId: 'c1', brandId: 'b', name: `Visitor ${id}`, phone: '', people: 2, kinds: ['Sofa'], products: 'Sellat', note: '', by: 'cs', byName: 'Wei Lam', state: 'booked', log: [], createdAt: '2027-01-05T01:12:00Z', ...o })
 const list = [visit('1', '2027-01-09T15:00'), visit('2', '2027-01-09T15:00', { by: 'ai', byName: '', state: 'confirmed', note: 'A cat at home' }), visit('3', '2027-01-09T16:00'), visit('4', '2027-01-08T19:00'), visit('5', '2027-01-08T12:00', { state: 'came' }), visit('6', '2027-01-08T12:00', { state: 'cancelled' })]
-const draw = (o: Partial<Parameters<typeof CalendarView>[0]> = {}) => render(<CalendarView shops={[pj]} bookings={list} view="week" day="2027-01-09" shopId="PJ" today="2027-01-09" now={NOW} canEdit canSet={false} {...o} />)
+const draw = (o: Partial<Parameters<typeof CalendarView>[0]> = {}) => render(<CalendarView shops={[pj]} bookings={list} todo={[]} view="week" day="2027-01-09" shopId="PJ" today="2027-01-09" now={NOW} canEdit canSet={false} {...o} />)
 const side = () => within(screen.getByRole('complementary', { name: 'Visits' })), names = () => screen.getAllByRole('button').map(b => b.getAttribute('aria-label') ?? b.textContent)
 const ok = (data: unknown) => ({ ok: true, data })
 
@@ -156,5 +157,105 @@ describe('Leads', () => {
     expect(['Handed to sales', 'Contacted by sales', 'Appointment booked'].map(s => screen.getByText(s).hasAttribute('data-done'))).toEqual([false, false, true])
     await act(async () => { fireEvent.click(step('Came to showroom')) })
     expect(setLeadStage).toHaveBeenCalledWith(lead.id, 'came')
+  })
+})
+
+describe('what waits for a person', () => {
+  const todo = (id: string, o: Partial<Todo> = {}): Todo => ({ ...visit(id, '2027-01-10T14:00'), todo: 'before', why: 'No chat with them.', words: 'Hi Visitor: Sun 10 Jan', phone: '0123334721', contactId: null, ...o })
+  it('opens WhatsApp with the words ready, and says that they were reminded', async () => {
+    const tab = { opener: window, location: { href: '' }, close: vi.fn() }, open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
+    calls.remindedByHand.mockResolvedValue(ok({}))
+    draw({ todo: [todo('7'), todo('8', { phone: '', why: 'Messenger allows none by itself: they wrote too long ago.', contactId: 'c8' })] })
+    expect(side().getByText('Remind by hand · 2')).toBeInTheDocument()
+    expect(side().getByText('No chat with them.')).toBeInTheDocument()
+    // One with no number is told apart, and has their chat.
+    expect([side().getAllByRole('button', { name: 'WhatsApp' }).length, side().getByText('No phone').tagName, side().getByRole('link', { name: 'Open chat' }).getAttribute('href')]).toEqual([1, 'SPAN', '/leads?c=c8'])
+    await act(async () => { fireEvent.click(side().getByRole('button', { name: 'WhatsApp' })) })
+    // A tab readied in the press, and the words in it only once the database has said that the visit stands as it was pressed.
+    expect([open.mock.calls[0], tab.opener, tab.location.href]).toEqual([['', '_blank'], null, 'https://wa.me/60123334721?text=Hi%20Visitor%3A%20Sun%2010%20Jan'])
+    expect(calls.remindedByHand).toHaveBeenCalledWith(expect.objectContaining({ id: '7', start: todo('7').start, shop: 'PJ' }), 'before')
+    expect(side().getByText('Remind by hand · 1')).toBeInTheDocument()
+  })
+  it('opens none of a visit that was moved since, keeps it, and reads the list again', async () => {
+    const tab = { opener: null, location: { href: '' }, close: vi.fn() }
+    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
+    calls.remindedByHand.mockResolvedValue({ ok: false, reason: 'Moved since to Mon 11 Jan, 4:00 pm. Look again first.' })
+    draw({ todo: [todo('7')] })
+    await act(async () => { fireEvent.click(side().getByRole('button', { name: 'WhatsApp' })) })
+    expect([tab.location.href, tab.close.mock.calls.length, calls.refresh.mock.calls.length]).toEqual(['', 1, 1])
+    await act(async () => { fireEvent.click(side().getByRole('button', { name: 'Done' })) })
+    expect(side().getByText('Remind by hand · 1')).toBeInTheDocument()
+  })
+  it('has whoever asks for another time, to be moved, or booked anew where they missed it', async () => {
+    draw({ todo: [todo('7', { todo: 'change', why: 'They asked.', contactId: 'c7' }), todo('8', { todo: 'change', why: 'They asked.', contactId: 'c8', state: 'no_show' })] })
+    expect(side().getByText('Need another time · 2')).toBeInTheDocument()
+    await act(async () => { fireEvent.click(side().getByRole('button', { name: 'Change' })) })
+    expect(screen.getByRole('dialog')).toHaveTextContent('Change')
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    await act(async () => { fireEvent.click(side().getByRole('button', { name: 'Book' })) })
+    calls.bookVisit.mockResolvedValue({ ok: false, reason: 'x' })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+  it('has whoever is booked when the showroom is closed, to be moved, or said done where somebody opens for them', async () => {
+    calls.remindedByHand.mockResolvedValue(ok({}))
+    draw({ todo: [todo('7', { todo: 'closed', why: 'The showroom is closed then.', contactId: 'c7' })] })
+    expect([side().getByText('Need another time · 1') !== null, side().getByText('The showroom is closed then.') !== null, side().getByRole('button', { name: 'Change' }) !== null, side().queryByRole('button', { name: 'WhatsApp' })]).toEqual([true, true, true, null])
+    await act(async () => { fireEvent.click(side().getByRole('button', { name: 'Done' })) })
+    expect([calls.remindedByHand.mock.calls[0][1], side().queryByText(/Need another time/)]).toEqual(['closed', null])
+  })
+  it('says so when it could not be read, and shows nothing to press to who may only look', () => {
+    draw({ todo: null })
+    expect(screen.getByText('What is to be done by hand could not be read.')).toBeInTheDocument()
+    cleanup()
+    draw({ canEdit: false, todo: [todo('7')] })
+    expect([side().getByText('Remind by hand · 1') !== null, side().queryByRole('button', { name: 'WhatsApp' }), side().queryByRole('button', { name: 'Done' })]).toEqual([true, null, null])
+  })
+  it('tells on a visit what it was reminded of and what they said', async () => {
+    const r = (o: Partial<Reminder>): Reminder => ({ kind: 'before', at: '2027-01-09T10:02:00Z', state: 'sent', why: '', by: '', answer: null, answeredAt: null, ...o })
+    calls.sayVisit.mockResolvedValue(ok({}))
+    draw({ bookings: [visit('3', '2027-01-09T16:00', { reminders: [r({ answer: 'change' })] })] })
+    expect(screen.getByText('Asks to change')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /4:00 pm: 1 of 2/ }))
+    expect(side().getByText('Sent Sat 9 Jan, 6:02 pm · asks for another time')).toBeInTheDocument()
+    // They said on the phone that they will come after all.
+    await act(async () => { fireEvent.click(side().getByRole('button', { name: 'Will come' })) })
+    expect(calls.sayVisit).toHaveBeenCalledWith('3', 'confirmed')
+  })
+})
+
+describe('a showroom’s reminders', () => {
+  const rows = [{ shop: 'PJ', brandId: 'b', brand: '2990s', most: null, steps: null, answers: null }, { ...blankSetting('CKJ', 'c'), brand: 'Carres' }]
+  const open = async () => { calls.readReminders.mockResolvedValue(ok(rows)); draw({ canSet: true }); await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Reminders' })) }) }
+  const box = (name: string) => within(screen.getByRole('region', { name }))
+  it('are all off until one is switched on, and are kept whole', async () => {
+    await open()
+    expect(screen.getAllByRole('switch').map(x => [x.getAttribute('aria-label'), x.getAttribute('aria-checked')])).toEqual([['Before the day', 'false'], ['On the day', 'false'], ['Did not come', 'false']])
+    expect([box('Before the day').getByLabelText('How many days before'), box('Before the day').getByLabelText('Before the day, at'), box('On the day').getByLabelText('On the day, at'), box('Did not come').getByLabelText('Did not come, at')].map(x => (x as HTMLSelectElement).value)).toEqual(['1', '18:00', '10:00', '12:00'])
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('switch', { name: 'Before the day' }))
+    fireEvent.change(box('Before the day').getByLabelText('How many days before'), { target: { value: '2' } })
+    calls.saveReminders.mockResolvedValue(ok(null))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+    const kept = calls.saveReminders.mock.calls[0][0]
+    expect([kept.shop, kept.brandId, kept.most, kept.steps.before.on, kept.steps.before.days, kept.steps.day.on, kept.steps.missed.on]).toEqual(['PJ', 'b', 3, true, 2, false, false])
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+  it('shows the message as the customer gets it, in both languages', async () => {
+    await open()
+    const phone = () => within(screen.getByLabelText('As the customer gets it'))
+    expect(phone().getByText(/Hi Mdm Lee, a reminder of your visit:\s+Sun 10 Jan, 2:00 pm\s+2990s PJ/)).toBeInTheDocument()
+    expect(phone().getAllByText('Yes, coming').length).toBe(2)
+    fireEvent.click(screen.getByRole('button', { name: '中文' }))
+    fireEvent.change(box('On the day').getByLabelText('On the day, the words'), { target: { value: '今天 {when} 见' } })
+    expect(phone().getByText('今天 礼拜日 10 Jan，2:00 pm 见')).toBeInTheDocument()
+    expect(phone().getAllByText('会到').length).toBe(2)
+  })
+  it('are not saved with words that do not say when', async () => {
+    await open()
+    fireEvent.click(screen.getByRole('switch', { name: 'On the day' }))
+    fireEvent.change(box('On the day').getByLabelText('On the day, the words'), { target: { value: 'See you!' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+    expect(screen.getByRole('alert')).toHaveTextContent('Say when: put {when} in the words')
+    expect(calls.saveReminders).not.toHaveBeenCalled()
   })
 })

@@ -5,6 +5,7 @@
 import { officeTime } from '@/lib/office-time'
 import { timeLabel } from '@/lib/leads/follow-up'
 import type { SpecialDate, WeekDay } from '@/lib/leads/info'
+import type { Reminder } from './remind'
 
 /** What they come to see, as Marketing's products are sorted. The showroom reads this first. */
 export const KINDS = ['Sofa', 'Mattress', 'Bed frame', 'Dining', 'Accessory'] as const
@@ -39,6 +40,8 @@ export interface Booking {
   logged?: boolean
   /** Its own story, the oldest first. */
   log: { at: string; by: string; what: string }[]
+  /** What it was reminded of, of the time it stands at. */
+  reminders?: Reminder[]
   createdAt: string
 }
 
