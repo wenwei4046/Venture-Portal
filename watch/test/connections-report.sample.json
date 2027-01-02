@@ -48,6 +48,9 @@
     "lead-page-100001": "Meta 不再让我们用",
     "lead-ig-200001": "Meta 不再让我们用"
   },
+  "quiet": {
+    "orders-2990": 36
+  },
   "every": {
     "push": 5,
     "sheets": 5,

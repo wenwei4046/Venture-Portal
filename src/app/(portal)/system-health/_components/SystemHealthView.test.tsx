@@ -306,9 +306,11 @@ describe('what Venture is connected to', () => {
   })
 
   it('History says what the portal put right by itself, and that it was off for no longer than an hour', () => {
-    show(well())
+    show(well({ troubles: [...WELL.troubles, { id: 90, job: 'connections', step: 'pos', from: AT - 300 * MIN, to: AT - 180 * MIN, times: 2, code: 'quiet', name: 'Product stories', rang: false }] }))
     tab(/History/)
-    expect(rows('Connections that failed')).toEqual(['10:00The Conts · Facebook formsAt most 1 hourMeta had stopped handing over what comes in. The portal switched that on again by itself.'])
+    expect(rows('Connections that failed')).toEqual(['10:00The Conts · Facebook formsAt most 1 hourMeta had stopped handing over what comes in. The portal switched that on again by itself.',
+      // Looked at once an hour, it was off for as long at least.
+      '06:18Product storiesAt least 2 hoursThe POS has not asked for two hours or more. It asks every 30 seconds.'])
   })
 })
 

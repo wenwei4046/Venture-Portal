@@ -1,5 +1,5 @@
 import { officeTime } from '@/lib/office-time'
-import { BY_JOBS, CONNECTIONS, isWrong, kindIs, kindOf, MEANS, MENDED, pressOf, ringOf, type KindKey, type Wrong } from './connection-list'
+import { BY_JOBS, CONNECTIONS, isWrong, kindIs, kindOf, MEANS, MENDED, pressOf, type KindKey, type Wrong } from './connection-list'
 import { jobRows } from './job-words'
 import type { JobNow, Said, Trouble } from './reading'
 import type { Fix } from './to-fix'
@@ -38,14 +38,14 @@ const WHERE = {
 } as const
 
 /** What Copy prompt copies, in Chinese as the others. */
-function promptOf(list: readonly Of[], code: string, zh: string, from: number, at: number): string {
+function promptOf(list: readonly Of[], code: string, zh: string, from: number, at: number, stands = '还没好'): string {
   const { whose, read } = kindIs(list[0]!.kind)
   return [
     `Venture 跟 ${whose} 的连接有问题：${list.map(c => c.called).join('、')}`,
     '',
     `哪一条：${list.map(c => c.step).join('、')}（是什么在 src/lib/system-health/connection-list.ts，怎样查在 connections.ts，每小时一次）`,
     `第一次看到：${full(from)}（马来西亚时间）`,
-    `到 ${full(at)} 为止还没好。先查现在好了没有。`,
+    `到 ${full(at)} 为止${stands}。先查现在好了没有。`,
     '',
     `证据（只有时间和代号，没有原文）：代号 ${code}，${zh}`,
     '',
@@ -70,12 +70,11 @@ function fix(cuts: readonly Cut[], job: JobNow | undefined, at: number, today: n
   const { title, hurt, zh } = MEANS[code]
   const from = Math.min(...cuts.map(c => c.from))
   const many = cuts.length > 1
-  const loud = cuts.some(c => ringOf(c.kind, code))
   return {
     key: many ? `connections-${whose}-${code}` : `trouble-${first.id}`,
     title: many ? `${whose}: ${cuts.length} connections ${title}` : `${first.called}: ${title}`,
     chip: job?.began ? `Last check ${stamp(job.began, today)}` : 'Not checked since',
-    tone: loud ? 'danger' : 'alert',
+    tone: cuts.some(c => c.rang) ? 'danger' : 'alert',
     since: from,
     why: [whyOf(kind, code)],
     affects: [...new Set(cuts.map(c => kindIs(c.kind).affects[hurt] ?? kindIs(c.kind).affects.off))].join(' '),
@@ -100,7 +99,7 @@ function again(list: readonly Of[], at: number, today: number): Fix[] {
     affects: kindIs(last.kind).affects.off,
     press: [...pressOf(last.kind, 'switched-off')],
     evidence: [{ what: 'Meta', words: `last switched on again ${stamp(last.to!, today)}` }],
-    prompt: promptOf([last], 'mended', `一天里 Meta 关掉了 ${late.length} 次，系统每次都自己开回，可是留不住`, from, at),
+    prompt: promptOf([last], 'mended', `一天里 Meta 关掉了 ${late.length} 次，系统每次都自己开回，可是留不住`, from, at, '是开着的，可是会再掉'),
   }]
 }
 
@@ -151,13 +150,13 @@ export function connectionFixes({ jobs, troubles }: Said, at: number, today: num
 // ── What was ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * What was wrong and is over: which, and why. `most`: what the portal put right by itself was off at some time between the two, and where it
- * had never been seen well before, for nobody knows how long.
+ * What was wrong and is over: which, and why. How `long`: looked at once an hour, it was at least as long as it was seen. What the portal
+ * put right by itself was off at some time between the two, and where it had never been seen well before, for nobody knows how long.
  */
-export function connectionHistory(troubles: readonly Trouble[]): (Trouble & { to: number; what: string; why: string; long: 'exact' | 'most' | 'unknown' })[] {
+export function connectionHistory(troubles: readonly Trouble[]): (Trouble & { to: number; what: string; why: string; long: 'least' | 'most' | 'unknown' })[] {
   return troubles.flatMap(ofConnection).flatMap(t => {
     const why = t.code === 'mended' ? MENDED : isWrong(t.code) ? whyOf(t.kind, t.code) : null
-    return why && t.to !== null ? [{ ...t, to: t.to, what: t.called, why, long: t.code !== 'mended' ? 'exact' as const : t.to > t.from ? 'most' as const : 'unknown' as const }] : []
+    return why && t.to !== null ? [{ ...t, to: t.to, what: t.called, why, long: t.code !== 'mended' ? 'least' as const : t.to > t.from ? 'most' as const : 'unknown' as const }] : []
   }).sort((a, b) => b.from - a.from)
 }
 
@@ -171,7 +170,7 @@ export interface ConnectionRow {
   state: ConnectionState
   checked: number | null
 }
-const stateOf = (kind: KindKey, code: string | null): ConnectionState => (!isWrong(code) ? 'failing' : ringOf(kind, code) ? 'cut' : code === 'quiet' ? 'quiet' : 'failing')
+const stateOf = ({ code, rang }: Trouble): ConnectionState => (rang ? 'cut' : code === 'quiet' ? 'quiet' : 'failing')
 
 /**
  * Each connection there is, what is wrong first: those looked at every hour, and those the jobs look after. `known`: the reading is good.
@@ -185,7 +184,7 @@ export function connectionRows(said: Said | null, known: boolean, at: number): C
     const kind = kindOf(key)
     if (!kind) return []
     const t = open(CONNECTIONS, [key])
-    const state = !known ? 'unknown' : t ? stateOf(kind, t.code) : !fresh || how === 'skipped' ? 'unknown' : how === 'ok' || how === 'mended' ? 'well' : stateOf(kind, how)
+    const state = !known ? 'unknown' : t ? stateOf(t) : fresh && (how === 'ok' || how === 'mended') ? 'well' : 'unknown'
     return [{ key, name, whose: kindIs(kind).whose, state, checked: job!.began }]
   })
   const ran = jobRows(said, known, at)

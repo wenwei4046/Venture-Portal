@@ -77,6 +77,8 @@ export interface Trouble {
   code: string | null
   /** What the step was called then, where it named itself. */
   name: string | null
+  /** A phone is told of it. */
+  rang: boolean
 }
 export interface Said {
   watch: { quiet: boolean; looked: number | null; phones: number }
@@ -163,7 +165,7 @@ const job = (v: unknown): JobNow => {
 }
 const trouble = (v: unknown): Trouble => {
   const t = its(v)
-  return { id: num(t.id), job: text(t.job), step: or(text)(t.step), from: num(t.from), to: or(num)(t.to), times: or(num)(t.times), code: or(code)(t.code), name: or(called)(t.name ?? null) }
+  return { id: num(t.id), job: text(t.job), step: or(text)(t.step), from: num(t.from), to: or(num)(t.to), times: or(num)(t.times), code: or(code)(t.code), name: or(called)(t.name ?? null), rang: yes(t.rang ?? false) }
 }
 
 /** The watch's answer, or null where it is not one — or is a copy somebody kept on the way, from longer ago than a reading is good for. */

@@ -115,6 +115,7 @@ beforeEach(() => {
   vi.stubEnv('META_APP_ID', APP)
   vi.stubEnv('WHATSAPP_BUSINESS_ACCOUNT_ID', WABA)
   page(CARRES, IG); page(COUCH); page(contsPage); page(dcPage)
+  meta['GET me/permissions'] = yes({ data: [{ permission: 'pages_messaging', status: 'granted' }, { permission: 'leads_retrieval', status: 'granted' }] })
   account(WABA, [number(BRAND_WHATSAPP.conts), number(BRAND_WHATSAPP.dc)])
   events = [{ doc_no: 'HC-SO-2701-001', status: 'skipped', received_at: ago(3) }, { doc_no: '2990-SO-2701-004', status: 'applied', received_at: ago(20) }, { doc_no: 'retail-prices', status: 'applied', received_at: ago(100) }]
   came = { messenger: [ago(0.1)], whatsapp: [ago(1)] }
@@ -160,7 +161,7 @@ describe('what is told', () => {
 
   it('each connection by its name, and that all are well: and nothing is changed anywhere, nor asked a second time', async () => {
     const said = await look()
-    expect(said).toMatchObject({ job: 'connections', began: NOW, ring: {} })
+    expect(said).toMatchObject({ job: 'connections', began: NOW, ring: {}, quiet: {} })
     expect(said.names).toEqual({
       [K.carres]: 'Carres · Messenger', [K.ig]: '@carres · Instagram', [K.couch]: 'The Couch Factory · Messenger',
       [K.conts]: 'The Conts · Messenger', [K.contsForm]: 'The Conts · Facebook forms', [K.dc]: 'Dream Crafter · Messenger', [K.dcForm]: 'Dream Crafter · Facebook forms',
@@ -246,6 +247,18 @@ describe('what Meta says of a Page', () => {
     expect(waited).toEqual([15_000])
     meta[`GET ${CARRES}`] = () => (++times === 3 ? no(190)() : silent())
     expect(await steps()).toMatchObject({ [K.carres]: 'skipped' })
+  })
+
+  // Asked again for its Instagram, its Messenger was called wrong by one answer, and what had been put right was forgotten.
+  it('what only the second answer calls wrong is not sure, and what was put right at the first was', async () => {
+    off(CARRES)
+    meta[`GET ${CARRES}/conversations instagram`] = no(200)
+    expect(await steps()).toMatchObject({ [K.carres]: 'mended', [K.ig]: 'no-access' })
+    page(CARRES, IG)
+    let times = 0
+    meta[`GET ${CARRES}/conversations instagram`] = no(200)
+    meta[`GET ${CARRES}/conversations messenger`] = () => (++times === 1 ? yes({ data: [] })() : no(200)())
+    expect(await steps()).toMatchObject({ [K.carres]: 'skipped', [K.ig]: 'no-access' })
   })
 
   it('a Page that is there and gives no token is not ours any more', async () => {
@@ -343,8 +356,19 @@ describe('a Page Meta stopped handing over', () => {
     expect((await steps())[K.carres]).toBe('mended')
   })
 
+  // "Meta does not take the key" stood for ever: with a new one that may not see the list, no answer ended it.
+  it('a list Meta refuses to show is told as that, and nothing is asked for; no phone rings', async () => {
+    meta[`GET ${CARRES}/subscribed_apps`] = no(200)
+    meta[`GET ${WABA}/subscribed_apps`] = no(10)
+    const said = await look()
+    expect(said.steps).toMatchObject({ [K.carres]: 'unseen', [K.ig]: 'unseen', [K.contsWa]: 'unseen', [K.couch]: 'ok' })
+    expect([posts(), said.ring]).toEqual([[], {}])
+    meta[`GET ${CARRES}/subscribed_apps`] = no(190)
+    expect(await steps()).toMatchObject({ [K.carres]: 'key-refused' })
+  })
+
   it.each<[string, () => void]>([
-    ['a list Meta does not show us', () => { meta[`GET ${CARRES}/subscribed_apps`] = no(200) }],
+    ['a list Meta does not give', () => { meta[`GET ${CARRES}/subscribed_apps`] = no(2) }],
     ['one that does not say what our app is given', () => { meta[`GET ${CARRES}/subscribed_apps`] = yes({ data: [{ id: APP }] }) }],
     ['our app’s own id not set here', () => vi.stubEnv('META_APP_ID', '')],
   ])('nothing is asked for, and nothing is known, by %s', async (_, so) => {
@@ -359,6 +383,20 @@ describe('a Page Meta stopped handing over', () => {
     off(contsPage)
     expect(await steps()).toMatchObject({ [`lead-page-${contsPage}`]: 'mended', [K.conts]: 'mended', [K.ig]: 'ok', [K.dc]: 'ok' })
     expect(posts().map(fieldsOf)).toEqual([`${LEAD},messaging_handovers,leadgen`])
+  })
+})
+
+// A form comes as its number alone. On 30 October 2026 the key lacked leads_retrieval, and every one was written down as unread.
+describe('the forms of a Page', () => {
+  const may = (...list: [string, string][]) => { meta['GET me/permissions'] = yes({ data: list.map(([permission, status]) => ({ permission, status })) }) }
+  it.each<[string, () => void, string]>([
+    ['not there', () => may(['pages_messaging', 'granted']), 'no-permission'], ['declined', () => may(['pages_messaging', 'granted'], ['leads_retrieval', 'declined']), 'no-permission'],
+    ['a list with nothing in it', () => may(), 'skipped'], ['no answer', () => { meta['GET me/permissions'] = silent }, 'skipped'], ['a key Meta does not take', () => { meta['GET me/permissions'] = no(190) }, 'key-refused'],
+  ])('cannot be opened without the permission: %s', async (_, so, how) => {
+    so()
+    const said = await look()
+    expect(said.steps).toMatchObject({ [K.contsForm]: how, [K.conts]: 'ok' })
+    expect(Object.keys(said.ring!)).toEqual(how === 'key-refused' ? [K.contsForm, K.dcForm] : [])
   })
 })
 
@@ -433,12 +471,14 @@ describe('a WhatsApp number', () => {
 
 // Turned away at our own door (a changed secret, a broken release), a message shows in nothing Meta says of a Page.
 describe('what comes in from Meta at all', () => {
-  it.each([['messenger', 5.9, 'ok'], ['messenger', 6.1, 'quiet'], ['whatsapp', 15.9, 'ok'], ['whatsapp', 16.1, 'quiet']] as const)('%s, %s hours after the last: %s', async (channel, hours, how) => {
+  it.each([['messenger', 5.9, 'ok', 0], ['messenger', 6.1, 'quiet', 0], ['messenger', 12.1, 'quiet', 1], ['whatsapp', 15.9, 'ok', 0], ['whatsapp', 16.1, 'quiet', 0], ['whatsapp', 90, 'quiet', 0]] as const)('%s, %s hours after the last: %s', async (channel, hours, how, rings) => {
     came[channel] = [ago(hours)]
     const said = await look()
     expect(said.steps[`from-${channel}`]).toBe(how)
-    // Messenger was never silent for five hours in two months: the phone is told. Of WhatsApp it may be a holiday.
-    expect(Object.keys(said.ring!)).toEqual(channel === 'messenger' && how === 'quiet' ? ['from-messenger'] : [])
+    // Messenger was never silent for five hours in two months: after twelve the phone is told. Of WhatsApp it may be a holiday.
+    expect(Object.keys(said.ring!)).toEqual(rings ? ['from-messenger'] : [])
+    // How many hours of it count, for the watch to take off a stop of our own.
+    expect(said.quiet).toEqual(how === 'quiet' ? { [`from-${channel}`]: channel === 'messenger' ? 6 : 16 } : {})
   })
   it('a delivery that was refused is none that came', async () => {
     await look()
@@ -497,6 +537,26 @@ describe('what sends to Venture by itself', () => {
     for (let i = 0; i < 120; i++) events.push({ doc_no: 'HC-SO-2701-009', status: 'rejected', received_at: ago(i / 60) })
     events.push({ doc_no: '2990-SO-2701-001', status: 'rejected', received_at: ago(5) })
     expect(await steps()).toMatchObject({ 'orders-houzs': 'refused', 'orders-2990': 'refused' })
+  })
+  // Each called an order refused for a week that had long been taken: nobody had asked about it, or the answer could not hold it.
+  it('nor do a thousand photos taken since, or two hundred others, leave one that was taken refused', async () => {
+    const taken = (doc_no: string, hours: number) => events.push({ doc_no, status: 'rejected', received_at: ago(hours + 1) }, { doc_no, status: 'applied', received_at: ago(hours) })
+    taken('HC-SO-2701-007', 100)
+    events.push({ doc_no: 'delivery-photos', status: 'rejected', received_at: ago(99) })
+    for (let i = 0; i < 1100; i++) events.push({ doc_no: 'delivery-photos', status: 'applied', received_at: ago(i / 20) })
+    expect(await steps()).toMatchObject({ 'orders-houzs': 'ok' })
+    // Nor do they hide one that was not.
+    const never = { doc_no: 'HC-SO-2701-006', status: 'rejected', received_at: ago(120) }
+    events.push(never)
+    expect(await steps()).toMatchObject({ 'orders-houzs': 'refused' })
+    events.splice(events.indexOf(never), 1)
+    for (let i = 0; i < 250; i++) taken(`2990-SO-2612-${100 + i}`, 10 + i / 10)
+    expect(await steps()).toMatchObject({ 'orders-houzs': 'ok', 'orders-2990': 'ok' })
+    for (let i = 0; i < 1100; i++) events.push({ doc_no: '2990-SO-2612-100', status: 'applied', received_at: ago(i / 200) })
+    expect(await steps()).toMatchObject({ 'orders-houzs': 'ok', 'orders-2990': 'ok' })
+    // One of today's is.
+    events.push({ doc_no: 'HC-SO-2701-008', status: 'rejected', received_at: ago(1) })
+    expect(await steps()).toMatchObject({ 'orders-houzs': 'refused' })
   })
   it('one without a number cannot be looked for, and is told for a day; any other for a week', async () => {
     events.push({ doc_no: null, status: 'rejected', received_at: ago(25) }, { doc_no: '2990-SO-2612-080', status: 'rejected', received_at: ago(7 * 24 + 1) })

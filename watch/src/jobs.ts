@@ -1,6 +1,6 @@
 import type { Env } from './env'
 import { tellAll } from './push'
-import { span, stamp, type Words } from './words'
+import { stamp, type Words } from './words'
 
 /**
  * Venture's own work on a clock: each job says, once it has run, how its steps went (.claude/rules/portal-wide/watch.md › THE JOBS SAY
@@ -21,6 +21,7 @@ export const enough = (every: number) => (often(every) ? 3 : 2)
 const STILL = 5
 /** What was tried once, and failed, is told for this long after: nothing may come that proves it well again. */
 const DAY = 1440 * MINUTE
+const HOUR = 60 * MINUTE
 /** What a step says where nothing is wrong with it now. */
 const WELL: readonly string[] = ['ok', 'skipped', 'mended']
 
@@ -47,6 +48,8 @@ interface Report {
   names: Record<string, string>
   /** Those of the failed ones a phone is told of, and why: in the words it is told in. */
   ring: Record<string, string>
+  /** Those that failed by silence alone, and how many hours of it are too many. */
+  quiet: Record<string, number>
   /** Every job there is, and its pace in minutes. */
   every: Record<string, number>
 }
@@ -57,22 +60,23 @@ function named<T>(v: unknown, most: number, good: (one: unknown) => one is T): v
   const all = Object.entries(v)
   return all.length > 0 && all.length <= most && all.every(([key, one]) => KEY.test(key) && good(one))
 }
-/** A few words of some of the steps. They are shown, and told to a phone. */
-const SOME_WORDS = /^[^\p{Cc}\p{Cf}<>]{1,80}$/u
-const ofSteps = (v: unknown, steps: Record<string, string>): v is Record<string, string> =>
-  v !== null && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([key, one]) => Object.hasOwn(steps, key) && typeof one === 'string' && SOME_WORDS.test(one))
+/** Something of some of the steps, or of none. */
+const ofSteps = <T>(v: unknown, steps: Record<string, string>, good: (one: unknown) => one is T): v is Record<string, T> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([key, one]) => Object.hasOwn(steps, key) && good(one))
+/** They are shown, and told to a phone. */
+const someWords = (v: unknown): v is string => typeof v === 'string' && /^[^\p{Cc}\p{Cf}<>]{1,80}$/u.test(v)
 
 function readReport(text: string, now: number): Report | null {
   if (text.length > MOST) return null
   try {
-    const { job, began, ms, steps, once = [], every, names = {}, ring = {} } = JSON.parse(text) as Record<string, unknown>
+    const { job, began, ms, steps, once = [], every, names = {}, ring = {}, quiet = {} } = JSON.parse(text) as Record<string, unknown>
     // Its clock is Vercel's: a minute ahead of this one is no lie, an hour is.
     if (typeof job !== 'string' || !whole(began, now - 60 * MINUTE, now + MINUTE) || !whole(ms, 0, 60 * MINUTE)) return null
     if (!named(steps, 60, (one): one is string => typeof one === 'string' && CODE.test(one))) return null
     if (!Array.isArray(once) || !once.every((one): one is string => typeof one === 'string' && Object.hasOwn(steps, one))) return null
     if (!named(every, 40, (one): one is number => whole(one, 1, 7 * 1440)) || !Object.hasOwn(every, job)) return null
-    if (!ofSteps(names, steps) || !ofSteps(ring, steps)) return null
-    return { job, began, ms, steps, once, every, names, ring }
+    if (!ofSteps(names, steps, someWords) || !ofSteps(ring, steps, someWords) || !ofSteps(quiet, steps, (one): one is number => whole(one, 1, 7 * 24))) return null
+    return { job, began, ms, steps, once, every, names, ring, quiet }
   } catch {
     return null
   }
@@ -196,6 +200,10 @@ export async function takeReport(request: Request, env: Env, now: number): Promi
   const before = was ? (JSON.parse(was.failing) as Record<string, Failing>) : {}
   const failing: Record<string, Failing> = {}
   const linked = linksOf(was)
+  // A long stop of ours makes its own silence: Meta hands nothing over once it had no answer for an hour. So many hours of it count from
+  // when Venture was last back, and until then nothing is known.
+  const ours = (hours: number) => stops.some((s) => s.to === null || (s.to - s.from >= HOUR && said.began - s.to < hours * HOUR))
+  for (const [step, hours] of Object.entries(said.quiet)) if (ours(hours)) said.steps[step] = 'skipped'
   const mine = all.filter((t) => t.job === said.job)
   for (const [step, how] of Object.entries(said.steps)) {
     const trouble = mine.find((t) => t.step === step)
@@ -223,9 +231,13 @@ export async function takeReport(request: Request, env: Env, now: number): Promi
       if (!over) failing[step] = { ...so, idle }
       else if (trouble) end(trouble.id, so.last)
     } else {
-      const f = (failing[step] = { times: so ? so.times + (twice ? 0 : 1) : 1, since: so?.since ?? said.began, last: said.began, idle: 0, code: how })
-      // It may have become worse: then the phone is told after all.
-      if (trouble) writes.push(db.prepare('UPDATE job_troubles SET times = ?, code = ?, ring = coalesce(ring, ?) WHERE id = ?').bind(f.times, how, said.ring[step] ?? null, trouble.id))
+      const ring = said.ring[step] ?? null
+      // It has become worse, and the phone is told after all: of that, from now. What it was before is over.
+      const worse = trouble !== undefined && trouble.ring === null && ring !== null
+      if (worse) end(trouble.id, said.began)
+      const f = (failing[step] = { times: so && !worse ? so.times + (twice ? 0 : 1) : 1, since: so && !worse ? so.since : said.began, last: said.began, idle: 0, code: how })
+      // The phone is told by the latest reason: after a new key it is another one.
+      if (trouble && !worse) writes.push(db.prepare('UPDATE job_troubles SET times = ?, code = ?, ring = coalesce(?, ring) WHERE id = ?').bind(f.times, how, ring, trouble.id))
       else if (f.times >= (once ? 1 : enough(every))) open(step, f.since, now, null, f.times, how)
     }
   }
@@ -308,18 +320,20 @@ const only = (list: readonly string[]) => [...new Set(list)]
 /** Three names, and how many there are. */
 const called = (list: readonly TroubleRow[]) => `${list.slice(0, 3).map((t) => t.name ?? t.step ?? t.job).join('、')}${list.length > 3 ? ` 等 ${list.length} 条` : ''}`
 
+/** 10:43 — or, of several, the first of them and the last. */
+const first = (times: readonly number[], at: number) => (new Set(times).size > 1 ? `最早 ${stamp(Math.min(...times), at)}` : stamp(times[0]!, at))
+const last = (times: readonly number[], at: number) => (new Set(times).size > 1 ? `最后 ${stamp(Math.max(...times), at)}` : stamp(times[0]!, at))
+
 /** What is cut now, all of it, whether or not it was told before; and what is back. */
-const cutWords = (cut: readonly TroubleRow[], back: readonly TroubleRow[], at: number): Words => {
-  const times = only(cut.map((t) => stamp(t.started_at, at)))
-  return {
-    title: '跟客人的连接断了',
-    body: `${only(cut.map((t) => t.ring!)).map((why) => `${called(cut.filter((t) => t.ring === why))}：${why}`).join('；')}。${times.length > 1 ? `最早 ${times[0]}` : times[0]} 发现。${back.length ? `恢复了：${called(back)}。` : ''}怎样做，看 System Health。`,
-  }
-}
-const backWords = (back: readonly TroubleRow[], at: number): Words => {
-  const [from, to] = [Math.min(...back.map((t) => t.started_at)), Math.max(...back.map((t) => t.ended_at!))]
-  return { title: '跟客人的连接恢复了', body: `${called(back)}。断了 ${span(to - from)}（${stamp(from, at)}–${stamp(to, at)}），这段时间进来的可能有漏。` }
-}
+const cutWords = (cut: readonly TroubleRow[], back: readonly TroubleRow[], at: number): Words => ({
+  title: '跟客人的连接断了',
+  body: `${only(cut.map((t) => t.ring!)).map((why) => `${called(cut.filter((t) => t.ring === why))}：${why}`).join('；')}。${first(cut.map((t) => t.started_at), at)} 发现。${back.length ? `恢复了：${called(back)}。` : ''}怎样做，看 System Health。`,
+})
+/** When it was found is all that is known: looked at once an hour, it may have begun long before. */
+const backWords = (back: readonly TroubleRow[], at: number): Words => ({
+  title: '跟客人的连接恢复了',
+  body: `${called(back)}。${first(back.map((t) => t.started_at), at)} 发现，${last(back.map((t) => t.ended_at!), at)} 恢复。发现之前进来的也可能有漏。`,
+})
 
 /**
  * That customers and we cannot reach each other through a Page or a number, once as it is known; and that we can again, once (the owner, 2
@@ -329,7 +343,8 @@ const backWords = (back: readonly TroubleRow[], at: number): Words => {
 export async function ringCut(env: Env, at: number, fetcher: typeof fetch = fetch): Promise<void> {
   const db = env.DB
   // What goes on, and what is over and was told: of what nobody heard nobody is told that it is over.
-  const { results } = await db.prepare('SELECT * FROM job_troubles WHERE ring IS NOT NULL AND eased_at IS NULL AND (ended_at IS NULL OR told_at IS NOT NULL) ORDER BY started_at, id').all<TroubleRow>()
+  const { results } = await db.prepare('SELECT * FROM job_troubles WHERE ring IS NOT NULL AND eased_at IS NULL AND (ended_at IS NULL OR told_at IS NOT NULL) ORDER BY told_at IS NOT NULL, id').all<TroubleRow>()
+  // What is new stands first: of many only three are named.
   const cut = results.filter((t) => t.ended_at === null)
   const back = results.filter((t) => t.ended_at !== null)
   const news = [...cut.filter((t) => t.told_at === null), ...back]

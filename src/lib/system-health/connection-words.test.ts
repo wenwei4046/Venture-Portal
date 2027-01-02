@@ -15,7 +15,8 @@ const MIN = 60_000
 const job = (key: string, over: Partial<JobNow> = {}): JobNow => ({ ...said.jobs.find(j => j.job === key)!, ...over })
 const jobs = (over: Partial<JobNow> = {}) => said.jobs.map(j => (j.job === CONNECTIONS ? { ...j, ...over } : j))
 let id = 0
-const cut = (step: string, code: Wrong, over: Partial<Trouble> = {}): Trouble => ({ id: ++id, job: CONNECTIONS, step, from: at - 18 * MIN, to: null, times: 1, code, name: `Name of ${step}`, ...over })
+/** As the watch has it: a phone is told of what `ringOf` has words for. */
+const cut = (step: string, code: Wrong, over: Partial<Trouble> = {}): Trouble => ({ id: ++id, job: CONNECTIONS, step, from: at - 18 * MIN, to: null, times: 1, code, name: `Name of ${step}`, rang: !!(kindOf(step) && ringOf(kindOf(step)!, code)), ...over })
 const fixes = (troubles: Trouble[], list = jobs()) => connectionFixes({ ...said, jobs: list, troubles }, at, at)
 const WRONG = Object.keys(MEANS) as Wrong[]
 const KIND = Object.keys(KINDS) as KindKey[]
@@ -56,7 +57,8 @@ describe('the list of what Venture is connected to', () => {
     expect(rings('crm-form')).toEqual(['not-set', 'key-refused', 'no-access', 'switched-off', 'number-off'])
     expect(rings('lead-wa')).toContain('switched-off')
     for (const kind of ['lead-page', 'lead-ig'] as const) expect(rings(kind)).toEqual(['not-set', 'key-refused', 'no-access', 'number-off'])
-    expect(KIND.filter(kind => ringOf(kind, 'quiet'))).toEqual(['from-messenger'])
+    expect(KIND.filter(kind => ringOf(kind, 'quiet', 12))).toEqual([])
+    expect(KIND.filter(kind => ringOf(kind, 'quiet', 12.1))).toEqual(['from-messenger'])
   })
 })
 
@@ -76,7 +78,7 @@ describe('a connection that is wrong', () => {
     expect(fix.prompt).toContain('先停下来问我')
   })
 
-  it.each(['not-set', 'key-refused', 'no-access', 'number-off', 'blocked', 'held'] as const)('%s is nothing code repairs: there is no prompt, and where to press', code => {
+  it.each(['not-set', 'key-refused', 'no-access', 'no-permission', 'unseen', 'number-off', 'blocked', 'held'] as const)('%s is nothing code repairs: there is no prompt, and where to press', code => {
     const [fix] = fixes([cut('crm-wa-1000004', code)])
     expect(fix.prompt).toBeNull()
     expect(fix.press.map(p => p.words).join()).not.toContain('prompt')
@@ -90,14 +92,16 @@ describe('a connection that is wrong', () => {
     expect(says('crm-wa-1000004', 'number-off').affects).toBe('Salespeople. Nobody can answer its customers from the CRM, and what they write may not come in.')
     expect(says('lead-page-1000001', 'switched-off')).toMatchObject({ affects: 'Customer Service. What customers write to this Page comes into Lead View up to five minutes late.', tone: 'alert' })
     expect(says('lead-page-1000001', 'held').why.join()).not.toContain('WhatsApp')
+    expect(says('crm-form-1000003', 'no-permission')).toMatchObject({ title: 'Name of crm-form-1000003: cannot be read', affects: 'Salespeople. Whoever fills in a form on this Page does not come into the CRM.' })
+    expect(says('crm-wa-1000004', 'unseen')).toMatchObject({ tone: 'alert', affects: 'Nobody today. If Meta switches this off, the portal can neither see it nor switch it on again.' })
     expect(says('pos', 'quiet').press.map(p => p.words).join()).not.toContain('Houzs')
     expect(says('orders-houzs', 'refused').press[0].words).toBe('Houzs ERP › Venture Portal Feed: press Test connection, and look under Not delivered')
   })
 
   it('why nothing came, and what Instagram’s owner alone can press, are each one’s own', () => {
-    const [houzs, pos, messenger, ig, page] = fixes([cut('orders-houzs', 'quiet'), cut('pos', 'quiet'), cut('from-messenger', 'quiet'), cut('lead-ig-1000002', 'no-access'), cut('crm-page-1000003', 'no-access')].map((t, i) => ({ ...t, from: at - (40 - i) * MIN }))).sort((a, b) => a.since! - b.since!)
+    const [houzs, pos, messenger, ig, page] = fixes([cut('orders-houzs', 'quiet'), cut('pos', 'quiet'), cut('from-messenger', 'quiet', { rang: true }), cut('lead-ig-1000002', 'no-access'), cut('crm-page-1000003', 'no-access')].map((t, i) => ({ ...t, from: at - (40 - i) * MIN }))).sort((a, b) => a.since! - b.since!)
     expect([houzs, pos, messenger].map(f => f.why[0])).toEqual([
-      'No order has come for a day or more. Possibly nobody was selling: a holiday.', 'The POS has not asked for two hours or more. It asks every 30 seconds.', 'Nothing at all has come from Messenger for six hours or more. In two months it was never five.',
+      'No order has come for a day or more. Possibly nobody was selling: a holiday.', 'The POS has not asked for two hours or more. It asks every 30 seconds.', 'Nothing at all has come from Messenger for six hours or more. In two months it was never five. Possibly nobody wrote: a holiday.',
     ])
     expect(houzs.prompt).toContain('24 小时以上没有一张 Houzs 的单进来')
     expect(pos.prompt).toContain('docs/pos-sync/contract.md')
@@ -133,6 +137,9 @@ describe('a connection that is wrong', () => {
     const [fix] = fixes([mended(1), mended(5), mended(9)])
     expect(fix).toMatchObject({ title: 'Name of crm-form-1000003: keeps being switched off', chip: '3 times in a day', tone: 'alert', since: at - 600 * MIN })
     expect(fix.prompt).toContain('一天里 Meta 关掉了 3 次')
+    // It is on, as it is asked for: only that it does not stay so.
+    expect(fix.prompt).toContain('为止是开着的，可是会再掉。')
+    expect(fix.prompt).not.toContain('还没好')
     // Cut off by now, it has that card.
     expect(fixes([cut('crm-form-1000003', 'switched-off'), mended(1), mended(5)]).map(f => f.title)).toEqual(['Name of crm-form-1000003: switched off by Meta'])
   })
@@ -170,9 +177,10 @@ describe('how each is now', () => {
     expect(state(links('ok'), [], { late: at - MIN })).toBe('unknown')
   })
   it('what was wrong stays so while nothing is known, and says what it is', () => {
-    const known = (code: Wrong, how = 'skipped') => state(links(how), [cut('crm-page-1000003', code)])
-    expect([known('no-access'), known('number-off'), known('blocked'), known('refused'), known('quiet')]).toEqual(['cut', 'cut', 'failing', 'failing', 'quiet'])
-    expect(state(links('no-access'))).toBe('cut')
+    const known = (code: Wrong, how = 'skipped', over: Partial<Trouble> = {}) => state(links(how), [cut('crm-page-1000003', code, over)])
+    expect([known('no-access'), known('number-off'), known('blocked'), known('refused'), known('quiet'), known('quiet', 'quiet', { rang: true })]).toEqual(['cut', 'cut', 'failing', 'failing', 'quiet', 'cut'])
+    // Nothing the watch holds for a problem, and not well either.
+    expect(state(links('no-access'))).toBe('unknown')
     expect(state(links('no-access'), [cut('crm-page-1000003', 'no-access')], {}, false)).toBe('unknown')
   })
   it('what the jobs look after, by the job that does: wrong as it is, and never well by a run that is overdue', () => {
@@ -200,7 +208,7 @@ describe('what was', () => {
     const why = 'Meta had stopped handing over what comes in. The portal switched that on again by itself.'
     expect(connectionHistory(list).map(t => [t.what, t.why, t.long])).toEqual([
       ['Name of crm-page-1000003', why, 'most'],
-      ['Name of lead-page-1000001', MEANS['no-access'].why, 'exact'],
+      ['Name of lead-page-1000001', MEANS['no-access'].why, 'least'],
       // On the first look of all it had never been seen well.
       ['Name of crm-form-1000003', why, 'unknown'],
     ])

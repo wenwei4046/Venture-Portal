@@ -15,8 +15,9 @@ interface Press {
   words: string
   href: string | null
 }
-/** What a wrong connection does: `off`, nothing of it comes in by itself; `shut`, we cannot use it at all; `mute`, nothing goes out. */
-type Hurt = 'off' | 'shut' | 'mute'
+/** What a wrong connection does: `off`, nothing of it comes in by itself; `shut`, we cannot use it at all; `mute`, nothing goes out; `blind`, nothing today, but the next time nobody sees it. */
+type Hurt = 'off' | 'shut' | 'mute' | 'blind'
+const BLIND = 'Nobody today. If Meta switches this off, the portal can neither see it nor switch it on again.'
 interface Kind {
   whose: 'Meta' | 'Houzs ERP' | '2990 POS'
   /** Of one there is no second of. The others' names are the database's. */
@@ -29,9 +30,9 @@ interface Kind {
   /**
    * So many hours with nothing from it are too many: more than the longest before 2 January 2027, outages left out (Houzs 12.6 and 2990 20.4
    * in 30 days, Messenger 4.7 in 60, WhatsApp 12.5 since 14 November; the POS asks every 30 seconds). Without it silence says nothing: a
-   * list comes when somebody changes it. `ring`: so sure that the phone is told.
+   * list comes when somebody changes it. `ring`: after so many more it is so sure that the phone is told.
    */
-  quiet?: { hours: number; why: string; zh: string; ring?: string }
+  quiet?: { hours: number; why: string; zh: string; ring?: { hours: number; words: string } }
 }
 
 const LEAD = '.claude/rules/leads/lead-view.md'
@@ -41,10 +42,10 @@ const shut = (who: string, where: string) => `${who}. Nobody can answer its cust
 const mute = (who: string, where: string) => `${who}. What they answer its customers from ${where} does not go out.`
 const inbox = (what: string): Kind => ({
   whose: 'Meta', read: LEAD, fetched: true,
-  affects: { off: `Customer Service. What customers write to this ${what} comes into Lead View up to five minutes late.`, shut: shut('Customer Service', 'Lead View'), mute: mute('Customer Service', 'Lead View') },
+  affects: { off: `Customer Service. What customers write to this ${what} comes into Lead View up to five minutes late.`, shut: shut('Customer Service', 'Lead View'), mute: mute('Customer Service', 'Lead View'), blind: BLIND },
 })
 const number = (who: string, where: string, read: string): Kind => ({
-  whose: 'Meta', read, affects: { off: `${who}. What customers write to this number does not come into ${where}.`, shut: shut(who, where), mute: mute(who, where) },
+  whose: 'Meta', read, affects: { off: `${who}. What customers write to this number does not come into ${where}.`, shut: shut(who, where), mute: mute(who, where), blind: BLIND },
 })
 const FORMS = 'Salespeople. Whoever fills in a form on this Page does not come into the CRM.'
 
@@ -53,16 +54,16 @@ export const KINDS = {
   'lead-ig': inbox('Instagram account'),
   'lead-wa': number('Customer Service', 'Lead View', LEAD),
   // The CRM takes a Page's chats and its forms by two switches (Channels › Connections): each is one of these, while it is on.
-  'crm-page': { whose: 'Meta', read: CRM, affects: { off: 'Salespeople. What customers write to this Page does not come into the CRM.', shut: shut('Salespeople', 'the CRM'), mute: mute('Salespeople', 'the CRM') } },
-  'crm-form': { whose: 'Meta', read: CRM, affects: { off: FORMS, shut: FORMS, mute: FORMS } },
+  'crm-page': { whose: 'Meta', read: CRM, affects: { off: 'Salespeople. What customers write to this Page does not come into the CRM.', shut: shut('Salespeople', 'the CRM'), mute: mute('Salespeople', 'the CRM'), blind: BLIND } },
+  'crm-form': { whose: 'Meta', read: CRM, affects: { off: FORMS, shut: FORMS, mute: FORMS, blind: BLIND } },
   'crm-wa': number('Salespeople', 'the CRM', CRM),
   // All of them together: a message turned away at our own door, or not sent at all, shows in nothing Meta says of a Page.
   'from-messenger': {
     whose: 'Meta', name: 'Messenger · what comes in', read: CRM,
     affects: { off: 'Customer Service and the salespeople. Chats come into Lead View up to five minutes late, and forms do not come into the CRM.' },
     quiet: {
-      hours: 6, why: 'Nothing at all has come from Messenger for six hours or more. In two months it was never five.',
-      zh: '6 小时以上完全没有东西从 Messenger 进来，之前两个月最久 4.7 小时', ring: '6 小时没有一个讯息进来，平时最久不到 5 小时',
+      hours: 6, why: 'Nothing at all has come from Messenger for six hours or more. In two months it was never five. Possibly nobody wrote: a holiday.',
+      zh: '6 小时以上完全没有东西从 Messenger 进来，之前两个月最久 4.7 小时，也可能只是放假', ring: { hours: 12, words: '12 小时没有一个讯息进来，平时最久不到 5 小时' },
     },
   },
   'from-whatsapp': {
@@ -95,7 +96,7 @@ export function kindOf(key: string): KindKey | null {
 }
 
 /** What is wrong with a connection. Each was said outright by the other side, or read off what it sent: a side that gives no answer is none of them. */
-export type Wrong = 'not-set' | 'key-refused' | 'no-access' | 'switched-off' | 'number-off' | 'blocked' | 'held' | 'refused' | 'quiet'
+export type Wrong = 'not-set' | 'key-refused' | 'no-access' | 'no-permission' | 'unseen' | 'switched-off' | 'number-off' | 'blocked' | 'held' | 'refused' | 'quiet'
 interface Means {
   /** Beside its name: “2990 orders: nothing came”. */
   title: string
@@ -111,7 +112,7 @@ interface Means {
 }
 
 const KEY = [
-  { words: 'Meta Business Settings › Users › System users: make a new token for the portal’s system user', href: 'https://business.facebook.com/settings/system-users' },
+  { words: 'Meta Business Settings › Users › System users: make a new token for the portal’s system user, with every permission the last one had', href: 'https://business.facebook.com/settings/system-users' },
   { words: 'Vercel › venture-portal › Settings › Environment Variables: put it into META_SYSTEM_USER_TOKEN, then redeploy', href: 'https://vercel.com' },
 ]
 const NUMBERS = { words: 'WhatsApp Manager › Phone numbers: how it stands, and what WhatsApp asks for', href: 'https://business.facebook.com/wa/manage/phone-numbers/' }
@@ -124,6 +125,8 @@ export const MEANS: Readonly<Record<Wrong, Means>> = {
     press: [{ words: 'Meta Business Settings › Accounts: is it still there, and given to the portal’s system user', href: 'https://business.facebook.com/settings' }],
     zh: null, ring: 'Meta 不再让我们用',
   },
+  'no-permission': { title: 'cannot be read', hurt: 'off', why: 'The portal’s key lacks Meta’s permission leads_retrieval: a form that comes in cannot be opened.', press: KEY, zh: null },
+  unseen: { title: 'cannot be checked', hurt: 'blind', why: 'Meta does not tell the portal whether it still hands over what comes in: the key lacks a permission (pages_manage_metadata; for WhatsApp, whatsapp_business_management).', press: KEY, zh: null },
   'switched-off': {
     title: 'switched off by Meta', hurt: 'off', why: 'Meta stopped handing over what comes in, and did not take that up again when the portal asked.',
     press: [], zh: 'Meta 不再把进来的东西送过来，系统自己开过两次，Meta 没有答应', ring: 'Meta 不再把进来的送过来，系统开不回',
@@ -136,10 +139,11 @@ export const MEANS: Readonly<Record<Wrong, Means>> = {
 }
 export const isWrong = (code: string | null): code is Wrong => code !== null && Object.hasOwn(MEANS, code)
 
-/** The words the phone is told, or none: of what is fetched all the same, and of a feed's silence that may be a holiday, it is not. */
-export function ringOf(kind: KindKey, code: Wrong): string | undefined {
+/** The words the phone is told, or none: of what is fetched all the same, and of a silence that may be a holiday, it is not. `silent`: for how many hours. */
+export function ringOf(kind: KindKey, code: Wrong, silent = 0): string | undefined {
   const { fetched, quiet } = kindIs(kind)
-  return code === 'quiet' ? quiet?.ring : code === 'switched-off' && fetched ? undefined : MEANS[code].ring
+  if (code === 'quiet') return quiet?.ring && silent > quiet.ring.hours ? quiet.ring.words : undefined
+  return code === 'switched-off' && fetched ? undefined : MEANS[code].ring
 }
 
 const PASTE: Press = { words: 'Copy the prompt and paste it into the terminal', href: null }

@@ -23,6 +23,8 @@ interface One {
 interface Link extends Omit<One, 'id'> {
   key: string
   how: How
+  /** Of one that is wrong by its silence: for how many hours. */
+  silent?: number
 }
 /** The ways out, for a test to stand in for. */
 export interface Ways {
@@ -80,11 +82,11 @@ async function ask(path: string, token: string, { fetchImpl }: Ways, body?: Json
  * Does Meta hand over what comes in? Where Venture does not answer for an hour it stops ("your app will be unsubscribed from the webhooks
  * for the Page": developers.facebook.com/docs/messenger-platform/webhooks), and does not begin again by itself. So it is asked to (the
  * owner, 2 January 2027: "can"): for what is connected here alone, and only for what its list lacks (`needs`). Put right is what the list
- * then has: that Meta said yes is not enough. A list it does not show us says nothing. Answers how each field is.
+ * then has: that Meta said yes is not enough. Answers how each field is.
  */
-async function handedOver(what: string, needs: readonly string[], listed: () => Promise<string[] | null>, ask: (had: readonly string[]) => Promise<Answer>, { pause }: Ways): Promise<(field: string) => How> {
+async function handedOver(what: string, needs: readonly string[], listed: () => Promise<string[] | 'skipped' | Wrong>, ask: (had: readonly string[]) => Promise<Answer>, { pause }: Ways): Promise<(field: string) => How> {
   const had = await listed()
-  if (!had) return () => 'skipped'
+  if (!Array.isArray(had)) return () => had
   const lacks = needs.filter(field => !had.includes(field))
   const so = (how: How) => (field: string): How => (lacks.includes(field) ? how : 'ok')
   if (!lacks.length) return so('ok')
@@ -92,7 +94,7 @@ async function handedOver(what: string, needs: readonly string[], listed: () => 
   for (const wait of [0, 2_000]) {
     await pause(wait)
     const now = await listed()
-    if (now && lacks.every(field => now.includes(field))) {
+    if (Array.isArray(now) && lacks.every(field => now.includes(field))) {
       console.info('[connections] switched on again', what, lacks.join())
       return so('mended')
     }
@@ -107,6 +109,9 @@ interface Use extends One {
   field: 'messages' | 'leadgen'
   platform?: 'messenger' | 'instagram'
 }
+/** Refused the list, though all else of it is open to us: the key may not see it. */
+const unseen = (no: 'skipped' | Wrong) => (no === 'no-access' ? 'unseen' : no)
+
 interface Page {
   id: string
   uses: Use[]
@@ -125,15 +130,20 @@ async function askPage({ id, uses, fields }: Page, system: string, app: string, 
 
   const listed = async () => {
     const r = await ask(`${at}/subscribed_apps`, token, ways)
-    if ('no' in r) return null
+    if ('no' in r) return unseen(r.no)
     const ours = list(r.said.data).find(a => a.id === app)
-    return !ours ? [] : Array.isArray(ours.subscribed_fields) ? ours.subscribed_fields.map(String) : null
+    return !ours ? [] : Array.isArray(ours.subscribed_fields) ? ours.subscribed_fields.map(String) : 'skipped'
   }
   // Whatever else it was given stays.
   const begin = (had: readonly string[]) => ask(`${at}/subscribed_apps`, token, ways, { subscribed_fields: [...new Set([...fields, ...had])].join() })
   const linked = its(own.said.instagram_business_account).id
   const may = async ({ id: account, platform }: Use): Promise<How> => {
-    if (!platform) return 'ok'
+    // A form comes as its number alone: whether it can be opened is the key's to say.
+    if (!platform) {
+      const r = await ask('me/permissions', system, ways)
+      const may = 'said' in r ? list(r.said.data).filter(p => p.status === 'granted').map(p => p.permission) : []
+      return 'no' in r ? r.no : !may.length ? 'skipped' : may.includes('leads_retrieval') ? 'ok' : 'no-permission'
+    }
     const how = hownot(await ask(`${at}/conversations?platform=${platform}&fields=id&limit=1`, token, ways))
     return platform === 'instagram' && how !== 'ok' && linked !== account ? sum(how, 'no-access') : how
   }
@@ -151,7 +161,7 @@ async function askNumbers(account: string, numbers: One[], system: string, app: 
   const at = encodeURIComponent(account)
   const listed = async () => {
     const r = await ask(`${at}/subscribed_apps`, system, ways)
-    return 'no' in r ? null : list(r.said.data).some(a => its(a.whatsapp_business_api_data).id === app) ? ['messages'] : []
+    return 'no' in r ? unseen(r.no) : list(r.said.data).some(a => its(a.whatsapp_business_api_data).id === app) ? ['messages'] : []
   }
   const [there, over] = await Promise.all([
     ask(`${at}/phone_numbers?fields=id,status&limit=100`, system, ways),
@@ -189,7 +199,7 @@ async function ofMeta(db: SupabaseClient, ways: Ways): Promise<Link[]> {
 
   const pages = new Map<string, Page>()
   const accounts = new Map<string, One[]>()
-  const use = (page: string, it: Use, fields: readonly string[]) => {
+  const usedFor = (page: string, it: Use, fields: readonly string[]) => {
     const p = pages.get(page) ?? pages.set(page, { id: page, uses: [], fields: new Set() }).get(page)!
     p.uses.push(it)
     for (const field of fields) p.fields.add(field)
@@ -198,8 +208,8 @@ async function ofMeta(db: SupabaseClient, ways: Ways): Promise<Link[]> {
 
   for (const { channel, external_id: id, page_id, ...r } of rows.data as { brand_id: string; channel: string; external_id: string; page_id: string | null; name: string }[]) {
     const called = plain(r.name || brand.get(r.brand_id) || '') || 'Lead View'
-    if (channel === 'messenger') use(id, { id, kind: 'lead-page', name: `${called} · Messenger`, field: 'messages', platform: 'messenger' }, PAGE_FIELDS)
-    else if (channel === 'instagram' && page_id) use(page_id, { id, kind: 'lead-ig', name: `${called} · Instagram`, field: 'messages', platform: 'instagram' }, PAGE_FIELDS)
+    if (channel === 'messenger') usedFor(id, { id, kind: 'lead-page', name: `${called} · Messenger`, field: 'messages', platform: 'messenger' }, PAGE_FIELDS)
+    else if (channel === 'instagram' && page_id) usedFor(page_id, { id, kind: 'lead-ig', name: `${called} · Instagram`, field: 'messages', platform: 'instagram' }, PAGE_FIELDS)
     else if (channel === 'whatsapp' && page_id) number(page_id, { id, kind: 'lead-wa', name: `${called} · WhatsApp` })
   }
   const waba = process.env.WHATSAPP_BUSINESS_ACCOUNT_ID?.trim() ?? ''
@@ -210,8 +220,8 @@ async function ofMeta(db: SupabaseClient, ways: Ways): Promise<Link[]> {
         if (on('wa')) number(waba, { id, kind: 'crm-wa', name: `${BRAND_LABEL[b]} · WhatsApp` })
         continue
       }
-      if (on('page')) use(id, { id, kind: 'crm-page', name: `${BRAND_LABEL[b]} · Messenger`, field: 'messages', platform: 'messenger' }, CRM_FIELDS)
-      if (on('form')) use(id, { id, kind: 'crm-form', name: `${BRAND_LABEL[b]} · Facebook forms`, field: 'leadgen' }, ['leadgen'])
+      if (on('page')) usedFor(id, { id, kind: 'crm-page', name: `${BRAND_LABEL[b]} · Messenger`, field: 'messages', platform: 'messenger' }, CRM_FIELDS)
+      if (on('form')) usedFor(id, { id, kind: 'crm-form', name: `${BRAND_LABEL[b]} · Facebook forms`, field: 'leadgen' }, ['leadgen'])
     }
   }
 
@@ -222,7 +232,11 @@ async function ofMeta(db: SupabaseClient, ways: Ways): Promise<Link[]> {
     const first = await look()
     if (!first.some(l => isWrong(l.how))) return first
     await ways.pause(AGAIN_MS)
-    return look()
+    return (await look()).map((l, i) => {
+      const was = first[i]!.how
+      // Said once, and only now, it is not sure; and what was put right the first time was.
+      return { ...l, how: isWrong(l.how) && !isWrong(was) ? 'skipped' : l.how === 'ok' && was === 'mended' ? was : l.how }
+    })
   }
   return (await Promise.all([
     ...[...pages.values()].map(p => (system ? twice(() => askPage(p, system, app, ways)) : all(p.uses, 'not-set'))),
@@ -240,6 +254,9 @@ const LISTS = ['catalogue', 'retail-prices', 'sales-attending', 'commission', 's
 const kindOfDoc = (doc: string | null): KindKey | null =>
   doc === null || doc.startsWith('HC-') ? 'orders-houzs' : doc.startsWith('2990-') ? 'orders-2990' : LISTS.includes(doc) ? 'erp-lists' : doc === 'product-stories' ? 'pos' : null
 
+/** No answer of the database's is longer (PostgREST's own limit). */
+const MOST = 1000
+
 async function whoSends(db: SupabaseClient, now: number): Promise<Link[]> {
   const week = new Date(now - 7 * 24 * HOUR).toISOString()
   const events = () => db.from('erp_sync_events')
@@ -249,17 +266,22 @@ async function whoSends(db: SupabaseClient, now: number): Promise<Link[]> {
     from('messenger'), from('whatsapp'), last('HC-SO-%'), last('2990-SO-%'),
     events().select('received_at').in('doc_no', LISTS).order('received_at', { ascending: false }).limit(1),
     db.from('pos_feed_state').select('received_at:read_at').eq('feed', 'product-stories').limit(1),
-    events().select('doc_no, received_at').in('status', NOT_TAKEN).gt('received_at', week).order('received_at', { ascending: false }).limit(1000),
+    events().select('doc_no, received_at').in('status', NOT_TAKEN).gt('received_at', week).order('received_at', { ascending: false }).limit(MOST),
   ])
   interface Event { doc_no: string | null; received_at: string }
-  const bad = (refused.data ?? []) as Event[]
+  // Those that count, the latest first: a thousand photos taken since stood before the one order that was.
+  const bad = ((refused.data ?? []) as Event[]).filter(e => kindOfDoc(e.doc_no) !== null)
   const docs = [...new Set(bad.flatMap(e => e.doc_no ?? []))].slice(0, 200)
   const since = docs.length
-    ? await events().select('doc_no, received_at').in('doc_no', docs).not('status', 'in', `(${NOT_TAKEN.join()})`).gt('received_at', week).order('received_at', { ascending: false }).limit(1000)
+    ? await events().select('doc_no, received_at').in('doc_no', docs).not('status', 'in', `(${NOT_TAKEN.join()})`).gt('received_at', week).order('received_at', { ascending: false }).limit(MOST)
     : { data: [], error: null }
   const taken = (since.data ?? []) as Event[]
+  // As far back as the answer goes, where there was more than it can hold.
+  const back = taken.length === MOST ? taken.at(-1)!.received_at : week
   // Refused, and not taken since. One that gave no number cannot be looked for: it is told for a day.
-  const open = bad.filter(e => (e.doc_no === null ? now - Date.parse(e.received_at) < 24 * HOUR : !taken.some(t => t.doc_no === e.doc_no && t.received_at > e.received_at)))
+  const open = bad.filter(e => (e.doc_no === null
+    ? now - Date.parse(e.received_at) < 24 * HOUR
+    : docs.includes(e.doc_no) && e.received_at >= back && !taken.some(t => t.doc_no === e.doc_no && t.received_at > e.received_at)))
   const unread = refused.error ?? since.error
 
   const came = { 'from-messenger': messenger, 'from-whatsapp': whatsapp, 'orders-houzs': houzs, 'orders-2990': two, 'erp-lists': lists, pos }
@@ -271,7 +293,7 @@ async function whoSends(db: SupabaseClient, now: number): Promise<Link[]> {
     const { quiet } = kindIs(kind)
     const hours = at ? (now - Date.parse(at)) / HOUR : Infinity
     // Nothing at all is none of its silences; and of a list that did not come this week nothing is known.
-    return link(!at ? 'skipped' : quiet ? (hours > quiet.hours ? 'quiet' : 'ok') : hours > 7 * 24 ? 'skipped' : 'ok')
+    return { ...link(!at ? 'skipped' : quiet ? (hours > quiet.hours ? 'quiet' : 'ok') : hours > 7 * 24 ? 'skipped' : 'ok'), silent: hours }
   })
 }
 
@@ -282,10 +304,11 @@ export async function lookAtConnections(db: SupabaseClient, ways: Ways = REAL): 
   const began = Date.now()
   try {
     const links = (await Promise.all([ofMeta(db, ways), whoSends(db, began)])).flat()
-    const of = (value: (l: Link) => string | undefined) => Object.fromEntries(links.flatMap(l => { const v = value(l); return v === undefined ? [] : [[l.key, v]] }))
+    const of = <T>(value: (l: Link) => T | undefined): Record<string, T> => Object.fromEntries(links.flatMap(l => { const v = value(l); return v === undefined ? [] : [[l.key, v]] }))
     await hand({
       job: CONNECTIONS, began, ms: Date.now() - began,
-      steps: of(l => l.how), once: links.map(l => l.key), names: of(l => l.name), ring: of(l => (isWrong(l.how) ? ringOf(l.kind, l.how) : undefined)),
+      steps: of(l => l.how), once: links.map(l => l.key), names: of(l => l.name),
+      ring: of(l => (isWrong(l.how) ? ringOf(l.kind, l.how, l.silent) : undefined)), quiet: of(l => (l.how === 'quiet' ? kindIs(l.kind).quiet?.hours : undefined)),
     })
   } catch (e) {
     console.error('[connections] not looked at', e instanceof Error ? e.message : 'unknown')

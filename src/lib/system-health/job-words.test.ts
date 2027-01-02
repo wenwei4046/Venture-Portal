@@ -11,7 +11,7 @@ const at = (JSON.parse(SAMPLE) as { now: number }).now
 const said = readSaid(SAMPLE, at) as Said
 const MIN = 60_000
 const job = (key: string, over: Partial<JobNow> = {}): JobNow => ({ ...said.jobs.find(j => j.job === key)!, wrong: 0, late: null, ...over })
-const trouble = (over: Partial<Trouble>): Trouble => ({ id: 1, job: 'hourly', step: 'terms', from: at - 120 * MIN, to: null, times: 3, code: '42883', name: null, ...over })
+const trouble = (over: Partial<Trouble>): Trouble => ({ id: 1, job: 'hourly', step: 'terms', from: at - 120 * MIN, to: null, times: 3, code: '42883', name: null, rang: false, ...over })
 const fixes = (jobs: JobNow[], troubles: Trouble[] = []) => jobFixes({ ...said, jobs, troubles }, at, at)
 
 describe('a job nothing is heard of', () => {

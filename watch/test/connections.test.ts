@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { knock, sign, throughAccess } from './access'
 import report from './connections-report.sample.json'
-import { everythingKept, late, makePhone, makeWorld, MIN, T0, type World } from './world'
+import { everythingKept, late, makePhone, makeWorld, MIN, T0, WELL, type World } from './world'
 
 // What Venture is connected to, told once an hour as one more job whose steps are the connections: their names, what the portal put right by
 // itself, and the one thing of all the jobs a phone is told of — that customers cannot reach us through one.
@@ -30,9 +30,9 @@ const hand = async (body: unknown, now: number) => {
   return (await knock(w, '/feed/jobs', await token(), { method: 'POST', body: JSON.stringify(body) })).status
 }
 /** What was found, so many minutes after T0: whatever is not named is well. Of what is in `ring` the phone is told. */
-const look = async (minute: number, wrong: Record<string, string> = {}, ring: Record<string, string> = {}, names = NAMES) => {
+const look = async (minute: number, wrong: Record<string, string> = {}, ring: Record<string, string> = {}, names = NAMES, quiet: Record<string, number> = {}) => {
   const steps = { ...Object.fromEntries(Object.keys(names).map((key) => [key, 'ok'])), ...wrong }
-  expect(await hand({ job: 'connections', began: at(minute), ms: 2000, steps, once: Object.keys(steps), every: { connections: 60 }, names, ring }, at(minute, 2000))).toBe(204)
+  expect(await hand({ job: 'connections', began: at(minute), ms: 2000, steps, once: Object.keys(steps), every: { connections: 60 }, names, ring, quiet }, at(minute, 2000))).toBe(204)
 }
 interface Said {
   jobs: { job: string; wrong: number; links: { key: string; name: string; how: string }[] }[]
@@ -115,8 +115,51 @@ describe('a connection', () => {
     for (const bad of ['', 'x'.repeat(81), 'two\nlines', '<b>', 'hidden\u200b', 7, null]) {
       for (const where of ['names', 'ring']) expect(await hand({ ...good, [where]: { pos: bad } }, at(0, 2000)), `${where} ${bad}`).toBe(400)
     }
+    for (const bad of [0, 1.5, 169, '6', null]) expect(await hand({ ...good, quiet: { pos: bad } }, at(0, 2000)), `quiet ${bad}`).toBe(400)
     for (const bad of [null, [], 'pos', { another: 'Its name' }]) expect(await hand({ ...good, names: bad }, at(0, 2000)), JSON.stringify(bad)).toBe(400)
     expect(await everythingKept(w.env.DB)).toBe(before)
+  })
+})
+
+// Venture stopped at one in the morning and was back at ten past eight. Meta hands nothing over after an hour of that, so at nine "six hours
+// without a message" rang a phone that had been told of the stop, and that it was over.
+describe('a silence', () => {
+  const FROM = 'from-messenger'
+  const names = { [FROM]: 'Messenger · what comes in', [PAGE]: 'Carres · Messenger' }
+  const silent = (minute: number, hours = 6) => look(minute, { [FROM]: 'quiet' }, { [FROM]: '12 小时没有一个讯息进来' }, names, { [FROM]: hours })
+  const stop = async (minutes: number) => {
+    w.answers.web = late
+    await w.minutes(minutes)
+    w.answers.web = WELL.web
+    await w.minutes(5)
+  }
+
+  it('after a long stop of ours counts from when Venture was back: until then nothing is known of it', async () => {
+    await stop(120)
+    await silent(130)
+    expect(await told(131)).toMatchObject({ jobs: [{ wrong: 0, links: [{ key: FROM, how: 'skipped' }, { how: 'ok' }] }], troubles: [] })
+    await w.minutes(10)
+    expect(heard().filter(([title]) => title === CUT)).toEqual([])
+    expect(heard().at(-1)![0]).toBe('Venture 网页恢复了')
+    await silent(120 + 5 * 60)
+    expect((await told(421)).troubles).toEqual([])
+    await silent(120 + 6 * 60 + 5)
+    expect((await told(486)).troubles).toMatchObject([{ step: FROM, code: 'quiet', to: null, rang: true }])
+  })
+  it('while Venture is down says nothing either, and what goes on already goes on', async () => {
+    await silent(0)
+    w.answers.web = late
+    await w.minutes(30)
+    await silent(60)
+    expect((await told(61)).troubles).toMatchObject([{ step: FROM, from: at(0), to: null, times: 1 }])
+  })
+  it('is not made by a stop of less than an hour, nor is anything else excused by one', async () => {
+    await stop(40)
+    await silent(60)
+    expect((await told(61)).troubles).toMatchObject([{ step: FROM, code: 'quiet' }])
+    await stop(100)
+    await look(190, { [PAGE]: 'no-access' }, {}, names)
+    expect((await told(191)).troubles).toMatchObject([{ step: PAGE, code: 'no-access' }, { step: FROM }])
   })
 })
 
@@ -176,7 +219,8 @@ describe('the phone', () => {
     expect(w.rang).toHaveLength(1)
     await look(120)
     await on(180)
-    expect(heard().slice(1)).toEqual([[BACK, 'Carres · Messenger。断了 2 小时（10:43–12:43），这段时间进来的可能有漏。']])
+    // When it was found is all that is known: it may have begun long before.
+    expect(heard().slice(1)).toEqual([[BACK, 'Carres · Messenger。10:43 发现，12:43 恢复。发现之前进来的也可能有漏。']])
     await on(210)
     expect(w.rang).toHaveLength(2)
   })
@@ -197,7 +241,7 @@ describe('the phone', () => {
     await on(60)
     await look(60, {}, {}, names)
     await on(65)
-    expect(heard().slice(1).map(([, body]) => body)).toEqual(['Page 0、Page 1、Page 2 等 5 条。断了 1 小时（10:43–11:43），这段时间进来的可能有漏。'])
+    expect(heard().slice(1).map(([, body]) => body)).toEqual(['Page 0、Page 1、Page 2 等 5 条。10:43 发现，11:43 恢复。发现之前进来的也可能有漏。'])
   })
 
   // The phone keeps the last notice alone: "8 are back" stood where the ninth was still cut, and "back" took the place of a new cut.
@@ -209,12 +253,27 @@ describe('the phone', () => {
     // A new key, and one Page forgotten in it.
     await look(60, { 'lead-page-1000008': 'no-access' }, { 'lead-page-1000008': WHY }, names)
     await on(65)
-    expect(heard().slice(1)).toEqual([[CUT, 'Page 8：Meta 不收我们的 key。10:43 发现。恢复了：Page 0、Page 1、Page 2 等 8 条。怎样做，看 System Health。']])
+    // By the reason it has now: for another key there would be no need.
+    expect(heard().slice(1)).toEqual([[CUT, 'Page 8：Meta 不再让我们用。10:43 发现。恢复了：Page 0、Page 1、Page 2 等 8 条。怎样做，看 System Health。']])
     await on(120)
     await look(120, { 'lead-page-1000008': 'no-access', 'lead-page-1000000': 'no-access' }, { 'lead-page-1000008': WHY, 'lead-page-1000000': WHY }, names)
     await on(125)
-    expect(heard().slice(2)).toEqual([[CUT, 'Page 8：Meta 不收我们的 key；Page 0：Meta 不再让我们用。最早 10:43 发现。怎样做，看 System Health。']])
+    expect(heard().slice(2)).toEqual([[CUT, 'Page 0、Page 8：Meta 不再让我们用。最早 10:43 发现。怎样做，看 System Health。']])
     expect(new Set(w.rang.map((r) => r.message.tag)).size).toBe(1)
+    await on(180)
+    await look(180, {}, {}, names)
+    await on(185)
+    expect(heard().slice(3)).toEqual([[BACK, 'Page 8、Page 0。最早 10:43 发现，13:43 恢复。发现之前进来的也可能有漏。']])
+  })
+
+  it('names what is new before what was told: of many only three are named', async () => {
+    const names = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`lead-page-100000${i}`, `Page ${i}`]))
+    const some = (from: number, to: number, how: string) => Object.fromEntries(Object.keys(names).slice(from, to).map((key) => [key, how]))
+    await look(0, some(0, 3, 'no-access'), some(0, 3, WHY), names)
+    await on(60)
+    await look(60, some(0, 5, 'no-access'), some(0, 5, WHY), names)
+    await on(65)
+    expect(heard().at(-1)![1]).toContain('Page 3、Page 4、Page 0 等 5 条：Meta 不再让我们用。最早 10:43 发现。')
   })
 
   it('once it has become one: what was only a card before is told then', async () => {
@@ -224,7 +283,12 @@ describe('the phone', () => {
     await on(60)
     await look(60, { [CHATS]: 'number-off' }, { [CHATS]: WHY })
     await on(65)
-    expect(heard().map(([, body]) => body)).toEqual(['The Conts · Messenger：Meta 不再让我们用。10:43 发现。怎样做，看 System Health。'])
+    expect(heard().map(([, body]) => body)).toEqual(['The Conts · Messenger：Meta 不再让我们用。11:43 发现。怎样做，看 System Health。'])
+    // From then, and not from when it was only a card: that one is over.
+    expect((await told(66)).troubles).toMatchObject([{ code: 'number-off', from: at(60), to: null, times: 1, rang: true }, { code: 'blocked', from: at(0), to: at(60), rang: false }])
+    await on(120)
+    await look(120, { [CHATS]: 'number-off' }, { [CHATS]: WHY })
+    expect((await told(121)).troubles).toMatchObject([{ code: 'number-off', from: at(60), times: 2 }, { code: 'blocked' }])
   })
 
   it('each minute again until one has taken it, and as the same notice', async () => {

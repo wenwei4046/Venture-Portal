@@ -11,6 +11,8 @@ import s from './system-health.module.css'
 
 const STOPS = '190px minmax(140px, 1fr) 160px minmax(220px, 2fr)'
 const VERSIONS = '190px 120px minmax(240px, 1fr)'
+/** A connection is looked at once an hour: how long it was off is known to the hour alone. */
+const LONG = { exact: '', least: 'At least ', most: 'At most ' } as const
 
 /** What stopped before, how long and why, which connections and which of the portal's own jobs went wrong, and when new versions went live. */
 export default function HistoryTab({ reading, today }: { reading: Reading; today: number }) {
@@ -51,7 +53,7 @@ export default function HistoryTab({ reading, today }: { reading: Reading; today
               <GridRow key={t.id} cols={STOPS} zebra={i % 2 === 1}>
                 <span role="cell" className={`${s.cell} ${s.figure}`}>{stamp(t.from, today)}</span>
                 <span role="cell" className={`${s.cell} ${s.part}`}>{t.what}</span>
-                <span role="cell" className={s.cell}>{t.long === 'unknown' ? 'Not known' : t.long === 'most' ? `At most ${span(t.to - t.from).toLowerCase()}` : span(t.to - t.from)}</span>
+                <span role="cell" className={s.cell}>{t.long === 'unknown' ? 'Not known' : `${LONG[t.long]}${span(t.to - t.from)}`}</span>
                 <span role="cell" className={s.cell}>{t.why}</span>
               </GridRow>
             ))}

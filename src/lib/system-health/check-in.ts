@@ -36,7 +36,7 @@ export interface Run<J extends JobKey> {
   done(): Promise<void>
 }
 
-/** What the watch takes (watch/src/jobs.ts › Report). `names` and `ring` are the connections' alone. */
+/** What the watch takes (watch/src/jobs.ts › Report). The last three are the connections' alone. */
 export interface Report {
   job: string
   began: number
@@ -45,6 +45,7 @@ export interface Report {
   once: string[]
   names?: Record<string, string>
   ring?: Record<string, string>
+  quiet?: Record<string, number>
 }
 
 /** Said, or not: two seconds, and nothing of it is thrown. */
