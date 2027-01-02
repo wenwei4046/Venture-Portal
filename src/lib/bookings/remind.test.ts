@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REMINDER_TIMES, TOLD, asksChange, buttonsOf, byHand, plainWords, reminderLines, reminderProblem, settingOf, whenIn, type Reminder } from './remind'
+import { REMINDER_TIMES, READ_BY, asksChange, buttonsOf, byHand, plainWords, reminderLines, reminderProblem, settingOf, whenIn, type Reminder } from './remind'
 
 const shop = { name: '2990s PJ', address: '51, Jln Utara', mapUrl: 'https://maps.app.goo.gl/x' }, start = '2027-01-10T14:00:00+08:00', NOW = Date.parse('2027-01-09T10:05:00Z')
 const r = (o: Partial<Reminder> = {}): Reminder => ({ kind: 'before', at: '2027-01-09T10:02:00Z', state: 'sent', hold: '', why: '', by: '', seenBy: '', answer: null, answeredAt: null, ...o })
@@ -25,12 +25,12 @@ describe('the words code puts in', () => {
     expect(plainWords('day', { name: '陈小姐', start }, { ...shop, address: '', mapUrl: '' })).toBe('陈小姐 你好，提醒你约好的时间：\n礼拜日 10 Jan，2:00 pm\n2990s PJ\n\n会到吗？')
     expect(plainWords('missed', { name: 'Raj', start }, shop)).toBe('Hi Raj, we did not get to see you on Sun 10 Jan, 2:00 pm. Would you like another time?')
   })
-  it('do not say that it is automatic where a person sends it', () => {
-    for (const t of Object.values(TOLD)) expect(byHand(`Hi!\n\n${t}`)).toBe('Hi!')
+  it('do not say who reads the answer where a person sends it', () => {
+    for (const t of Object.values(READ_BY)) expect(byHand(`Hi!\n\n${t}`)).toBe('Hi!')
     expect(byHand('')).toBe('')
   })
-  it('say of one that goes by itself that it is automatic, and nothing of AI', () =>
-    expect([/automatic/.test(TOLD.en), /自动/.test(TOLD.zh), /automatik/.test(TOLD.ms), /\bAI\b|assistant|助理|助手|机器人|pembantu/i.test(Object.values(TOLD).join(' '))]).toEqual([true, true, true, false]))
+  it('say under one that goes by itself who reads the answer, and nothing of what sent it', () =>
+    expect(Object.values(READ_BY).filter(s => /automat|自动|\bAI\b|assistant|助理|助手|机器人|pembantu/i.test(s))).toEqual([]))
 })
 
 describe('how it reads on a visit', () => {

@@ -11,7 +11,7 @@ import type { Message, Said, Tokens } from '@/lib/leads/turn/loop'
 import { saidIn, type VoiceWords } from '@/lib/leads/voice/for-ai'
 import type { Kind, Showroom } from './model'
 import { WEEKDAYS, callIt, hide, reminderFaults } from './nino-words'
-import { TOLD, buttonsOf, factsOf, type Hold, type Lang, type ReminderKind } from './remind'
+import { READ_BY, buttonsOf, factsOf, type Hold, type Lang, type ReminderKind } from './remind'
 
 /** A message of the chat, as the database hands it; `voice`: what a voice note says, where it was written down. */
 export interface ChatLine { at: string; direction: 'in' | 'out'; sender: string; body: string; voice?: VoiceWords | null }
@@ -56,7 +56,7 @@ Our Page's own automatic reply ("Thanks for your message, we will get back to yo
 Where it does not go, why tells that colleague in one short English sentence what you saw, with the day or the hour in question; leave opening and closing empty.
 
 # Then: write it
-The system puts the day, the hour, the showroom, its address and the map under your opening, two buttons under the message, and under all of it that this is an automatic reminder. You write what stands around them.
+The system puts the day, the hour, the showroom, its address and the map under your opening, two buttons under the message, and under all of it that our team reads what they answer. You write what stands around them.
 - opening: greet them by name, say that we look forward to seeing them, and what for, out of what they told us in the chat: the model or the kind they asked about, its shape or size, what they want to try, touch or compare. What they come for, not that it stands there waiting for them. One or two short sentences.
 - closing: one short question, whether they will come.
 
@@ -133,9 +133,9 @@ export function readWritten(raw: string): Written | null {
   return { send: r.send as Written['send'], why: s(r.why).replace(/\s+/g, ' ').slice(0, 240), language: r.language as Lang, opening: s(r.opening), closing: s(r.closing) }
 }
 
-/** The whole message: its opening, the day and the place, its question, and who sent it. */
+/** The whole message: its opening, the day and the place, its question, and who reads the answer. */
 export const reminderText = (w: Written, r: Pick<ToRemind, 'kind' | 'start' | 'shop'>): string =>
-  [w.opening, r.kind === 'missed' ? '' : factsOf(r.start, r.shop, w.language), w.closing, TOLD[w.language]].filter(Boolean).join('\n\n')
+  [w.opening, r.kind === 'missed' ? '' : factsOf(r.start, r.shop, w.language), w.closing, READ_BY[w.language]].filter(Boolean).join('\n\n')
 // ── Asked, read, and asked once more ──
 
 /** One call to Claude, done within `left` milliseconds or given up. */

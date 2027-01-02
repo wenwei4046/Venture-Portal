@@ -162,7 +162,7 @@ describe('Leads', () => {
 })
 
 describe('what waits for a person', () => {
-  const todo = (id: string, o: Partial<Todo> = {}): Todo => ({ ...visit(id, '2027-01-10T14:00'), todo: 'before', why: 'No chat with them.', hold: '', words: 'Hi Visitor: Sun 10 Jan\n\nThis is an automatic reminder. Reply here and our team will read it.', seen: 12, phone: '0123334721', contactId: null, ...o })
+  const todo = (id: string, o: Partial<Todo> = {}): Todo => ({ ...visit(id, '2027-01-10T14:00'), todo: 'before', why: 'No chat with them.', hold: '', words: 'Hi Visitor: Sun 10 Jan\n\nReply here and our team will read it.', seen: 12, phone: '0123334721', contactId: null, ...o })
   it('opens WhatsApp with the words ready, and says that they were reminded', async () => {
     const tab = { opener: window, location: { href: '' }, close: vi.fn() }, open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
     calls.remindedByHand.mockResolvedValue(ok({}))
