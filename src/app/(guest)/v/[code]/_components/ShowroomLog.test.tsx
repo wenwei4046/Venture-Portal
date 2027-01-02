@@ -607,12 +607,14 @@ describe('who is booked', () => {
     press('来了: Mr Tan')
     pick('New or repeat', 'new')
     pick('Status', 'follow_up')
-    calls.logCame.mockResolvedValueOnce({ ok: false, reason: 'That number is logged already that day, by James. Is it the same visit?', there: 'v-of-james' })
+    calls.logCame.mockResolvedValueOnce({ ok: false, reason: 'That number is logged already that day, by James. Is it the same visit?', there: true })
     press('Save')
     press(await screen.findByRole('button', { name: 'Yes, the same visit' }).then(() => 'Yes, the same visit'))
     calls.logCame.mockResolvedValueOnce({ ok: true, visit: { ...home.visits[0], id: 'v-of-james', name: 'Tan', by: 'James' }, given: '', sales: null })
     await waitFor(() => expect(calls.logCame).toHaveBeenCalledTimes(2))
-    expect(calls.logCame.mock.calls[1].slice(0, 4)).toEqual(['x', 'Mr Tan', 'v-of-james', null])
+    const [asked1, yes] = calls.logCame.mock.calls
+    expect([asked1[1], asked1[5], yes[1], yes[5], yes[2] === asked1[2], yes[3]]).toEqual(['Mr Tan', false, 'Mr Tan', true, true, asked1[3]])
+    expect(await screen.findByText('Tan is on James’s list')).toBeInTheDocument()
   })
   it('says that somebody did not come, and takes it back', async () => {
     await open()

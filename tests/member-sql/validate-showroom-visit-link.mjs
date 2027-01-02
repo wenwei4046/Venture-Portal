@@ -702,6 +702,51 @@ await boss("SELECT showroom_log_shop_set('CKJ', 'link')")
   await boss("SELECT showroom_log_shop_set('PJ', 'link')")
 }
 
+// ── A number tried is a number counted (20270103130000) ──
+{
+  const COUNTED = await file('20270103130000_showroom_link_numbers_counted.sql')
+  link.code = (await codes()).PJ
+  const PJS = async n => (await shopOf('PJ')).staff.find(x => x.name === n && x.active)?.id ?? await boss("SELECT showroom_log_staff_save($1, 'PJ', $2, true)", [(await shopOf('PJ')).staff.find(x => x.name === n)?.id ?? null, n])
+  const [E, J] = [(await signIn(await PJS('Elvis'))).token, (await signIn(await PJS('James'))).token]
+  await q('DELETE FROM lead_visits WHERE outlet_id = $1', [id(3)])
+  // As it was: told when the guess is somebody's, as often as one asks; and a sheet's visit of another salesperson written over.
+  await save(J, 4001, { name: 'Ms Secret', phone: '0127014721' })
+  const guess = (n, token = E) => save(token, 4002, { name: 'x', phone: `0127${String(n).padStart(2, '0')}4721` })
+  for (let n = 50; n < 70; n++) await guess(n)
+  await refuses(guess(1), /already logged that day, by James/, 'before: the whole number of somebody the link shows by four digits')
+  await q("INSERT INTO lead_visits (id, outlet_id, visit_on, name, phone, sales_person) VALUES ($1, $2, $3, 'Of the sheet', '0160000000', 'James')", [id(4003), id(3), today])
+  await save(E, 4003, { name: 'Written over', phone: '0160000000' })
+  check((await q('SELECT name, sales_person FROM lead_visits WHERE id = $1', [id(4003)]))[0], { name: 'Written over', sales_person: 'Elvis' }, 'before: and a colleague’s visit of the sheet')
+
+  await db.exec(COUNTED); await db.exec(COUNTED)
+  await refuses(as('anon', '', "SELECT showroom_log_number_counted('PJ')"), /permission denied/, 'the count is not the page’s')
+  for (const r of ['anon', 'authenticated']) await refuses(as(r, 'marketing.manage', 'SELECT * FROM showroom_log_numbers'), /permission denied/, 'nor anybody’s to read')
+  await q("UPDATE lead_visits SET name = 'Of the sheet', sales_person = 'James', staff_id = NULL WHERE id = $1", [id(4003)])
+  await refuses(save(E, 4003, { name: 'Written over', phone: '0160000000' }), /not on your list/, 'a colleague’s visit of the sheet is not theirs')
+  check([(await save(J, 4003, { name: 'Came back', phone: '•••• 0000' })).name, (await q('SELECT phone FROM lead_visits WHERE id = $1', [id(4003)]))[0].phone], ['Came back', '0160000000'], 'it is James’s, its number as it was')
+  check((await guest('SELECT showroom_log_home($1, $2)', [link.code, J])).visits.map(v => v.id).sort(), [id(4001), id(4003)], 'and everybody’s list is what it was')
+
+  // Forty in an hour, whatever they are and whoever asks; then the same words for one that is there and one that is not.
+  const counted = async () => (await q("SELECT count(*)::int n FROM showroom_log_numbers WHERE branch = 'PJ'"))[0].n
+  check(await counted(), 0, 'a number that stays, or is sent back as it was shown, is none')
+  await refuses(save(E, 4004, { name: '', phone: '0127014721' }), /name, please/, 'a form that is not finished says so')
+  await refuses(save(E, 4004, { name: '', phone: '0127994721' }), /name, please/, '…whatever the number is, and counts none')
+  for (let n = 50; n < 90; n++) await guess(n)
+  check(await counted(), 40, 'one each')
+  const words = async n => { try { await guess(n); return 'saved' } catch (e) { return e.message } }
+  check([await words(1), await words(91)], Array(2).fill('Too many phone numbers just now. Log the visit without one, and add it later.'), 'the next is told nothing: not whether it is there')
+  await refuses(save(J, 4005, { name: 'y', phone: '0199999999' }), /Too many phone numbers/, 'by another name neither')
+  check([(await save(J, 4005, { name: 'Without one', phone: '' })).name, (await save(E, 4002, { name: 'The same number', phone: '0127894721' })).name], ['Without one', 'The same number'], 'a visit without a number is logged as ever, and so is one whose number stays')
+  await q("UPDATE showroom_log_numbers SET at = at - interval '61 minutes'")
+  check((await save(J, 4005, { name: 'With it', phone: '0199999999' })).phone, '•••• 9999', 'an hour later again')
+  await q("INSERT INTO showroom_log_numbers SELECT 'PJ', now() - interval '3 hours' FROM generate_series(1, 159)")
+  await refuses(save(J, 4006, { name: 'z', phone: '0188888888' }), /Too many phone numbers/, 'two hundred in a day')
+  await q("UPDATE showroom_log_numbers SET at = at - interval '1 day'")
+  check([(await save(J, 4006, { name: 'z', phone: '0188888888' })).phone, await counted()], ['•••• 8888', 1], 'the next day again, and yesterday’s are gone')
+  await q('DELETE FROM lead_visits WHERE outlet_id = $1', [id(3)])
+  await q('DELETE FROM showroom_log_numbers WHERE true')
+}
+
 // ── The link's Calendar (20270107100000): the same bookings as Lead View's ──
 {
   // What a booking stands on in Lead View, and the parts of 20270106100000 that keep one.
@@ -720,7 +765,7 @@ await boss("SELECT showroom_log_shop_set('CKJ', 'link')")
   const PJS = { Elvis: await personAt('PJ', 'Elvis'), James: await personAt('PJ', 'James') }
   const E = (await signIn(PJS.Elvis)).token, J = (await signIn(PJS.James)).token, K = (await guest('SELECT showroom_log_sign_in($1, $2)', [KJ, await personAt('CKJ', 'Mayson')])).token
   const cal = (token = E, seen = null, code = link.code) => guest('SELECT showroom_log_calendar($1, $2, $3)', [code, token, seen])
-  const came = (booking, visit, form, token = E) => guest('SELECT showroom_log_came($1, $2, $3, $4, $5)', [link.code, token, booking, visit, form && JSON.stringify({ ...base, name: 'Mdm Lee', ...form })])
+  const came = (booking, visit, form, token = E) => guest('SELECT showroom_log_came($1, $2, $3, $4, $5)', [link.code, token, booking, visit, JSON.stringify({ ...base, name: 'Mdm Lee', ...form })])
   const say = (booking, state, token = E) => guest('SELECT showroom_log_booking_say($1, $2, $3, $4)', [link.code, token, booking, state])
   const add = (n, over = {}, token = E) => guest('SELECT showroom_log_book($1, $2, $3, $4)', [link.code, token, id(n), JSON.stringify({ start: at(1, '15:00'), name: 'Ms Ong', kinds: ['Mattress'], people: '2', note: '', phone: '', ...over })])
   const setCal = (on, adds, b = 'PJ') => boss('SELECT showroom_log_calendar_set($1, $2, $3)', [b, on, adds])
@@ -749,10 +794,10 @@ await boss("SELECT showroom_log_shop_set('CKJ', 'link')")
 
   // ── Nobody's number leaves the database ──
   const X = '••••'
-  for (const [said, left] of [['call 012-345 6789 after lunch', `call ${X} after lunch`], ['0123456789', X], ['03-7877 1234', X], ['+60 12 345 6789', X], ['60123456789', X], ['her no 011-1234 5678.', `her no ${X}.`], ['+65 8123 4567', X], ['8123 4567', X], ['(012) 345-6789', `(${X}`], ['012/3456789', X],
+  for (const [said, left] of [['call 012-345 6789 after lunch', `call ${X} after lunch`], ['0123456789', X], ['03-7877 1234', X], ['+60 12 345 6789', `+${X}`], ['60123456789', X], ['her no 011-1234 5678.', `her no ${X}.`], ['+65 8123 4567', `+${X}`], ['8123 4567', X], ['(012) 345-6789', `(${X}`], ['预算2990/3990', '预算2990/3990'], ['RM 12,999 - 15,999', 'RM 12,999 - 15,999'], ['2,990.00 to 3,990.00', '2,990.00 to 3,990.00'], ['1250-1750', '1250-1750'], ['2027-01-09 搬家', '2027-01-09 搬家'], ['012/3456789', X],
     ['012.345.6789', X], ['012–345 6789', X], ['12-345 6789', X], ['太太电话0123456789', `太太电话${X}`], ['太太电话012-345 6789', `太太电话${X}`], ['打给先生012 3456789谢谢', `打给先生${X}谢谢`], ['电话6012-345 6789', `电话${X}`], ['新加坡8123 4567', `新加坡${X}`], ['电话０１２－３４５６７８９', `电话${X}`],
-    ['IC 900101-14-5566', `IC ${X}`], ['身份证900101-14-5566', `身份证${X}`], ['900101 14 5566', X], ['900101145566', X], ['budget 3000-5000', 'budget 3000-5000'], ['RM 2,990 or 3,990', 'RM 2,990 or 3,990'], ['budget 8000-9000', 'budget 8000-9000'], ['预算8000-9000', '预算8000-9000'],
-    ['180 x 200 cm, 2.4 m', '180 x 200 cm, 2.4 m'], ['房间 10x12，09-01-2027 搬家', '房间 10x12，09-01-2027 搬家'], ['09/01/2027 10am', '09/01/2027 10am'], ['3 pm, 2990 or 3990', '3 pm, 2990 or 3990'], ['No 12, Jalan 19/25, 46300 PJ', 'No 12, Jalan 19/25, 46300 PJ'], ['SO-2611-011', 'SO-2611-011'], ['', '']])
+    ['016 - 777 8899', X], ['012-3456789/019-8765432', X], ['012-3456789, 019-8765432', X], ['012-3456789 019-8765432', X], ['012\u00a0345\u00a06789', X], ['012\u2011345\u20116789', X], ['012、345、6789', X], ['O12-345 6789', `O${X}`], ['hp012-345 6789', `hp${X}`], ['IC 900101-14-5566', `IC ${X}`], ['身份证900101-14-5566', `身份证${X}`], ['900101 14 5566', X], ['900101145566', X], ['budget 3000-5000', 'budget 3000-5000'], ['RM 2,990 or 3,990', 'RM 2,990 or 3,990'], ['budget 8000-9000', 'budget 8000-9000'], ['预算8000-9000', '预算8000-9000'],
+    ['180 x 200 cm, 2.4 m', '180 x 200 cm, 2.4 m'], ['房间 10x12，09-01-2027 搬家', '房间 10x12，09-01-2027 搬家'], ['09/01/2027 10am', '09/01/2027 10am'], ['3 pm, 2990 or 3990', '3 pm, 2990 or 3990'], ['SO-2611-011', 'SO-2611-011'], ['', '']])
     check((await q('SELECT showroom_log_hide($1) h', [said]))[0].h, left, said)
   // Here a Chinese letter is none of a word; on production it is one, and a number right after it began no word and stayed (2 Jan 2027, found on a real Postgres with Unicode's letters).
   check(/\\[mMyY<>]/.test((await q("SELECT prosrc FROM pg_proc WHERE proname = 'showroom_log_hide'"))[0].prosrc), false, 'by digits alone, never by where a word begins')
@@ -814,15 +859,30 @@ await boss("SELECT showroom_log_shop_set('CKJ', 'link')")
   check([await chatOf(3004), (await kept(2033)).contact_id], [id(1004), null], 'a booking of no chat leaves the visit as any other: its number finds one')
 
   // ── Logged first, and the booking thought of after ──
-  await booked(2041, at(0, '00:00'), { chat: 1003, name: 'Ms Goh' })
+  await booked(2041, at(0, '00:00'), { chat: 1003, name: 'Ms Goh' }); await booked(2042, at(0, '00:00'), { name: 'No number yet' })
   await q("UPDATE lead_contacts SET phone = '0188889999' WHERE id = $1", [id(1003)])
   await save(J, 3011, { name: 'Ms Goh', phone: '0188889999' })
   const there = await came(id(2041), id(3012), { name: 'Ms Goh', phone: '•••• 9999' })
-  check([there, (await kept(2041)).state, (await q('SELECT 1 FROM lead_visits WHERE id = $1', [id(3012)])).length], [{ there: id(3011), by: 'James' }, 'booked', 0], 'asked whether it is that visit: no second one is made, and nobody is named')
-  await refuses(came(id(2041), id(3001), null), /gone/, 'a visit that came of another booking is not this one’s')
-  await q("INSERT INTO lead_visits (id, outlet_id, visit_on, name) VALUES ($1, $2, $3, 'Of KJ')", [id(3013), id(1), today])
-  await refuses(came(id(2041), id(3013), null), /gone/, 'nor one of another showroom')
-  check([(await came(id(2041), id(3011), null)).name, await kept(2041)], ['Ms Goh', { state: 'came', visit_id: id(3011), contact_id: id(1003) }], 'it is: the two are one')
+  check([there, (await kept(2041)).state, (await q('SELECT 1 FROM lead_visits WHERE id = $1', [id(3012)])).length], [{ there: true, by: 'James' }, 'booked', 0], 'asked whether it is that visit: no second one is made, and neither its name nor its id is told')
+  check(await came(id(2042), id(3012), { name: 'Goh', phone: '018-888 9999' }), { there: true, by: 'James' }, 'the same of a number they were given just now')
+  check([(await came(id(2041), id(3012), { name: 'Ms Goh', phone: '•••• 9999', same: 'true' })).by, await kept(2041)], ['James', { state: 'came', visit_id: id(3011), contact_id: id(1003) }], 'it is: the two are one')
+  await refuses(came(id(2042), id(3013), { name: 'Goh', phone: '0188889999', same: 'true' }), /already logged that day, by James/, 'one visit is not two bookings’')
+  check((await came(id(2042), id(3013), { name: 'Somebody else', phone: '', same: 'true' })).name, 'Somebody else', 'nobody has that number: a visit of its own')
+
+  // ── Whether a number is somebody's is not told for nothing (the whole of it, behind the four the link shows) ──
+  {
+    await booked(2043, at(0, '00:00'), { name: 'Any' }); await booked(2044, at(1, '14:00'), { name: 'Tomorrow’s' }); await booked(2045, at(0, '00:00'), { name: 'Cancelled', state: 'cancelled' })
+    const says = async (booking, form) => { try { return JSON.stringify(await came(id(booking), id(3019), form)) } catch (e) { return e.message } }
+    for (const [booking, form, what] of [[2043, { name: '' }, 'a form that is not finished'], [2043, { status: '' }, 'nor without its result'], [2044, {}, 'a booking of tomorrow'], [2045, {}, 'one that was cancelled'], [2041, {}, 'one that is logged']])
+      check(await says(booking, { ...form, phone: '0188889999' }) === await says(booking, { ...form, phone: '0180009999' }), true, `${what}: the same words for a number that is there and one that is not`)
+    const counted = async () => (await q("SELECT count(*)::int n FROM showroom_log_numbers WHERE branch = 'PJ'"))[0].n, n0 = await counted()
+    await came(id(2043), id(3019), { name: 'A wrong guess', phone: '0180009999' })
+    check([await counted() - n0, (await kept(2043)).state], [1, 'came'], 'a finished one that is wrong is a visit for everybody to see, and a number counted')
+    await q("INSERT INTO showroom_log_numbers SELECT 'PJ' FROM generate_series(1, 40)")
+    await booked(2046, at(0, '00:00'), { name: 'After forty' })
+    check([await says(2046, { phone: '0188889999' }), await says(2046, { phone: '0180001234' })], Array(2).fill('Too many phone numbers just now. Log the visit without one, and add it later.'), 'after forty nobody is told anything')
+    await q('DELETE FROM showroom_log_numbers WHERE true')
+  }
 
   // ── Did not come; taken back; cancelled ──
   await booked(2051, at(0, '00:00'), { chat: 1004, name: 'Mr Ng' }); await booked(2052, at(1, '14:00'), { name: 'Later' }); await booked(2053, at(1, '15:00'), { name: 'Mine', by: 'showroom', who: 'Elvis' })
@@ -834,6 +894,11 @@ await boss("SELECT showroom_log_shop_set('CKJ', 'link')")
   check((await kept(2051)).state, 'came', 'came after all, an hour late')
   for (const state of ['came', 'moved', 'x', null]) await refuses(say(id(2052), state), /cannot be said here/, `${state} is not said by this door`)
   await refuses(say(id(2051), 'booked'), /cannot be said here/, 'nor is a visit that is logged taken back')
+  await booked(2054, at(0, '00:00'), { name: 'Came, says the office', state: 'came' })
+  await refuses(say(id(2054), 'no_show'), /has said that they came/, 'nor what the office saw')
+  check((await cal()).list.find(x => x.id === id(2054)).logged, '', 'its visit is still to be logged')
+  await q("UPDATE lead_visits SET sales_person = '' WHERE id = $1", [id(3021)])
+  check((await cal()).list.find(x => x.id === id(2051)).logged, 'the showroom', 'a logged one says so, whoever’s name went')
   await refuses(say(id(2052), 'cancelled'), /Only a booking the showroom added/, 'what a colleague in the office booked is theirs to cancel')
   await refuses(say(id(2035), 'no_show'), /gone/, 'another showroom’s')
   check([(await say(id(2053), 'cancelled', J)).state, (await say(id(2052), 'booked')).state], ['cancelled', 'booked'], 'one the showroom added')

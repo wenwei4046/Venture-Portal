@@ -375,15 +375,15 @@ const withNow = (rows: readonly (readonly [string, string])[], now: string, word
 
 function Form({ code, home, open, as, said, going, onMoved, onBack, onSaved, onOut }: { code: string; home: LogHome; open: Open; as: (id: string) => Promise<LogHome | null>; said: string; /** Recordings of this visit that are not with it yet. */ going: readonly Sent[]; onMoved: (m: boolean) => void; onBack: () => void; onSaved: (v: LogVisit, sales: LogSales | null, given: string, /** Said aloud, to go after it; null: cut off. */ take?: Take | null) => void; onOut: (why: string) => void }) {
   const [f, setF] = useState(open.form)
-  const [bad, setBad] = useState<{ at: string | null; why: string; /** The visit that has this number that day: theirs? */ there?: string } | null>(null)
+  const [bad, setBad] = useState<{ at: string | null; why: string; /** That number is logged already that day: the same visit? */ there?: true } | null>(null)
   const [busy, setBusy] = useState(false)
   const box = useRef<HTMLFormElement>(null)
   const mic = useMic(f.status, () => onMoved(true))
   const set = (p: Partial<LogForm>) => { setF(x => ({ ...x, ...p })); setBad(null); onMoved(true) }
-  /** `there`: the visit is logged already, and the booking is tied to it. */
-  const save = async (there?: string) => {
+  /** `same`: it is the visit that is logged already, and the booking is tied to it. */
+  const save = async (same = false) => {
     if (busy) return
-    const no = there ? null : formProblem(ready, home)
+    const no = formProblem(ready, home)
     if (no) {
       void mic.stop()
       setBad(no)
@@ -392,12 +392,12 @@ function Form({ code, home, open, as, said, going, onMoved, onBack, onSaved, onO
     }
     setBusy(true)
     try {
-      const take = ready.status && !there ? await mic.finish(ready.status) : undefined
-      const r = open.booking ? await logCame(code, open.booking.id, there ?? open.id, there ? null : ready, home.fields) : await logSave(code, open.id, ready, home.fields)
+      const take = ready.status && !same ? await mic.finish(ready.status) : undefined
+      const r = open.booking ? await logCame(code, open.booking.id, open.id, ready, home.fields, same) : await logSave(code, open.id, ready, home.fields)
       // One of a colleague's is theirs still.
-      if (r.ok) return onSaved(r.visit, r.sales, r.given || (there && r.visit.by !== home.me ? r.visit.by : ''), take)
+      if (r.ok) return onSaved(r.visit, r.sales, r.given || (same && r.visit.by !== home.me ? r.visit.by : ''), take)
       if (r.out) return onOut(r.reason)
-      setBad({ at: null, why: r.reason, ...('there' in r && typeof r.there === 'string' ? { there: r.there } : {}) })
+      setBad({ at: null, why: r.reason, ...('there' in r && r.there ? { there: true as const } : {}) })
     } catch (e) { setBad({ at: null, why: notSaved(e, NOT_SAVED) }) } finally { setBusy(false) }
   }
   // Bought what they asked for: the products above, whatever they become.
@@ -464,7 +464,7 @@ function Form({ code, home, open, as, said, going, onMoved, onBack, onSaved, onO
       </div>
       <footer className={s.foot}>
         {bad && !bad.at ? <p className={s.why} role="alert">{bad.why}</p> : null}
-        {bad?.there ? <button type="button" className={s.yes} disabled={busy} onClick={() => void save(bad.there)}>Yes, the same visit</button> : null}
+        {bad?.there ? <button type="button" className={s.yes} disabled={busy} onClick={() => void save(true)}>Yes, the same visit</button> : null}
         <button type="submit" className={s.main} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
       </footer>
     </form>

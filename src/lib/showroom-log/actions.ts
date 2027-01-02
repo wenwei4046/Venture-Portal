@@ -43,16 +43,16 @@ export async function logSave(code: string, id: string, form: LogForm, fields: L
   return { ok: true, visit: visitFromRow(data), given: String((data as { for?: string }).for ?? ''), sales: home.error ? null : homeFromRow(home.data).sales }
 }
 
-/** They came (mig 20270107100000): the visit, saved as above, and the booking it came of, in one step. No `form`: it is logged already, as `id`. `there`: the
- *  visit that has this number that day, to be asked whether it is theirs. */
-export async function logCame(code: string, booking: string, id: string, form: LogForm | null, fields: LogFieldDef[]): Promise<LogDone<{ visit: LogVisit; given: string; sales: LogSales | null }> & { there?: string }> {
+/** They came (mig 20270107100000): the visit, saved as above, and the booking it came of, in one step. `there`: that number is logged already that day, to
+ *  be asked whether it is the same visit; `same`: it is, and that one is theirs. */
+export async function logCame(code: string, booking: string, id: string, form: LogForm, fields: LogFieldDef[], same: boolean): Promise<LogDone<{ visit: LogVisit; given: string; sales: LogSales | null }> & { there?: true }> {
   if (!isLogCode(code)) return CLOSED
-  if (!LOG_ID.test(String(booking)) || !LOG_ID.test(String(id)) || (form !== null && typeof form !== 'object')) return { ok: false, reason: 'Nothing to save.' }
+  if (!LOG_ID.test(String(booking)) || !LOG_ID.test(String(id)) || !form || typeof form !== 'object') return { ok: false, reason: 'Nothing to save.' }
   const db = guestClient(), p_token = await logToken()
-  const { data, error } = await db.rpc('showroom_log_came', { p_code: code, p_token, p_booking: booking, p_id: id, p: form && formPayload(form, Array.isArray(fields) ? fields : []) })
+  const { data, error } = await db.rpc('showroom_log_came', { p_code: code, p_token, p_booking: booking, p_id: id, p: { ...formPayload(form, Array.isArray(fields) ? fields : []), ...(same === true ? { same: 'true' } : {}) } })
   if (error) return refused(error, 'It could not be saved. Please try again.')
-  const got = data as { there?: string; by?: string; for?: string }
-  if (got.there) return { ok: false, reason: `That number is logged already that day, by ${got.by || 'somebody else'}. Is it the same visit?`, there: got.there }
+  const got = data as { there?: boolean; by?: string; for?: string }
+  if (got.there) return { ok: false, reason: `That number is logged already that day, by ${got.by || 'somebody else'}. Is it the same visit?`, there: true }
   const home = await db.rpc('showroom_log_home', { p_code: code, p_token })
   return { ok: true, visit: visitFromRow(data), given: String(got.for ?? ''), sales: home.error ? null : homeFromRow(home.data).sales }
 }

@@ -76,25 +76,24 @@ SELECT pg_temp.swap_n('public.lead_booking_json(public.lead_bookings)'::regproce
 
 -- ── 2. What the link may say ──
 
--- Words without the numbers of people: a phone as it is written here or in Singapore, an NRIC. A price, a size and a day stay. Never \m or \M: on
--- production a Chinese letter is a word's letter, and a number right after one (太太电话012-345 6789) would begin no word and stay.
+-- Words without the numbers of people. Eight digits and more with no letter between them are a phone, an NRIC or an account, however they are written
+-- (016 - 777 8899, 太太电话012-345 6789, two in a row), and go whole; but a day, and prices (3000-5000, 2990 / 3990, 12,999). In doubt it goes: this
+-- page is anybody's. By digits alone, never by where a word begins: on production a Chinese letter is a word's letter.
 CREATE OR REPLACE FUNCTION public.showroom_log_hide(p text)
 RETURNS text LANGUAGE plpgsql IMMUTABLE SET search_path = public AS $$
 DECLARE
-  -- What stands between two digits of one number.
-  k text := '[ ().,·_/–—-]{0,2}';
+  -- What may stand between two digits of one number: signs and spaces, of any kind.
+  k constant text := '[^0-9A-Za-z\u3400-\u9fff]';
+  v_day constant text := '((0?[1-9]|[12][0-9]|3[01])[-/.](0?[1-9]|1[0-2])[-/.](20)?[0-9]{2}|20[0-9]{2}[-/.](0?[1-9]|1[0-2])[-/.](0?[1-9]|[12][0-9]|3[01]))( {1,2}[0-9]{1,2}([:.][0-9]{2})?)?';
+  v_rm constant text := '([1-9][0-9]{0,2}(,[0-9]{3})+|[1-9][0-9]{0,2}(00|50|90|99))(\.[0-9]{2})?';
+  -- A day or prices and nothing more, but a small number before or after ("12, 09-01-2027").
+  v_stays constant text := '([1-9][0-9]?' || k || '{1,4})?(' || v_day || '|' || v_rm || '(' || k || '{1,4}' || v_rm || ')*)(' || k || '{1,4}[1-9][0-9]?)?(?!' || k || '{0,6}[0-9])';
+  t text := translate(coalesce(p, ''), '０１２３４５６７８９', '0123456789');
 BEGIN
-  -- As a Chinese keyboard writes them too.
-  RETURN regexp_replace(translate(coalesce(p, ''), '０１２３４５６７８９－（）＋　', '0123456789-()+ '),
-    '\+\d(' || k || '\d){7,}'
-    -- 012-345 6789, 03-7877 1234; 09-01-2027 is a day.
-    || '|(?<!\d)(?!\d\d[-/. ]\d\d[-/. ]\d{4}(?!\d))0\d(' || k || '\d){7,9}'
-    -- The same without its first 0, or with the country before it.
-    || '|(?<!\d)1\d[ -]\d{3,4}[ -]?\d{4}(?!\d)|(?<!\d)6[05][ -]?[136789](' || k || '\d){7,10}'
-    -- Singapore: 8123 4567; 8000-9000 is a budget.
-    || '|(?<!\d)(?!\d\d00[ -]?\d\d00(?!\d))[89]\d{3}[ -]?\d{4}(?!\d)'
-    -- An NRIC, and whatever else is eight digits long and more.
-    || '|(?<!\d)\d{6}[ -]?\d{2}[ -]?\d{4}(?!\d)|\d{8,}', '••••', 'g');
+  -- Nearly every note has fewer.
+  IF length(t) - length(translate(t, '0123456789', '')) < 8 THEN RETURN t; END IF;
+  -- From its first digit on: none of it stands before.
+  RETURN regexp_replace(t, '(?<![0-9]' || k || '{0,6})(?!' || v_stays || ')[0-9](' || k || '{0,6}[0-9]){7,}', '••••', 'g');
 END $$;
 
 -- A booking as the link has it.
@@ -108,8 +107,8 @@ BEGIN
     'people', b.people, 'kinds', to_jsonb(b.kinds), 'products', showroom_log_hide(b.products), 'note', showroom_log_hide(b.note), 'by', b.by_kind, 'byName', b.by_name, 'state', b.state,
     -- How they wrote to us, by the names the form gives a source; '': they did not.
     'source', CASE WHEN c.id IS NULL THEN '' WHEN c.channel = 'instagram' OR c.comment_ig THEN 'instagram' WHEN c.channel = 'whatsapp' AND coalesce(c.ad_id, c.source_ad, '') = '' THEN 'whatsapp' ELSE 'facebook' END,
-    -- Who logged the visit that came of it.
-    'logged', coalesce((SELECT v.sales_person FROM lead_visits v WHERE v.id = b.visit_id), ''));
+    -- Who logged the visit that came of it; '': nobody yet.
+    'logged', CASE WHEN b.visit_id IS NULL THEN '' ELSE coalesce((SELECT nullif(v.sales_person, '') FROM lead_visits v WHERE v.id = b.visit_id), 'the showroom') END);
 END $$;
 REVOKE ALL ON FUNCTION public.showroom_log_hide(text), public.showroom_log_booking_json(public.lead_bookings) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.showroom_log_hide(text), public.showroom_log_booking_json(public.lead_bookings) TO service_role;
@@ -150,8 +149,11 @@ BEGIN
   RETURN CASE WHEN md5(v::text) = p_seen THEN '{"same": true}'::jsonb ELSE v || jsonb_build_object('key', md5(v::text)) END;
 END $$;
 
--- They came. `p`: the visit's form, as showroom_log_save takes it; none: the visit is logged already, and is `p_id`.
-CREATE OR REPLACE FUNCTION public.showroom_log_came(p_code text, p_token text, p_booking uuid, p_id uuid, p jsonb DEFAULT NULL)
+-- They came. `p`: the visit's form, as showroom_log_save takes it. Logged already with that number that day: `there`, and who did, to be asked
+-- whether it is the same visit; sent again with `same`, it is, and that one is tied.
+-- Whatever can stop it is asked before the form is saved, and nothing may after: a save that is taken back again leaves no count of the number that
+-- was tried in it (20270103130000), and whether that number is somebody's could be asked for ever.
+CREATE OR REPLACE FUNCTION public.showroom_log_came(p_code text, p_token text, p_booking uuid, p_id uuid, p jsonb)
 RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
 DECLARE
   s showroom_log_staff := showroom_log_me(p_code, p_token);
@@ -159,29 +161,37 @@ DECLARE
   k lead_bookings;
   x lead_visits;
   v jsonb;
+  v_id uuid := p_id;
   v_phone text;
 BEGIN
+  -- The save's own lock, before the booking is looked at: two pressing at one second come one after the other, and the second is told so here.
+  PERFORM pg_advisory_xact_lock(hashtext('showroom_log ' || b.id));
   SELECT * INTO k FROM lead_bookings WHERE id = p_booking AND shop = b.id;
   IF k.id IS NULL OR p_id IS NULL THEN RAISE EXCEPTION 'That booking is gone.' USING ERRCODE = 'P0002'; END IF;
   IF k.visit_id <> p_id THEN RAISE EXCEPTION 'That visit is logged already, by %.', coalesce((SELECT nullif(y.sales_person, '') FROM lead_visits y WHERE y.id = k.visit_id), 'somebody else') USING ERRCODE = '22023'; END IF;
-  IF p IS NULL THEN
-    SELECT * INTO x FROM lead_visits y WHERE y.id = p_id AND y.deleted_at IS NULL AND y.outlet_id = ANY (b.outlet_ids) AND NOT EXISTS (SELECT 1 FROM lead_bookings z WHERE z.visit_id = y.id AND z.id <> k.id) FOR UPDATE;
-    IF x.id IS NULL THEN RAISE EXCEPTION 'That visit is gone.' USING ERRCODE = 'P0002'; END IF;
-    v := showroom_log_visit_json(x);
-  ELSE
-    -- The number as the link shows it, sent back: the whole of it.
-    v_phone := coalesce((SELECT c.phone FROM lead_contacts c WHERE c.id = k.contact_id), k.phone);
-    IF length(v_phone) > 4 AND p ->> 'phone' = showroom_log_phone(v_phone) THEN p := p || jsonb_build_object('phone', v_phone); END IF;
-    -- Logged before anybody thought of the booking: asked whether it is that visit, instead of a second one of the same party.
-    SELECT y.* INTO x FROM lead_visits y WHERE y.outlet_id = ANY (b.outlet_ids) AND y.visit_on = CASE WHEN p ->> 'visitOn' ~ '^\d{4}-\d{2}-\d{2}$' THEN (p ->> 'visitOn')::date END
-       AND y.phone <> '' AND y.phone = lead_phone_digits(p ->> 'phone') AND y.id <> p_id AND y.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM lead_bookings z WHERE z.visit_id = y.id) LIMIT 1;
-    IF x.id IS NOT NULL THEN RETURN jsonb_build_object('there', x.id, 'by', x.sales_person); END IF;
-    v := showroom_log_save(p_code, p_token, p_id, p);
+  IF k.state = 'cancelled' THEN RAISE EXCEPTION 'That visit was cancelled.' USING ERRCODE = '22023'; END IF;
+  IF (k.starts_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date > (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date THEN
+    RAISE EXCEPTION 'They come on %. That day has not begun.', lead_when(k.starts_at) USING ERRCODE = '22023';
   END IF;
+  -- The number as the link shows it, sent back: the whole of it.
+  v_phone := coalesce((SELECT c.phone FROM lead_contacts c WHERE c.id = k.contact_id), k.phone);
+  IF length(v_phone) > 4 AND p ->> 'phone' = showroom_log_phone(v_phone) THEN p := p || jsonb_build_object('phone', v_phone); END IF;
+  BEGIN
+    v := showroom_log_save(p_code, p_token, p_id, p);
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    -- Logged before anybody thought of the booking. The same words for one that came of another booking: no second visit of it.
+    IF SQLERRM NOT LIKE 'This number is already logged that day, by %' THEN RAISE; END IF;
+    SELECT y.* INTO x FROM lead_visits y WHERE y.outlet_id = ANY (b.outlet_ids) AND y.visit_on = (p ->> 'visitOn')::date AND y.phone = lead_phone_digits(p ->> 'phone') AND y.id <> p_id AND y.deleted_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM lead_bookings z WHERE z.visit_id = y.id) ORDER BY y.created_at LIMIT 1 FOR UPDATE;
+    IF x.id IS NULL THEN RAISE; END IF;
+    IF p ->> 'same' IS DISTINCT FROM 'true' THEN RETURN jsonb_build_object('there', true, 'by', x.sales_person); END IF;
+    v := showroom_log_visit_json(x);
+    v_id := x.id;
+  END;
   PERFORM lead_booking_became(k.id, 'came', s.name || ' (showroom)');
-  UPDATE lead_bookings SET visit_id = p_id, updated_at = now() WHERE id = k.id AND (visit_id IS NULL OR visit_id = p_id);
+  UPDATE lead_bookings SET visit_id = v_id, updated_at = now() WHERE id = k.id AND (visit_id IS NULL OR visit_id = v_id);
   IF NOT FOUND THEN RAISE EXCEPTION 'That visit is logged already, by somebody else.' USING ERRCODE = '22023'; END IF;
-  UPDATE lead_visits SET contact_id = k.contact_id WHERE id = p_id AND k.contact_id IS NOT NULL;
+  UPDATE lead_visits SET contact_id = k.contact_id WHERE id = v_id AND k.contact_id IS NOT NULL;
   RETURN v;
 END $$;
 
@@ -195,6 +205,7 @@ DECLARE
 BEGIN
   SELECT * INTO k FROM lead_bookings WHERE id = p_id AND shop = b.id;
   IF k.id IS NULL THEN RAISE EXCEPTION 'That booking is gone.' USING ERRCODE = 'P0002'; END IF;
+  IF p_state = 'no_show' AND k.state = 'came' THEN RAISE EXCEPTION 'Somebody has said that they came.' USING ERRCODE = '22023'; END IF;
   IF p_state = 'no_show' AND k.starts_at > now() THEN RAISE EXCEPTION 'It is not their time yet.' USING ERRCODE = '22023'; END IF;
   IF p_state = 'cancelled' AND k.by_kind <> 'showroom' THEN RAISE EXCEPTION 'Only a booking the showroom added is cancelled here.' USING ERRCODE = '22023'; END IF;
   IF p_state IS NULL OR NOT (p_state IN ('no_show', 'cancelled') OR (p_state = 'booked' AND k.state IN ('booked', 'confirmed', 'moved', 'no_show'))) THEN RAISE EXCEPTION 'That cannot be said here.' USING ERRCODE = '22023'; END IF;
