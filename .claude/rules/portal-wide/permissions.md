@@ -123,7 +123,13 @@ is `people` from its first day** (2027-01-02 — Loo: "2. ok"; mig
 branches had been `all`, and 113,145 of their 113,979 lines, some 200 MB of a log of
 318, said that a message had come or a sheet had been looked at. What a machine did
 there is no longer in the Audit Log; what a person did is, whole, as before, through
-Lead View's functions too. `validate-audit-what-people-change.mjs`.
+Lead View's functions too. `validate-audit-what-people-change.mjs`. **The machines'
+lines from before are in R2, not deleted** (Loo: "3. can"; 113,166 lines, mig
+`20270103130000_audit_old_lines_in_r2`): thirteen files of the private bucket under
+`audit-archive/2027-01-02/`, held against the database letter by letter before they
+left it. `audit-archive` is no bucket of `file_buckets`, so no page, link or sweep
+knows of it; `scripts/audit-to-r2.mjs --row <row key>` reads one customer's. The Audit
+Log itself has every line a person wrote, and every other table's.
 
 **EACH ACTION TAKES EFFECT (2026-10-08, PR2; user: 每个 action 各自生效).** A
 write asks for the ACTION it is, not the module key: `requireAction('treasury',
@@ -416,7 +422,10 @@ call. The rules of the page: `../hr/rooms.md`.
 argument, no table — it asks nothing because it gives nothing away but the time.
 The watch outside Venture calls it every minute with the publishable key
 (`watch.md`); in `INVOKER_READS` with no table,
-`tests/member-sql/validate-health-ping.mjs`.
+`tests/member-sql/validate-health-ping.mjs`. **`health_load(p_key)` (2027-01-02, mig
+`20270103140000`)** is anon's alone, by name, and DEFINER, for it counts other
+sessions: it asks its caller for a key of its own first (the watch's; the function holds
+the SHA-256) and answers six numbers. `validate-health-load.mjs`.
 
 **…AND THE SHOWROOMS' LINK PUTS A RECORDING (2027-01-01, mig
 `20270102180000`).** Three more by name, for the showrooms' visit link (its

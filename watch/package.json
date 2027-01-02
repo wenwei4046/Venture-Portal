@@ -9,7 +9,8 @@
     "build": "wrangler deploy --dry-run --outdir dist",
     "check": "npm run types && npm run test && npm run build",
     "dev": "wrangler dev --test-scheduled",
-    "keys": "node scripts/keys.mjs"
+    "keys": "node scripts/keys.mjs",
+    "load-key": "node scripts/load-key.mjs"
   },
   "dependencies": {
     "jose": "6.3.1"
