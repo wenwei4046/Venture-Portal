@@ -63,3 +63,15 @@ describe('sweepDataCenterBin', () => {
     expect(await sweepDataCenterOrphans(client({ data: { count: 0, paths: [] }, error: null }, undefined, { data: null, error: { code: 'x' } }).db)).toBe(0)
   })
 })
+
+// 2 January 2027, System Health's jobs.
+it('tells whoever asks what the database refused, and a bucket that deletes none of three and more', async () => {
+  const heard = async (...args: Parameters<typeof client>) => { const wrong = vi.fn(); await sweepDataCenterBin(client(...args).db, wrong); return wrong.mock.calls.flat() }
+  const no = { code: '42883' }, none: Answer = { data: { count: 0, paths: [] }, error: null }, paths = ['drive/a', 'drive/b', 'drive/c'], shut: Answer = { data: null, error: { message: 'no' } }
+  expect(await heard(none)).toEqual([])
+  expect(await heard({ data: null, error: no })).toEqual([no])
+  expect(await heard({ data: { count: 3, paths }, error: null }, shut)).toEqual(['not-deleted'])
+  expect(await heard({ data: { count: 1, paths: ['drive/a'] }, error: null }, shut)).toEqual([])
+  expect(await heard(none, undefined, { data: null, error: no })).toEqual([no])
+  expect(await heard(none, shut, { data: paths, error: null })).toEqual(['not-deleted'])
+})

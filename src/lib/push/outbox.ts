@@ -71,8 +71,11 @@ export function pushMessageOf(n: Pick<Due, 'id' | 'title' | 'body' | 'refKind' |
  * Send what is due, a batch or two. A notice counts as sent once a device took
  * it or every device is gone; one a push service turned away for now (a 429, a
  * 5xx) is left for the next round — the device shows a repeat by its tag once.
+ *
+ * For System Health's jobs (2027-01-02): `wrong` is told what the database refused; `phones`, last, how many took something and how many
+ * refused — no number at all where nothing was due.
  */
-export async function flushPush(opts: { client?: SupabaseClient; fetcher?: typeof fetch; rounds?: number } = {}): Promise<{ sent: number; gone: number } | null> {
+export async function flushPush(opts: { client?: SupabaseClient; fetcher?: typeof fetch; rounds?: number; wrong?: (error: unknown) => void; phones?: (took: number, refused: number) => void } = {}): Promise<{ sent: number; gone: number } | null> {
   const privateKey = process.env.VAPID_PRIVATE_KEY?.trim()
   if (!privateKey) return null
   try {
@@ -81,10 +84,12 @@ export async function flushPush(opts: { client?: SupabaseClient; fetcher?: typeo
     const keys = { publicKey: VAPID_PUBLIC_KEY, privateKey }
     let sent = 0
     let gone = 0
+    const [took, refused] = [new Set<string>(), new Set<string>()]
     for (let round = 0; round < (opts.rounds ?? 3); round++) {
       const take = await db.rpc('push_outbox_take', { p_secret: secret, p_limit: 50 })
       if (take.error) {
         console.error('Push outbox could not be read', take.error.code ?? 'unknown')
+        opts.wrong?.(take.error)
         return { sent, gone }
       }
       const due = dueFromRow(take.data)
@@ -98,22 +103,30 @@ export async function flushPush(opts: { client?: SupabaseClient; fetcher?: typeo
           sendPush(s, pushMessageOf(n, s.app), keys, VAPID_SUBJECT, { fetcher: opts.fetcher, urgency })
             .catch((error): SendOutcome => ({ ok: false, gone: false, status: 0, reason: error instanceof Error ? error.name : 'unknown' }))))
         outcomes.forEach((o, i) => {
-          if (o.ok) return
+          if (o.ok) return void took.add(n.subs[i].endpoint)
           if (o.gone) goneEndpoints.push(n.subs[i].endpoint)
           // Said even when another device took the notice (2026-10-16): an iPhone's refusals hid behind the Android's 201.
-          else console.error('[push] refused', JSON.stringify({ host: hostOf(n.subs[i].endpoint), status: o.status, reason: o.reason ?? '' }))
+          else {
+            refused.add(n.subs[i].endpoint)
+            console.error('[push] refused', JSON.stringify({ host: hostOf(n.subs[i].endpoint), status: o.status, reason: o.reason ?? '' }))
+          }
         })
         if (outcomes.some(o => o.ok) || outcomes.every(o => !o.ok && o.gone)) done.push(n.id)
       }))
       const fin = await db.rpc('push_outbox_done', { p_secret: secret, p_sent: done, p_gone: goneEndpoints })
-      if (fin.error) console.error('Push outbox could not be marked', fin.error.code ?? 'unknown')
+      if (fin.error) {
+        console.error('Push outbox could not be marked', fin.error.code ?? 'unknown')
+        opts.wrong?.(fin.error)
+      }
       sent += done.length
       gone += goneEndpoints.length
       if (due.length < 50) break
     }
+    if (took.size || refused.size) opts.phones?.(took.size, refused.size)
     return { sent, gone }
   } catch (error) {
     console.error('Push could not be sent', error instanceof Error ? error.name : 'unknown')
+    opts.wrong?.(error)
     return null
   }
 }

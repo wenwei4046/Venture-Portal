@@ -1,5 +1,6 @@
 import { causesOf } from './cause'
 import type { Env } from './env'
+import { readJobs } from './jobs'
 import { loadWords, readLoad, worstWords } from './load'
 import { NAME, PLACES } from './places'
 import { beside, isSeen, placesOf } from './problem'
@@ -13,19 +14,22 @@ import { evidence } from './words'
 
 const BACK = 7 * 24 * 3_600_000
 const MOST = 50
+/** Read once an hour, give or take a minute: what has been known for no longer than this was not told yet. */
+const HOUR = 62 * 60_000
 
 /** The office's time, and says so: the evidence's own words are in it. */
 const time = (at: number | null) => (at === null ? null : new Date(at + 8 * 3_600_000).toISOString().replace(/\.\d+Z$/, '+08:00'))
 
 export async function feed(env: Env, now: number): Promise<Response> {
   const db = env.DB
-  const [standings, looked, open, closed, phones, load] = await Promise.all([
+  const [standings, looked, open, closed, phones, load, { jobs, troubles }] = await Promise.all([
     readStandings(db),
     readLastLook(db),
     readProblems(db, 'open'),
     readProblems(db, 'closed', MOST),
     db.prepare('SELECT count(*) AS n FROM phones WHERE gone_at IS NULL').first<number>('n'),
     readLoad(db, now),
+    readJobs(db, now),
   ])
   const all = [...open, ...closed]
   const quiet = isQuiet(looked, now)
@@ -42,6 +46,14 @@ export async function feed(env: Env, now: number): Promise<Response> {
     load: {
       now: load.last && loadWords(load.last),
       strains: load.strains.filter((s) => s.ended_at === null || s.ended_at > now - BACK).map((s) => ({ from: time(s.started_at), to: time(s.ended_at), evidence: worstWords(s) })),
+    },
+    // Venture's own work on a clock (jobs.ts), by its keys: src/lib/system-health/job-list.ts says what each is. `step` null: the job does
+    // not come at all. Nobody was rung; `new` is what was not told an hour ago.
+    jobs: {
+      wrong: [
+        ...jobs.flatMap((j) => (j.late ? [{ job: j.job, step: null, from: j.late.since, known: j.late.known, times: null, code: null }] : [])),
+        ...troubles.filter((t) => t.to === null),
+      ].map((t) => ({ job: t.job, step: t.step, from: time(t.from), times: t.times, code: t.code, new: now - t.known < HOUR })),
     },
     // More than these are not read: then the oldest of the week are missing, and it says so.
     more: closed.length === MOST && problems.length === all.length,

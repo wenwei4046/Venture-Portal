@@ -1,5 +1,6 @@
 import { causesOf, causeWordsEn, newBuildBefore } from './cause'
 import type { Env } from './env'
+import { readJobs } from './jobs'
 import { PLACES } from './places'
 import { beside, type Part } from './problem'
 import { isQuiet, unasked } from './state'
@@ -19,13 +20,14 @@ const span = (p: Part) => ({ place: p.place, from: p.startedAt, to: p.endedAt })
 
 export async function systemHealth(env: Env, now: number): Promise<Response> {
   const db = env.DB
-  const [standings, looked, open, closed, phones, releases] = await Promise.all([
+  const [standings, looked, open, closed, phones, releases, { jobs, troubles }] = await Promise.all([
     readStandings(db),
     readLastLook(db),
     readProblems(db, 'open'),
     readProblems(db, 'closed', MOST),
     db.prepare('SELECT count(*) AS n FROM phones WHERE gone_at IS NULL').first<number>('n'),
     readReleases(db),
+    readJobs(db, now),
   ])
   const all = [...open, ...closed]
   const quiet = isQuiet(looked, now)
@@ -56,5 +58,8 @@ export async function systemHealth(env: Env, now: number): Promise<Response> {
         prompt: promptOf(p, causes, now, looked ?? now, also),
       }
     }),
+    // Venture's own work on a clock, by its keys: what each is, and its prompt, the portal says itself (src/lib/system-health/job-list.ts).
+    jobs: jobs.map(({ late, ...j }) => ({ ...j, late: late && late.since })),
+    troubles: troubles.map(({ known: _, ...t }) => t),
   }, { headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } })
 }

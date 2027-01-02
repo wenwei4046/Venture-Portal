@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { JOBS, PACES, type JobKey } from '../../src/lib/system-health/job-list'
 import { knock, sign, throughAccess } from './access'
 import sample from './system-health.sample.json'
 import { late, makePhone, makeWorld, MIN, says, T0, WELL, type World } from './world'
@@ -23,8 +24,18 @@ async function read(now = w.now): Promise<Said> {
   expect([res.status, res.headers.get('cache-control'), res.headers.get('content-type')]).toEqual([200, 'no-store', 'application/json'])
   return res.json()
 }
-/** How long an answer took is the one thing a test cannot know. */
-const timed = (said: Said): Said => JSON.parse(JSON.stringify(said, (name, v: unknown) => (name === 'ms' && v !== null ? 132 : v)).replace(/（\d+ ms）/g, '（132 ms）'))
+/** One of Venture's jobs says that it ran, so many minutes after T0: well, but for what `wrong` names. */
+async function ran(job: JobKey, minute: number, ms: number, wrong: Record<string, string> = {}) {
+  const began = T0 + minute * MIN
+  const steps = { ...Object.fromEntries(Object.keys(JOBS[job].steps).map((step) => [step, 'ok'])), ...wrong }
+  vi.spyOn(Date, 'now').mockReturnValue(began + ms)
+  const res = await knock(w, '/feed/jobs', await sign({ common_name: PORTAL, sub: '' }, FEED), { method: 'POST', body: JSON.stringify({ job, began, ms, steps, once: [], every: PACES }) })
+  expect(res.status).toBe(204)
+}
+/** How long a place took to answer is the one thing a test cannot know. A job says itself how long it took. */
+const timed = (said: Said): Said => JSON.parse(JSON.stringify(said, function (this: object, name, v: unknown) {
+  return name === 'ms' && v !== null && !('job' in this) ? 132 : v
+}).replace(/（\d+ ms）/g, '（132 ms）'))
 const version = (build: string) => () => Response.json({ ok: true, build, at: '2027-01-01T02:43:00.000Z' })
 
 describe('what the portal’s page is told', () => {
@@ -38,6 +49,14 @@ describe('what the portal’s page is told', () => {
     await w.minutes(4)
     w.answers.web = version('dpl_newer')
     await w.minutes(20)
+    // Venture's own jobs meanwhile: one that failed for a while, one that still does, one that failed once, and three that are well.
+    for (const minute of [11, 16, 21]) await ran('push', minute, 2100, { send: 'PGRST003' })
+    await ran('push', 26, 400)
+    for (const minute of [14, 19, 24]) await ran('chats', minute, 31_000, { chats: 'no-answer' })
+    await ran('conts-orders', 25, 1900, { read: 'failed' })
+    await ran('hourly', 17, 41_000, { 'conts-skus': 'skipped' })
+    await ran('sheets', 23, 3200)
+    await ran('follow-ups', 22, 300, { 'follow-ups-sent': 'skipped' })
     w.answers.auth = late
     w.answers.db = says(504, '{"code":"PGRST003"}')
     await w.minutes(3)
@@ -60,7 +79,7 @@ describe('what the portal’s page is told', () => {
   })
 
   it('a watch that never looked says so', async () => {
-    expect(await read()).toEqual({ now: T0, watch: { quiet: true, looked: null, phones: 0 }, releases: [], more: false, problems: [], places: ['web', 'auth', 'db'].map((place) => ({ place, now: 'unknown', lastUp: null, ms: null })) })
+    expect(await read()).toEqual({ now: T0, watch: { quiet: true, looked: null, phones: 0 }, releases: [], more: false, problems: [], jobs: [], troubles: [], places: ['web', 'auth', 'db'].map((place) => ({ place, now: 'unknown', lastUp: null, ms: null })) })
   })
 
   it('what was down beside a problem, in one of its own', async () => {

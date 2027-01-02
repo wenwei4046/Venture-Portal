@@ -5,6 +5,7 @@ import { keepMedia } from '@/lib/leads/media-keep'
 import { sweepAllComments } from '@/lib/leads/meta-comments'
 import { sweepPages } from '@/lib/leads/meta-sweep'
 import { adminClient } from '@/lib/supabase/admin'
+import { begin } from '@/lib/system-health/check-in'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -28,23 +29,26 @@ export async function GET(request: Request) {
   if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers })
   }
+  const run = begin('chats')
   try {
     const started = Date.now()
     const client = adminClient() as unknown as SupabaseClient
     // The chats, and beside them the comments on the posts and ads (2026-12-30); the comments' failure only warns.
     const [pages, comments] = await Promise.all([
-      sweepPages(client, token),
-      sweepAllComments(client, token).catch(e => { console.error('Lead comments failed', e instanceof Error ? e.message : e); return [] }),
+      run.step('chats', sweepPages(client, token, undefined, run.wrong('chats'))),
+      run.step('comments', sweepAllComments(client, token, undefined, undefined, run.wrong('comments')), got => got.length > 0 && got.every(c => c.added === null) && 'no-answer').catch(e => { console.error('Lead comments failed', e instanceof Error ? e.message : e); return [] }),
     ])
     if (comments.some(c => c.added !== 0)) console.info('Lead comments', JSON.stringify(comments), Date.now() - started, 'ms')
     // Photos still only at Meta's address, 30 a round, while there is time left (mig 20261216100000).
     let kept = 0
-    for (let n = -1; n !== 0 && Date.now() - started < 35_000; kept += n) n = await keepMedia(client)
+    for (let n = -1; n !== 0 && Date.now() - started < 35_000; kept += n) n = await run.step('photos', keepMedia(client, undefined, run.wrong('photos')))
     if (kept) console.info('Lead media kept', kept)
     if (pages.some(p => p.read || p.failed)) console.info('Lead sync', JSON.stringify(pages))
     return NextResponse.json({ ok: true, pages, kept }, { headers })
   } catch (e) {
     console.error('Lead sync failed', e instanceof Error ? e.message : e)
     return NextResponse.json({ ok: false }, { status: 500, headers })
+  } finally {
+    await run.done()
   }
 }

@@ -15,8 +15,9 @@ const answers = vi.hoisted(() => ({
   adsDue: { data: 1 as number | null, error: null as { code: string } | null },
   overdue: { data: 2 as number | null, error: null as { code: string } | null },
 }))
+const down = vi.hoisted(() => ({ on: false }))
 vi.mock('@/lib/supabase/admin', () => ({
-  adminClient: () => ({
+  adminClient: () => { if (down.on) throw new Error('supabaseKey is required.'); return ({
     rpc: async (name: string) => {
       calls.push(name)
       if (name === 'member_process_all_queues') return { data: { status: 'complete', runId: 'r1', departmentsProcessed: 0, newReservations: 0, failures: 0 }, error: null }
@@ -31,16 +32,26 @@ vi.mock('@/lib/supabase/admin', () => ({
       if (name === 'mkt_overdue_sweep') return answers.overdue
       return { data: 0, error: null }
     },
-  }),
+  }) },
 }))
 vi.mock('@/lib/push/outbox', () => ({ flushPush: vi.fn(async () => { calls.push('flushPush'); return null }) }))
 vi.mock('@/lib/hiring/leftovers', () => ({ sweepHiringLeftovers: vi.fn(async () => ({ expired: 0, listed: 0, deleted: 0 })) }))
 vi.mock('@/lib/documentation/drive-bin-sweep', () => ({ sweepDataCenterBin: vi.fn(async () => ({ expired: 0, deleted: 0, orphans: 0 })) }))
 vi.mock('@/lib/member/crm-ad-names-meta', () => ({ refreshAdStatuses: vi.fn(async () => { calls.push('refreshAdStatuses'); return 0 }) }))
+vi.mock('@/lib/messenger/blocked', () => ({ refreshMessengerBlocked: vi.fn(async () => 0) }))
+vi.mock('@/lib/conts/auto-sync', () => ({ autoSyncConts: vi.fn(async () => null) }))
 vi.mock('@/lib/member/crm-media-keep', () => ({ keepCustomerMedia: vi.fn(async () => { calls.push('keepCustomerMedia'); return { listed: 0, kept: 0 } }) }))
 vi.mock('server-only', () => ({}))
+/** The watch outside Venture: not set up, as in every test that is not about it. */
+const watch = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/system-health/door', () => ({ door: () => (watch.on ? { feed: 'https://watch.example/feed', key: {} } : null) }))
 vi.mock('@/lib/storage/sweep',() => ({ sweepFileObjects: vi.fn(async () => ({ rowsWithoutFile: 0, filesWithoutRow: 0, stagedLeft: 0 })) }))
 
+import { keepCustomerMedia } from '@/lib/member/crm-media-keep'
+import { refreshAdStatuses } from '@/lib/member/crm-ad-names-meta'
+import { sweepFileObjects } from '@/lib/storage/sweep'
+import { sweepHiringLeftovers } from '@/lib/hiring/leftovers'
+import { JOBS } from '@/lib/system-health/job-list'
 import { GET } from './route'
 
 const SECRET = 'a-cron-secret-of-at-least-thirty-two-characters'
@@ -182,5 +193,69 @@ describe('the hourly sweep', () => {
     expect(first).toBeLessThan(calls.indexOf('refreshAdStatuses'))
     expect(first).toBeLessThan(calls.indexOf('keepCustomerMedia'))
     expect(calls.lastIndexOf('flushPush')).toBeGreaterThan(calls.indexOf('keepCustomerMedia'))
+  })
+})
+
+// 2 January 2027: most of these steps failed into the log alone, and the job answered 200. It still does; the watch is told.
+describe('what the watch outside Venture is told of it', () => {
+  const told: { url: string; body: { job: string; steps: Record<string, string> } }[] = []
+  let answer: () => Promise<Response>
+  beforeEach(() => {
+    told.length = 0
+    watch.on = true
+    answer = async () => new Response(null, { status: 204 })
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => { told.push({ url, body: JSON.parse(String(init.body)) }); return answer() }))
+    for (const way of ['info', 'warn', 'error'] as const) vi.spyOn(console, way).mockImplementation(() => undefined)
+  })
+  afterEach(() => { watch.on = false; vi.unstubAllGlobals() })
+  const all = (how: string) => Object.fromEntries(Object.keys(JOBS.hourly.steps).map(step => [step, how]))
+
+  it('each step, once, after all of them: well', async () => {
+    const res = await sweep()
+    expect(res.status).toBe(200)
+    expect(told).toHaveLength(1)
+    expect(told[0]).toMatchObject({ url: 'https://watch.example/feed/jobs', body: { job: 'hourly', steps: all('ok') } })
+  })
+
+  it('a step that failed by its code, one that gave up without a word, and what answered nothing; the job answers as it did', async () => {
+    const before = await (await sweep()).json()
+    answers.terms = { data: null, error: { code: '42501' } }
+    answers.delivered = { data: null, error: { code: '42883' } }
+    vi.mocked(refreshAdStatuses).mockImplementationOnce(async (...args) => { args[4]?.('no-answer'); return 0 })
+    vi.mocked(keepCustomerMedia).mockImplementationOnce(async (_, opts) => { opts?.wrong?.({ code: 'PGRST002' }); return { listed: 0, kept: 0 } })
+    vi.mocked(sweepFileObjects).mockRejectedValueOnce(new Error('R2 said no to customer-photo.jpg'))
+    vi.mocked(sweepHiringLeftovers).mockResolvedValueOnce({ expired: null, listed: 0, deleted: 0 })
+    const res = await sweep()
+    expect([res.status, await res.json()]).toEqual([200, { ...before, hiringLeftovers: { expired: null, listed: 0, deleted: 0 } }])
+    expect(told[1].body.steps).toEqual({
+      ...all('ok'), terms: '42501', 'driver-photos': '42883', 'ad-status': 'no-answer', 'crm-files': 'PGRST002', files: 'failed', 'hiring-files': 'failed',
+    })
+    expect(JSON.stringify(told)).not.toContain('customer-photo')
+  })
+
+  it('what it never came to is not called well, and that it broke off is told all the same', async () => {
+    const { flushPush } = await import('@/lib/push/outbox')
+    vi.mocked(flushPush).mockRejectedValueOnce(new Error('no'))
+    expect((await sweep()).status).toBe(503)
+    expect(told[0].body.steps).toMatchObject({ seats: 'ok', 'late-stages': 'ok', 'ad-status': 'not-reached', 'conts-skus': 'not-reached' })
+  })
+
+  it('with no key to begin with, that it did nothing', async () => {
+    down.on = true
+    expect((await sweep()).status).toBe(503)
+    down.on = false
+    expect(told[0].body.steps).toEqual(all('not-reached'))
+  })
+
+  it('whatever the watch says to it, the job answers the same', async () => {
+    for (const no of [async () => new Response(null, { status: 403 }), () => Promise.reject(new TypeError('fetch failed'))]) {
+      answer = no
+      expect((await sweep()).status).toBe(200)
+    }
+  })
+
+  it('nobody else makes it say anything', async () => {
+    expect((await sweep('Bearer wrong-secret-wrong-secret-wrong-secret')).status).toBe(401)
+    expect(told).toEqual([])
   })
 })

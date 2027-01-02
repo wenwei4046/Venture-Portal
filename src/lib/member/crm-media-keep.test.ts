@@ -131,7 +131,29 @@ describe('keeping what a delivery brought, and the sweep', () => {
   it('a listing that fails is logged and nothing is fetched', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const client = { rpc: vi.fn(async () => ({ data: null, error: { code: '42501' } })) } as unknown as SupabaseClient
-    expect(await keepCustomerMedia(client, {})).toEqual({ listed: 0, kept: 0 })
+    const wrong = vi.fn()
+    expect(await keepCustomerMedia(client, { wrong })).toEqual({ listed: 0, kept: 0 })
     expect(error).toHaveBeenCalledWith('[crm-media keep] listing failed', '42501')
+    expect(wrong).toHaveBeenCalledWith({ code: '42501' })
+    const thrown = new Error('network')
+    await keepCustomerMedia({ rpc: vi.fn(async () => { throw thrown }) } as unknown as SupabaseClient, { wrong })
+    expect(wrong).toHaveBeenLastCalledWith(thrown)
+  })
+
+  // 2 January 2027: with R2 refusing every one of them it said nothing, and after six tries a file is not tried again.
+  it('tells whoever asks when our own side took none: one is enough, for it is lost in the end — not one Meta has let go', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `${M.slice(0, -1)}${i}`, contactId: C, mediaUrl: 'https://cdn.fbsbx.com/a' }))
+    const heard = async (n: number, more: object, status = 200) => {
+      const wrong = vi.fn()
+      await keepCustomerMedia(fakeClient({ listed: rows(n), ...more }).client, { wrong, fetchImpl: (async () => new Response('A', { status })) as unknown as typeof fetch })
+      return wrong.mock.calls.flat()
+    }
+    const upload = { upload: { error: { message: 'no', status: 502 } } }
+    expect(await heard(3, upload)).toEqual(['not-copied'])
+    expect(await heard(1, upload)).toEqual(['not-copied'])
+    expect(await heard(3, { keep: { data: null, error: { code: '42883' } } })).toEqual([{ code: '42883' }])
+    expect(await heard(3, {}, 404)).toEqual([])
+    expect(await heard(3, {})).toEqual([])
   })
 })

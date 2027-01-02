@@ -65,7 +65,11 @@ export function igCommentThreads(posts: IgPost[]): CommentThread[] {
 
 /** The ads chats came from, each with its post. The same for every Page, so a round asks once (`sweepAllComments`, 2027-01-02: each Page asked for itself, 190 ms of the database a time). */
 type AdPosts = Array<{ adId: string; postUrl: string | null }>
-const adPostsOf = async (client: SupabaseClient): Promise<AdPosts> => ((await client.rpc('lead_ad_posts')).data ?? []) as AdPosts
+async function adPostsOf(client: SupabaseClient, wrong?: (error: unknown) => void): Promise<AdPosts> {
+  const { data, error } = await client.rpc('lead_ad_posts')
+  if (error) wrong?.(error)
+  return (data ?? []) as AdPosts
+}
 
 async function tenAtATime<T, R>(rows: T[], one: (row: T) => Promise<R[]>): Promise<R[]> {
   const out: R[] = []
@@ -98,7 +102,7 @@ export async function sweepIgComments(client: SupabaseClient, pageId: string, ig
 async function keepThreads(client: SupabaseClient, pageId: string, threads: CommentThread[]): Promise<number> {
   if (!threads.length) return 0
   const { data, error } = await client.rpc('lead_sync_comments', { p_page: pageId, p_threads: threads })
-  if (error) throw new Error(`lead_sync_comments: ${error.message}`)
+  if (error) throw new Error(`lead_sync_comments: ${error.message}`, { cause: error })
   return Number(data ?? 0)
 }
 
@@ -124,14 +128,19 @@ export async function sweepComments(client: SupabaseClient, pageId: string, syst
 }
 
 /** Every Page, and the Instagram account linked to it, at once (2026-12-30 — the user: "双方的对话要同步之余，速度也要快"); one Page's trouble is not the others'. */
-export async function sweepAllComments(client: SupabaseClient, systemToken: string, fetchImpl: typeof fetch = fetch, now = new Date()): Promise<Array<{ pageId: string; ig?: true; added: number | null }>> {
+export async function sweepAllComments(client: SupabaseClient, systemToken: string, fetchImpl: typeof fetch = fetch, now = new Date(), wrong?: (error: unknown) => void): Promise<Array<{ pageId: string; ig?: true; added: number | null }>> {
   const { data, error } = await client.from('lead_brands').select('fb_page_id, ig_account_id').not('fb_page_id', 'is', null).is('deleted_at', null)
-  if (error) throw new Error(`lead_brands: ${error.message}`)
+  if (error) throw new Error(`lead_brands: ${error.message}`, { cause: error })
   const brands = (data ?? []) as Array<{ fb_page_id: string; ig_account_id?: string | null }>
   // Whichever Page comes to it first asks; the others take the same answer.
   let asked: Promise<AdPosts> | undefined
-  const ads = () => (asked ??= adPostsOf(client))
-  const failed = (pageId: string) => (e: unknown) => { console.error('Lead comments failed', pageId, e instanceof Error ? e.message : e); return null }
+  const ads = () => (asked ??= adPostsOf(client, wrong))
+  const failed = (pageId: string) => (e: unknown) => {
+    console.error('Lead comments failed', pageId, e instanceof Error ? e.message : e)
+    // What the database would not keep is told, of whichever Page; that one Page did not answer is that Page's.
+    if (e instanceof Error && e.cause) wrong?.(e)
+    return null
+  }
   return Promise.all([
     ...[...new Set(brands.map(b => b.fb_page_id))].sort().map(async pageId => ({ pageId, added: await sweepComments(client, pageId, systemToken, ads, fetchImpl).catch(failed(pageId)) })),
     ...brands.flatMap(b => (b.ig_account_id ? [{ pageId: b.fb_page_id, igId: b.ig_account_id }] : [])).map(async ({ pageId, igId }) => ({

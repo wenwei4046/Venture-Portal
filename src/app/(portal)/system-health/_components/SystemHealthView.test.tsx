@@ -20,7 +20,10 @@ import SystemHealthView from './SystemHealthView'
 const SAMPLE = readFileSync(resolve(process.cwd(), 'watch/test/system-health.sample.json'), 'utf8')
 const AT = (JSON.parse(SAMPLE) as { now: number }).now
 const said = readSaid(SAMPLE, AT) as Said
-const WELL: Said = { ...said, problems: said.problems.slice(1), places: said.places.map(p => ({ ...p, now: 'up' })) }
+const WELL: Said = {
+  ...said, problems: said.problems.slice(1), places: said.places.map(p => ({ ...p, now: 'up' })),
+  jobs: said.jobs.map(j => ({ ...j, wrong: j.wrong === null ? null : 0 })), troubles: said.troubles.filter(t => t.to !== null),
+}
 const MIN = 60_000
 const PAGE = 'https://watch.example/status'
 
@@ -133,7 +136,8 @@ describe('when something is down', () => {
     const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
     show({ at, state: 'said', said })
     expect(card('Venture now')).toBe('Venture nowDownDatabase')
-    expect(screen.getByRole('tab', { name: /Problems/ })).toHaveTextContent('1')
+    // Beside it, a job of the portal's own that failed before it.
+    expect(screen.getByRole('tab', { name: /Problems/ })).toHaveTextContent('2')
     const it = within(screen.getByRole('article', { name: 'Database is down' }))
     for (const words of ['Down 7 minutes', '11:11', 'Every connection to the database is taken (PGRST003)', 'Everybody. No page works, and orders and customers’ messages do not come in.']) expect(it.getByText(words)).toBeInTheDocument()
     expect(it.getByRole('link', { name: /Restart project/ })).toHaveAttribute('href', expect.stringMatching(/^https:\/\/supabase\.com\//))
@@ -147,7 +151,7 @@ describe('when something is down', () => {
   it('a browser that will not copy shows the prompt, to be copied by hand', async () => {
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new DOMException('No', 'NotAllowedError'))
     show({ at, state: 'said', said })
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy prompt' })) })
+    await act(async () => { fireEvent.click(within(screen.getByRole('article', { name: 'Database is down' })).getByRole('button', { name: 'Copy prompt' })) })
     expect(screen.getByRole('textbox', { name: 'Prompt' })).toHaveValue(said.problems[0].prompt)
   })
 })
@@ -205,6 +209,55 @@ describe('without an answer, it never looks well', () => {
     expect(screen.getByText('As of 11:18')).not.toHaveAttribute('data-old')
     later(3 * MIN + 10_000)
     expect(rows('Status').at(-1)).toMatch(/^The watchUnknown/)
+  })
+})
+
+describe('the portal’s own jobs', () => {
+  const JOBS = ['Phone notifications', 'Showroom sheets', 'Lead View messages', 'Lead follow-ups', 'The Conts orders', 'Hourly work']
+
+  it('Status says of each how often it runs, how it went, how long it took, when, and when it is next due', () => {
+    show({ at, state: 'said', said })
+    tab(/Status/)
+    expect(rows('Jobs')).toEqual([
+      'Phone notificationsevery 5 minutesWell0.4 s11:0911:14',
+      // At 11:18: two that should have run again are not well by their last.
+      'Showroom sheetsevery 5 minutesOverdue3.2 s11:06—',
+      'Lead View messagesevery 5 minutesFailing31 s11:07—',
+      'Lead follow-upsevery 5 minutesOverdue0.3 s11:05—',
+      'The Conts ordersevery 5 minutesFailed last time1.9 s11:0811:13',
+      'Hourly workevery hourWell41 s11:0012:00',
+    ])
+  })
+
+  it('once the reading has had its time nothing of them is well, and without one nothing of them is known', () => {
+    show(well()).rerender(<SystemHealthView reading={well()} watchPage={PAGE} />)
+    tab(/Status/)
+    later(3 * MIN + 10_000)
+    expect(rows('Jobs')[0]).toBe('Phone notificationsevery 5 minutesUnknown0.4 s11:09—')
+    expect(rows('Jobs').every(r => r!.includes('Unknown'))).toBe(true)
+  })
+
+  it.each(['unset', 'refused', 'silent'] as const)('%s: each is there, and unknown', state => {
+    show({ at, state })
+    tab(/Status/)
+    expect(rows('Jobs')).toEqual(JOBS.map(name => `${name}every ${name === 'Hourly work' ? 'hour' : '5 minutes'}Unknown———`))
+  })
+
+  it('Problems says which one nothing is heard of and which keeps failing, and copies a prompt of its own', async () => {
+    const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+    show(well({ jobs: WELL.jobs.map(j => (j.job === 'push' ? { ...j, late: AT - 30 * MIN } : j)), troubles: said.troubles }))
+    expect(card('Venture now')).toContain('Up')
+    expect(screen.getAllByRole('article').map(a => a.getAttribute('aria-label'))).toEqual(['Phone notifications: no report', 'Messenger and Instagram chats: failing'])
+    const it = within(screen.getByRole('article', { name: 'Messenger and Instagram chats: failing' }))
+    for (const words of ['3 times in a row', '10:57', 'Meta gave nothing it could use, for any of them.', 'Customer Service. A message Meta did not hand over by itself stays missing.', 'Copy the prompt and paste it into the terminal']) expect(it.getByText(words)).toBeInTheDocument()
+    await act(async () => { fireEvent.click(it.getByRole('button', { name: 'Copy prompt' })) })
+    expect(copied).toHaveBeenCalledWith(expect.stringContaining('Venture 的定时工作坏了'))
+  })
+
+  it('History says which failed before, and for how long', () => {
+    show(well())
+    tab(/History/)
+    expect(rows('Jobs that failed')).toEqual(['10:54Phone notifications15 minutesThe database had no connection free.'])
   })
 })
 

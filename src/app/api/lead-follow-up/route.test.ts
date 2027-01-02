@@ -1,0 +1,48 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+// What the follow-ups' job tells the watch outside Venture (2 January 2027). What it does itself: lib/leads/follow-up.test.ts.
+
+const send = vi.hoisted(() => vi.fn<(...args: unknown[]) => Promise<{ due: number; sent: number; failed: number }>>(async () => ({ due: 0, sent: 0, failed: 0 })))
+vi.mock('server-only', () => ({}))
+vi.mock('@/lib/supabase/admin', () => ({ adminClient: () => ({}) }))
+vi.mock('@/lib/leads/follow-up-send', () => ({ sendLeadFollowUps: send }))
+vi.mock('@/lib/system-health/door', () => ({ door: () => ({ feed: 'https://watch.example/feed', key: {} }) }))
+
+import { GET } from './route'
+
+const SECRET = 'a-cron-secret-of-at-least-thirty-two-characters'
+const steps: unknown[] = []
+const run = async () => {
+  const res = await GET(new Request('https://erp.example/api/lead-follow-up', { headers: { authorization: `Bearer ${SECRET}` } }))
+  return [res.status, await res.json()]
+}
+
+beforeEach(() => {
+  steps.length = 0
+  vi.stubEnv('CRON_SECRET', SECRET)
+  vi.stubEnv('META_SYSTEM_USER_TOKEN', 'SYS')
+  vi.stubGlobal('fetch', vi.fn(async (_: string, init: RequestInit) => { steps.push((JSON.parse(String(init.body)) as { steps: unknown }).steps); return new Response(null, { status: 204 }) }))
+  for (const way of ['info', 'error'] as const) vi.spyOn(console, way).mockImplementation(() => undefined)
+})
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+
+it('nobody due, and some refused while others went, is well; all refused is not', async () => {
+  expect(await run()).toEqual([200, { ok: true, due: 0, sent: 0, failed: 0 }])
+  send.mockResolvedValueOnce({ due: 9, sent: 7, failed: 2 })
+  await run()
+  send.mockResolvedValueOnce({ due: 9, sent: 0, failed: 5 })
+  expect(await run()).toEqual([200, { ok: true, due: 9, sent: 0, failed: 5 }])
+  // One whom Meta will not take, and nobody else due: theirs.
+  send.mockResolvedValueOnce({ due: 2, sent: 0, failed: 2 })
+  await run()
+  // Each is tried once: a run with nobody due says nothing of the one before it.
+  expect(steps).toEqual([{ 'follow-ups': 'ok', 'follow-ups-sent': 'skipped' }, { 'follow-ups': 'ok', 'follow-ups-sent': 'ok' }, { 'follow-ups': 'ok', 'follow-ups-sent': 'refused' }, { 'follow-ups': 'ok', 'follow-ups-sent': 'skipped' }])
+})
+
+it('what the database refused, by its code', async () => {
+  send.mockImplementationOnce(async (...args) => { (args[4] as (error: unknown) => void)({ code: '42883' }); return { due: 2, sent: 0, failed: 0 } })
+  expect(await run()).toEqual([200, { ok: true, due: 2, sent: 0, failed: 0 }])
+  send.mockRejectedValueOnce(new Error('lead_follow_up_due: no', { cause: { code: '57014' } }))
+  expect(await run()).toEqual([500, { ok: false }])
+  expect(steps).toEqual([{ 'follow-ups': '42883', 'follow-ups-sent': 'skipped' }, { 'follow-ups': '57014', 'follow-ups-sent': 'skipped' }])
+})
