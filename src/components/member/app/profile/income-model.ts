@@ -2,7 +2,7 @@ import type { MemberBand } from "@/lib/member/types";
 import type { MemberBookOrder, MemberOrderBook } from "@/lib/member/order-book";
 import { payLinesTotal, type IncomeBill, type IncomeMonth, type IncomeOverride, type IncomePayout, type MemberIncome } from "@/lib/member/income";
 import { shareLabel } from "@/lib/commission/payout-steps";
-import { arenaMonthFridays } from "@/lib/member/arena";
+import { arenaWeekNo } from "@/lib/member/arena";
 import { brandLadder, rowFor } from "../insight/ladder";
 import { brandName, noSalesBill, OWN_SCHEME_PILL, ownSchemeBill } from "../insight/insight-model";
 import { monthName, monthShort, rm, rm2, shortDay } from "../format";
@@ -176,11 +176,11 @@ export function incomeVM(data: MemberIncome, hidden: boolean, hasTeam = false): 
   };
 }
 
-/** "Week 2" — which of its month's fair weekends a bill was written in. */
+/** "Week 2" — which week of its month a bill is in; a bill of a fair that opened the month before, that month's. */
 function weekOf(order: MemberBookOrder | undefined): string | null {
   if (!order?.week) return null;
-  const i = arenaMonthFridays(order.week.slice(0, 7)).indexOf(order.week);
-  return i >= 0 ? `Week ${i + 1}` : null;
+  const n = arenaWeekNo(order.sourceMonth, order.week) ?? arenaWeekNo(order.week.slice(0, 7), order.week);
+  return n ? `Week ${n}` : null;
 }
 
 function toneOf(bill: IncomeBill, order: MemberBookOrder | undefined, bands: readonly MemberBand[]): Tone {

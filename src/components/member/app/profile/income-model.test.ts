@@ -194,6 +194,22 @@ describe("an old bill topped up in My income", () => {
   });
 });
 
+// 2027-01-02 — a bill of a fair of more than seven days is in the week it was sold in, and 28–31 December is December's.
+describe("which week a bill is in, in My income", () => {
+  const sold = (sourceMonth: string, week: string): MemberBookOrder => ({
+    id: "w", number: "2990-SO-2612-090", ref: null, customer: "Mr Tan", date: `${sourceMonth}-01`, sourceMonth, recognitionMonth: sourceMonth,
+    brand: "2990S", booth: "2990S", venue: "PENANG", fairStart: "2026-10-29", fairEnd: "2026-12-31", organiser: null, week,
+    revenue: 2990, margin: null, kpiQty: 0, cleared: true, carried: false, manual: false, total: 2990, paid: 2990, depositNeeded: 897, lines: [], own: true, share: null,
+  });
+  const meta = (order: MemberBookOrder) => {
+    const book: MemberOrderBook = { from: "2026-12", through: "2026-12", asOf: "2027-01-02T02:00:00Z", paysFrom: "2026-09", closedMonths: [], brandWeeks: {}, orders: [order] };
+    return incomeOrdersVM(data(month({ bills: [bill({ orderId: "w", no: order.number, brand: "2990S" })] })), book, [], false).mine.rows[0].meta;
+  };
+  it("names the days after the month's last weekend its next week, never the next month's first", () => {
+    expect([meta(sold("2026-12", "2026-12-25")), meta(sold("2026-12", "2027-01-01")), meta(sold("2026-11", "2026-10-30"))].map(m => m.split(" · ")[1])).toEqual(["Week 4", "Week 5", "Week 5"]);
+  });
+});
+
 // 2026-11-14 — HR's Don't count › No commission: "完全不出 commission，但他还是有算在 revenue，还有算在 margin 等等".
 describe("a bill HR set to pay no commission, in My income", () => {
   const none = bill({ orderId: "nc", no: "HC-SO-2611-044", noCommission: true, personal: 0, pay: 0, marginPct: 11.8, brand: "ZANOTTI" });

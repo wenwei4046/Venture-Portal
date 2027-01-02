@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arenaBoothLabel, arenaFairEvents, arenaFairRecords, type ArenaFairEvent, type ArenaHistorySnapshot } from "./arena-history";
+import { arenaBoardMonth, arenaBoothLabel, arenaFairEvents, arenaFairRecords, type ArenaFairEvent, type ArenaHistorySnapshot } from "./arena-history";
 
 const person = (id: string, name: string, sales: number, orders = 1) => ({ id, name, sales, held: 0, orders });
 const event = (id: string, start: string, end: string, people: ArenaFairEvent["people"], venue = "SPICE ARENA"): ArenaFairEvent =>
@@ -117,6 +117,19 @@ describe("booth boards", () => {
       { ...event("f1|AKEMI", "2026-09-11", "2026-09-13", [person("a", "Ada", 100000)], "MID VALLEY"), brand: "AKEMI" },
     ]));
     expect(record).toMatchObject({ value: 100000, venue: "MID VALLEY", brand: "AKEMI" });
+  });
+});
+
+describe("arenaBoardMonth — the month a board is ranked in", () => {
+  it("is its Friday's, a fair that opens the day before or runs into the next month too", () => {
+    expect(arenaBoardMonth({ week: "2026-10-30", start: "2026-10-29", end: "2026-11-01" })).toBe("2026-10");
+    expect(arenaBoardMonth({ week: "2026-12-04", start: "2026-11-30", end: "2026-12-06" })).toBe("2026-12");
+    expect(arenaBoardMonth({ start: "2026-09-04", end: "2026-09-06" })).toBe("2026-09");
+  });
+  // 2027-01-02: 2990s' booth closed on Thursday 31 December; that week's Friday is 1 January.
+  it("is their own for a fair's last days, which have no Friday", () => {
+    expect(arenaBoardMonth({ week: "2027-01-01", start: "2026-12-28", end: "2026-12-31" })).toBe("2026-12");
+    expect(arenaBoardMonth({ week: "2026-12-04", start: "2026-11-30", end: "2026-12-02" })).toBe("2026-11");
   });
 });
 

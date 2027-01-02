@@ -62,6 +62,20 @@ describe("Insight › My sales orders", () => {
   it("names each fair weekend by the month's Fridays, carried bills behind Earlier", () => {
     expect(billGroups(input()).map(g => [g.key, g.title, g.orders.length])).toEqual([["earlier", "Earlier", 1], ["2026-09-11", "Week 2", 3], ["2026-09-18", "Week 3", 1]]);
   });
+  // 2027-01-02, the user: "哪一个 fair 落在哪一个星期，就跟着 fair 来算 week 1、week 2 … solo fair … 超过 7 天 … week 1 … week 2". The
+  // book gives each bill of such a fair the week it was sold in (comm_bill_week); 2990s' booth stood from August to 30 September.
+  it("shows each week of a fair of more than seven days by the days it was open in it", () => {
+    const stood = { brand: "2990S", booth: "2990S", venue: "PENANG", fairStart: "2026-08-27", fairEnd: "2026-09-30" };
+    const vm = billsView(input({ book: { ...book([
+      order({ id: "1", ...stood, week: "2026-09-04" }), order({ id: "2", ...stood, week: "2026-09-25" }), order({ id: "3", ...stood, week: "2026-10-02" }), order({ id: "4" }),
+      order({ id: "5", week: "2026-08-28", fairStart: "2026-08-28", fairEnd: "2026-08-31" }),
+    ]), brandWeeks: { "2026-09-25": "2990S", "2026-10-02": "AKEMI" } } }));
+    expect(vm.tabs.map(t => [t.title, t.dates, t.brand])).toEqual([
+      ["28 Aug", "28–31 Aug", "Akemi"], ["Week 1", "31 Aug – 6 Sep", "2990s"], ["Week 2", "11–13 Sep", "Akemi"], ["Week 4", "21–27 Sep", "2990s"],
+      // Its last days, Mon 28 – Wed 30: the Friday after them, and that weekend's brand week, are October's.
+      ["Week 5", "28–30 Sep", "2990s"],
+    ]);
+  });
   it("says what an order of The Conts ERP waits for when it is not the money (2026-12-26)", () => {
     const wait = (over: Partial<MemberBookOrder>) => orderSheet({ ...input(), book: book([order({ id: "9", cleared: false, ...over })]) }, "9")!.status;
     expect([wait({ paid: 100, depositNeeded: 240 }), wait({ paid: 240, depositNeeded: 240 }), wait({ paid: 900, depositNeeded: null })]).toEqual(["Deposit due RM 140", "Deposit to confirm", "No payment terms"]);
